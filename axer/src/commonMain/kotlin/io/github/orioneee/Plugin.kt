@@ -10,6 +10,7 @@ import io.github.orioneee.internal.processors.RequestProcessor
 import io.github.orioneee.internal.processors.SessionManager
 import io.github.orioneee.internal.storage.AxerSettings
 import io.ktor.client.call.HttpClientCall
+import io.ktor.client.call.replaceResponse
 import io.ktor.client.plugins.api.ClientPlugin
 import io.ktor.client.plugins.api.Send
 import io.ktor.client.plugins.api.createClientPlugin
@@ -19,9 +20,13 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentLength
 import io.ktor.http.contentType
+import io.ktor.util.split
 import io.ktor.utils.io.InternalAPI
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.discard
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.io.readByteArray
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -31,7 +36,7 @@ private class KtorRecording(val transaction: TransactionFull, val handle: Record
 /**
  * Axer must never change or break the host's call:
  * - request bodies backed by a channel/writer are never read (they are single-use);
- * - streaming responses (`prepareX().execute { }`) are not saved, so streaming keeps working;
+ * - streaming responses are observed through a separate channel;
  * - every capture step is guarded, only exceptions from `proceed` reach the caller.
  */
 @OptIn(ExperimentalTime::class)
@@ -67,8 +72,8 @@ internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
                 throw e
             } catch (e: Throwable) {
                 println("Axer: failed to capture response: $e")
+                call
             }
-            call
         }
     }
 
@@ -139,61 +144,85 @@ private suspend fun captureResponse(
     recording: KtorRecording,
     call: HttpClientCall,
     config: AxerKtorPluginConfig,
-) {
+): HttpClientCall {
     val response = call.response
     val responseTime = Clock.System.now().toEpochMilliseconds()
     val headers = response.headers.entries()
         .associate { entry -> entry.key to entry.value.joinToString(", ") }
     val max = config.maxBodySize
     val contentLength = response.contentLength()
+    val contentType = runCatching { response.contentType() }.getOrNull()
 
-    val (body, bodyType) = when {
-        // Not saved => streaming call: the body belongs to the caller's stream.
-        !response.isSaved ->
-            "(streaming response body is not captured)".encodeToByteArray() to BodyType.RAW_TEXT
+    fun finish(body: ByteArray, bodyType: BodyType) {
+        val finishedState = recording.transaction.updateToFinished(
+            responseBody = body,
+            responseTime = responseTime,
+            responseHeaders = headers,
+            responseStatus = response.status.value,
+            bodyType = bodyType
+        )
+        val resp = finishedState.asResponse()
+        if (!config.responseFilter.invoke(resp)) {
+            RequestProcessor.discard(recording.handle)
+            return
+        }
+        val reducedResponse = config.responseReducer.invoke(resp)
+        RequestProcessor.onFinished(
+            recording.handle,
+            finishedState.copy(
+                importantInResponse = config.responseImportantSelector.invoke(reducedResponse),
+                responseHeaders = reducedResponse.headers,
+                responseBody = reducedResponse.body,
+                responseStatus = reducedResponse.status,
+                responseDefaultType = reducedResponse.bodyType
+            )
+        )
 
-        contentLength != null && contentLength > max ->
-            tooLarge(max, contentLength) to BodyType.RAW_TEXT
+    }
 
-        else -> {
-            // Saved response: rawContent is a fresh in-memory channel on each access.
-            val bytes = response.rawContent.readRemaining(max + 1).readByteArray()
-            if (bytes.size > max) {
-                "Body is too large, current max size is $max bytes".encodeToByteArray() to BodyType.RAW_TEXT
-            } else {
-                val contentType = try {
-                    response.contentType()
-                } catch (_: Exception) {
-                    null // malformed Content-Type must not fail the host's call
-                }
-                bytes to if (bytes.isValidImage()) BodyType.IMAGE else contentType.toBodyType()
-            }
+    suspend fun record(channel: ByteReadChannel) {
+        val bytes = channel.readForCapture(max)
+        if (bytes.size > max) {
+            finish("Body is too large, current max size is $max bytes".encodeToByteArray(), BodyType.RAW_TEXT)
+        } else {
+            finish(bytes, if (bytes.isValidImage()) BodyType.IMAGE else contentType.toBodyType())
         }
     }
 
-    val finishedState = recording.transaction.updateToFinished(
-        responseBody = body,
-        responseTime = responseTime,
-        responseHeaders = headers,
-        responseStatus = response.status.value,
-        bodyType = bodyType
-    )
-    val resp = finishedState.asResponse()
-    if (!config.responseFilter.invoke(resp)) {
-        RequestProcessor.discard(recording.handle)
-        return
+    when {
+        contentLength == 0L || call.request.method.value == "HEAD" ||
+            response.status.value in listOf(101, 204, 304) ->
+            finish(ByteArray(0), BodyType.RAW_TEXT)
+        contentLength != null && contentLength > max ->
+            finish(tooLarge(max, contentLength), BodyType.RAW_TEXT)
+        response.isSaved -> record(response.rawContent)
+        contentType?.match("text/event-stream") == true ->
+            finish(ByteArray(0), BodyType.RAW_TEXT)
+        else -> {
+            // Like Ktor's ResponseObserver, give the app its own channel immediately.
+            val (copy, original) = response.rawContent.split(response)
+            call.client.launch {
+                try {
+                    record(copy)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    println("Axer: failed to capture streaming response: $e")
+                } finally {
+                    // After hitting the limit, keep draining so the caller can continue.
+                    runCatching { copy.discard() }
+                }
+            }
+            return call.replaceResponse { original }
+        }
     }
-    val reducedResponse = config.responseReducer.invoke(resp)
-    RequestProcessor.onFinished(
-        recording.handle,
-        finishedState.copy(
-            importantInResponse = config.responseImportantSelector.invoke(reducedResponse),
-            responseHeaders = reducedResponse.headers,
-            responseBody = reducedResponse.body,
-            responseStatus = reducedResponse.status,
-            responseDefaultType = reducedResponse.bodyType
-        )
-    )
+    return call
+}
+
+internal suspend fun ByteReadChannel.readForCapture(max: Long): ByteArray {
+    // Ktor 3.4 takes an Int. Reserve one byte for overflow detection before narrowing.
+    val limit = max.coerceIn(0L, Int.MAX_VALUE - 1L).toInt() + 1
+    return readBuffer(limit).readByteArray()
 }
 
 private fun MutableMap<String, String>.putIfMissing(name: String, value: String) {

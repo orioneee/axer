@@ -316,8 +316,8 @@ private class CappingSink(private val limit: Long) : Sink {
     override fun close() = Unit
 }
 
-/** Copies up to [limit] bytes of what the app reads and reports once on EOF or close. */
-private class TeeSource(
+/** Copies up to [limit] bytes of what the app reads and reports once on completion or close. */
+internal class TeeSource(
     upstream: Source,
     private val limit: Long,
     private val expectedLength: Long,
@@ -333,9 +333,12 @@ private class TeeSource(
             finish()
             return -1L
         }
+        if (done) return read
         val room = limit - copy.size
         if (room > 0) sink.copyTo(copy, sink.size - read, minOf(read, room))
         total += read
+        // A caller reading exactly Content-Length may never request EOF.
+        if (total == expectedLength) finish()
         return read
     }
 

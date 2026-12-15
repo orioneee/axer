@@ -8,7 +8,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 
 private const val HTTPBIN = "https://httpbin.org"
 
@@ -31,7 +30,7 @@ private suspend fun OkHttpClient.safeRequest(
     method: String,
     url: String,
     body: RequestBody? = null
-): Result<Response> =
+): Result<ByteArray> =
     runCatching {
         withContext(Dispatchers.IO) {
             newCall(
@@ -39,7 +38,7 @@ private suspend fun OkHttpClient.safeRequest(
                     .url(url)
                     .method(method, body)
                     .build()
-            ).execute()
+            ).execute().use { it.body.bytes() }
         }
     }
 

@@ -55,7 +55,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.coroutines.CoroutineScope
@@ -73,11 +73,7 @@ val url = "https://pastebin.com/raw/Q315ARJ8?apiKey=test_api_key"
 
 fun sendGetRequest(client: HttpClient) {
     CoroutineScope(Dispatchers.IO).launch {
-        val resp = client.get(url)
-        if (resp.status.value == 200) {
-            val responseBody = resp.bodyAsText()
-        } else {
-        }
+        client.get(url).bodyAsBytes()
     }
 }
 
@@ -86,13 +82,9 @@ fun sendPost(client: HttpClient) {
         "{\"userPoints\":2450,\"nextLevel\":{\"name\":\"Data Pioneer\",\"pointsToLevelUp\":550}}"
     CoroutineScope(Dispatchers.IO).launch {
         try {
-            val resp = client.post(url) {
+            client.post(url) {
                 setBody(body)
-            }
-            if (resp.status.value == 200) {
-                val responseBody = resp.bodyAsText()
-            } else {
-            }
+            }.bodyAsBytes()
         } catch (e: Exception) {
         }
     }
@@ -102,13 +94,7 @@ fun sedRequestForImage(client: HttpClient) {
     val url = "https://www.super-hobby.ru/zdjecia/7/0/4/114_rd.jpg"
     CoroutineScope(Dispatchers.IO).launch {
         try {
-            val resp = client.get(url)
-            if (resp.status.value == 200) {
-                val responseBody = resp.bodyAsText()
-                // Handle the image data as needed
-            } else {
-                // Handle message response
-            }
+            client.get(url).bodyAsBytes()
         } catch (e: Exception) {
         }
     }
@@ -116,16 +102,10 @@ fun sedRequestForImage(client: HttpClient) {
 
 
 fun sendLargeRequest(size: Int, client: HttpClient) {
-    val url = "http://postman-echo.com/bytes/$size/mb?type=json"
+    val url = "https://postman-echo.com/bytes/$size/mb?type=json"
     CoroutineScope(Dispatchers.IO).launch {
         try {
-            val resp = client.get(url)
-            if (resp.status.value == 200) {
-                val responseBody = resp.bodyAsText()
-                // Handle the image data as needed
-            } else {
-                // Handle message response
-            }
+            client.get(url).bodyAsBytes()
         } catch (e: Exception) {
         }
     }

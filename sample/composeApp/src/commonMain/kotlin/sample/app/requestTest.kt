@@ -7,38 +7,39 @@ import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
+import io.ktor.client.statement.bodyAsBytes
 
 private const val HTTPBIN = "https://httpbin.org"
 
 internal suspend fun spamKtorMethods(client: HttpClient) = with(client) {
-    runCatching { get(HTTPBIN) }
-    runCatching { delete(HTTPBIN) }
-    runCatching { patch(HTTPBIN) }
-    runCatching { post(HTTPBIN) }
-    runCatching { put(HTTPBIN) }
+    runCatching { get(HTTPBIN).bodyAsBytes() }
+    runCatching { delete(HTTPBIN).bodyAsBytes() }
+    runCatching { patch(HTTPBIN).bodyAsBytes() }
+    runCatching { post(HTTPBIN).bodyAsBytes() }
+    runCatching { put(HTTPBIN).bodyAsBytes() }
 }
 
 internal suspend fun spamKtorMedia(client: HttpClient) = with(client) {
-    runCatching { get("$HTTPBIN/image") }
-    runCatching { get("$HTTPBIN/image/png") }
-    runCatching { get("$HTTPBIN/image/jpeg") }
-    runCatching { get("$HTTPBIN/image/svg") }
-    runCatching { get("$HTTPBIN/image/webp") }
+    runCatching { get("$HTTPBIN/image").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/image/png").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/image/jpeg").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/image/svg").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/image/webp").bodyAsBytes() }
 }
 
 internal suspend fun spamKtorFormatsAndErrors(client: HttpClient) = with(client) {
-    runCatching { get("$HTTPBIN/html") }
-    runCatching { get("$HTTPBIN/xml") }
-    runCatching { get("$HTTPBIN/json") }
-    runCatching { get("$HTTPBIN/robots.txt") }
-    runCatching { get("$HTTPBIN/gzip") }
-    runCatching { get("$HTTPBIN/encoding/utf8") }
-    runCatching { get("$HTTPBIN/deny") }
-    runCatching { get("$HTTPBIN/deflate") }
-    runCatching { get("$HTTPBIN/brotli") }
+    runCatching { get("$HTTPBIN/html").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/xml").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/json").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/robots.txt").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/gzip").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/encoding/utf8").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/deny").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/deflate").bodyAsBytes() }
+    runCatching { get("$HTTPBIN/brotli").bodyAsBytes() }
 
-    runCatching { get("https://12345678") }
-    runCatching { get("abcdefghijklmnopqrstuvwxyz") }
+    runCatching { get("https://12345678").bodyAsBytes() }
+    runCatching { get("abcdefghijklmnopqrstuvwxyz").bodyAsBytes() }
 }
 
 internal suspend fun spamKtor(client: HttpClient) {
