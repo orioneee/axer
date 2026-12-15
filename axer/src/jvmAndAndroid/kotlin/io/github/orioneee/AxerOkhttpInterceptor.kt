@@ -317,7 +317,7 @@ private class CappingSink(private val limit: Long) : Sink {
 }
 
 /** Copies up to [limit] bytes of what the app reads and reports once on completion or close. */
-internal class TeeSource(
+private class TeeSource(
     upstream: Source,
     private val limit: Long,
     private val expectedLength: Long,

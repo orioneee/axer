@@ -47,8 +47,8 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(compose.material3)
-            implementation(compose.material3AdaptiveNavigationSuite)
+            implementation(libs.material3)
+            implementation(libs.material3.navigation)
             implementation(compose.materialIconsExtended)
             implementation(compose.components.resources)
 
@@ -85,7 +85,6 @@ kotlin {
             implementation(libs.multiplatform.settings)
 
 
-            implementation(libs.json.tree)
             implementation(libs.compottie)
 
         }

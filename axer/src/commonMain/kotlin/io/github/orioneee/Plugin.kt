@@ -55,10 +55,10 @@ internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
             } catch (e: Throwable) {
                 try {
                     RequestProcessor.onFailed(
-                        recording.handle,
-                        recording.transaction.updateToError(
-                            e.getSavableError(),
-                            Clock.System.now().toEpochMilliseconds()
+                        handle = recording.handle,
+                        request = recording.transaction.updateToError(
+                            error = e.getSavableError(),
+                            time = Clock.System.now().toEpochMilliseconds()
                         )
                     )
                 } catch (_: Throwable) {
@@ -219,7 +219,7 @@ private suspend fun captureResponse(
     return call
 }
 
-internal suspend fun ByteReadChannel.readForCapture(max: Long): ByteArray {
+private suspend fun ByteReadChannel.readForCapture(max: Long): ByteArray {
     // Ktor 3.4 takes an Int. Reserve one byte for overflow detection before narrowing.
     val limit = max.coerceIn(0L, Int.MAX_VALUE - 1L).toInt() + 1
     return readBuffer(limit).readByteArray()

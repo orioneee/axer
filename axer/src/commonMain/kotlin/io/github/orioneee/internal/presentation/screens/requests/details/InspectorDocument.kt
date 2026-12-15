@@ -1,0 +1,272 @@
+package io.github.orioneee.internal.presentation.screens.requests.details
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+internal class InspectorLine(
+    val text: String,
+    val depth: Int = 0,
+    val valueStart: Int = 0,
+    val closingLine: Int = -1,
+    val continuation: Boolean = false,
+)
+
+internal class InspectorDocument(
+    val source: String,
+    val lines: List<InspectorLine>,
+    val notice: String? = null,
+) {
+    val formatted get() = lines is JsonRows
+    fun closingLine(index: Int) = (lines as? JsonRows)?.closing(index) ?: -1
+    fun lineNumber(index: Int) = (lines as? JsonRows)?.number(index) ?: index + 1
+    fun depth(index: Int) = (lines as? JsonRows)?.depth(index) ?: 0
+    val columns = (lines as? JsonRows)?.columns ?: (lines.maxOfOrNull { it.text.length } ?: 0)
+
+    // Return the first matching offset for each matching line, including hidden text.
+    suspend fun find(query: String): List<LineMatch> {
+        val context = currentCoroutineContext()
+        val result = mutableListOf<LineMatch>()
+        for (i in lines.indices) {
+            if (i % 256 == 0) context.ensureActive()
+            val offset = if (lines is JsonRows) lines.find(i, query)
+                else lines[i].text.indexOf(query, ignoreCase = true)
+            if (offset >= 0) result.add(LineMatch(i, offset))
+        }
+        return result
+    }
+}
+
+internal data class LineMatch(val row: Int, val offset: Int)
+
+internal suspend fun inspectText(text: String, raw: Boolean, jsonHint: Boolean): InspectorDocument {
+    val first = text.firstOrNull { !it.isWhitespace() && it != '\uFEFF' }
+    var notice: String? = null
+    if (!raw && (jsonHint || first == '{' || first == '[')) {
+        try {
+            return InspectorDocument(text, JsonIndex(text).parse())
+        } catch (e: InvalidJson) {
+            notice = "Invalid JSON at character ${e.position + 1} · showing original text"
+        }
+    }
+    val lines = buildList {
+        for (line in text.lineSequence()) {
+            currentCoroutineContext().ensureActive()
+            var offset = 0
+            do {
+                var next = minOf(offset + BLOCK, line.length)
+                if (line.getOrNull(next)?.isLowSurrogate() == true) next--
+                add(InspectorLine(line.substring(offset, next), continuation = offset > 0))
+                offset = next
+            } while (offset < line.length)
+        }
+    }
+    return InspectorDocument(text, lines, notice)
+}
+
+// Fixed-size pages avoid copying a growing index. No JSON strings or nodes are
+// allocated during parsing. The sign of the end offset encodes a trailing comma.
+private const val PAGE = 1024
+private const val STRIDE = 7
+private const val BLOCK = 2048
+
+private class JsonRows(private val source: String) : AbstractList<InspectorLine>() {
+    private var lineNumber = 0
+    var columns = 0
+        private set
+    private val pages = ArrayList<IntArray>()
+    override var size = 0
+        private set
+
+    private fun field(i: Int, slot: Int) = pages[i / PAGE][i % PAGE * STRIDE + slot]
+    private fun set(i: Int, slot: Int, n: Int) {
+        pages[i / PAGE][i % PAGE * STRIDE + slot] = n
+    }
+
+    fun addRow(start: Int, keyEnd: Int, value: Int, end: Int, depth: Int) {
+        // Bound each layout pass for multi-megabyte string literals. Never split a surrogate pair.
+        lineNumber++
+        var from = value
+        while (end - from > BLOCK) {
+            var next = from + BLOCK
+            if (source[next].isLowSurrogate()) next--
+            append(if (from == value) start else from, if (from == value) keyEnd else -1, from, next, depth)
+            from = next
+        }
+        append(if (from == value) start else from, if (from == value) keyEnd else -1, from, end, depth)
+    }
+
+    private fun append(start: Int, keyEnd: Int, value: Int, end: Int, depth: Int) {
+        columns = maxOf(columns, end - value + (keyEnd - start).coerceAtLeast(0) + 3 + depth.coerceAtMost(16) * 4)
+        if (size % PAGE == 0) pages.add(IntArray(PAGE * STRIDE))
+        val i = size++
+        set(i, 0, start)
+        set(i, 1, keyEnd)
+        set(i, 2, value)
+        set(i, 3, end)
+        set(i, 4, depth)
+        set(i, 5, -1)
+        set(i, 6, lineNumber)
+    }
+
+    fun number(i: Int) = field(i, 6)
+    fun comma() = set(size - 1, 3, -field(size - 1, 3))
+    fun close(open: Int) = set(open, 5, size)
+    fun closing(i: Int) = field(i, 5)
+    fun depth(i: Int) = field(i, 4)
+    private fun end(i: Int) = kotlin.math.abs(field(i, 3))
+
+    fun find(i: Int, query: String): Int {
+        val last = end(i) - query.length
+        for (p in field(i, 0)..last) {
+            if (source[p].equals(query[0], ignoreCase = true) &&
+                source.regionMatches(p, query, 0, query.length, ignoreCase = true)) return p
+        }
+        return -1
+    }
+
+    override fun get(index: Int): InspectorLine {
+        val i = index
+        val start = field(i, 0)
+        val keyEnd = field(i, 1)
+        val value = field(i, 2)
+        val end = end(i)
+        val key = if (keyEnd > start) source.substring(start, keyEnd) + ": " else ""
+        val body = source.substring(value, end)
+        val comma = if (field(i, 3) < 0) "," else ""
+        return InspectorLine(key + body + comma, depth(i), key.length, closing(i), continuation = keyEnd == -1)
+    }
+}
+
+private class InvalidJson(val position: Int) : Exception()
+
+// Iterative grammar. The stack holds the opening row of each unfinished container.
+private class JsonIndex(private val text: String) {
+    private var p = if (text.startsWith('\uFEFF')) 1 else 0
+    private val rows = JsonRows(text)
+    private val stack = ArrayDeque<Pair<Int, Char>>()
+    private fun peek() = text.getOrNull(p) ?: '\u0000'
+    private fun fail(): Nothing = throw InvalidJson(p)
+    private fun take(c: Char): Boolean {
+        if (peek() != c) return false
+        p++
+        return true
+    }
+    private fun space() {
+        while (peek() == ' ' || peek() == '\n' || peek() == '\r' || peek() == '\t') p++
+    }
+
+    private fun string() {
+        if (!take('"')) fail()
+        while (p < text.length) {
+            when (val c = text[p++]) {
+                '"' -> return
+                '\\' -> {
+                    if (take('u')) {
+                        repeat(4) {
+                            val digit = peek()
+                            if (digit !in '0'..'9' && digit !in 'a'..'f' && digit !in 'A'..'F') fail()
+                            p++
+                        }
+                    } else if (peek() in "\"\\/bfnrt") p++ else fail()
+                }
+                else -> if (c < ' ') fail()
+            }
+        }
+        fail()
+    }
+
+    private fun digits() {
+        if (peek() !in '0'..'9') fail()
+        while (peek() in '0'..'9') p++
+    }
+
+    private fun number() {
+        take('-')
+        if (!take('0')) digits()
+        if (take('.')) digits()
+        if (take('e') || take('E')) {
+            if (!take('+')) take('-')
+            digits()
+        }
+    }
+
+    private fun literal(token: String) {
+        if (!text.startsWith(token, p)) fail()
+        p += token.length
+    }
+
+    suspend fun parse(): JsonRows {
+        val context = currentCoroutineContext()
+        space()
+        while (true) {
+            if (rows.size % 256 == 0) context.ensureActive()
+            val start = p
+            var keyEnd = p
+            if (stack.lastOrNull()?.second == '}') {
+                string()
+                keyEnd = p
+                space()
+                if (!take(':')) fail()
+                space()
+            }
+            val value = p
+            val c = peek()
+            when (c) {
+                '{', '[' -> p++
+                '"' -> string()
+                't' -> literal("true")
+                'f' -> literal("false")
+                'n' -> literal("null")
+                else -> number()
+            }
+            rows.addRow(start, keyEnd, value, p, stack.size)
+            space()
+            if (c == '{' || c == '[') {
+                val close = if (c == '{') '}' else ']'
+                stack.addLast(rows.lastIndex to close)
+                if (peek() != close) continue
+            }
+            while (stack.isNotEmpty() && peek() == stack.last().second) {
+                val open = stack.removeLast().first
+                rows.close(open)
+                rows.addRow(p, p, p, p + 1, stack.size)
+                p++
+                space()
+            }
+            if (stack.isEmpty()) {
+                if (p != text.length) fail()
+                return rows
+            }
+            if (!take(',')) fail()
+            rows.comma()
+            space()
+        }
+    }
+}
+
+// Map visual positions through hidden ranges without walking every row on a fold.
+internal class FoldedRows(doc: InspectorDocument, collapsed: Set<Int>) {
+    private val positions = IntArray(collapsed.size)
+    private val skipped = IntArray(collapsed.size)
+    private var ranges = 0
+    val size: Int
+
+    init {
+        var lastEnd = -1
+        var hidden = 0
+        for (start in collapsed.sorted()) {
+            if (start <= lastEnd) continue
+            lastEnd = doc.closingLine(start)
+            positions[ranges] = start - hidden + 1
+            hidden += lastEnd - start
+            skipped[ranges++] = hidden
+        }
+        size = doc.lines.size - hidden
+    }
+
+    operator fun get(position: Int): Int {
+        val result = positions.binarySearch(position, toIndex = ranges)
+        val range = if (result >= 0) result else -result - 2
+        return if (range < 0) position else position + skipped[range]
+    }
+}

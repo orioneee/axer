@@ -1,0 +1,350 @@
+package io.github.orioneee.internal.presentation.screens.requests.details
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.domain.requests.formatters.BodyType
+import io.github.orioneee.internal.logger.formateAsDate
+import io.github.orioneee.internal.utils.copyImageToClipboard
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun InspectorPage(
+    request: TransactionFull,
+    response: Boolean,
+    importantSection: @Composable (List<String>) -> Unit,
+) = key(request.id, response) {
+    val headers = if (response) request.responseHeaders else request.requestHeaders
+    val fields = remember(headers) { headerFields(headers) }
+    val cookies = remember(fields) {
+        fields.filter { it.first.equals("Set-Cookie", true) }
+            .map { (_, value) -> value.substringBefore('=') to value.substringAfter('=').substringBefore(';') }
+    }
+    val important = if (response) request.importantInResponse else request.importantInRequest
+    val bytes = if (response) request.responseBody else request.requestBody
+    val error = request.error.takeIf { response }
+    val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value
+    val mime = contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    val status = request.responseStatus
+    val statusText = when {
+        request.error != null -> "Failed"
+        status == null -> "Pending"
+        else -> "$status ${HttpStatusCode.fromValue(status).description}"
+    }
+    val colors = MaterialTheme.colorScheme
+    var section by rememberSaveable { mutableIntStateOf(if (response) 0 else 2) }
+    val tabs = listOf("Body", "Headers", "Details", "Cookies")
+    val dark = colors.surface.luminance() < .5f
+    val accent = if (dark) Color(0xFFFF906E) else Color(0xFFE95224)
+    val green = if (dark) Color(0xFF80E4A1) else Color(0xFF087D3D)
+    Column(Modifier.fillMaxSize().background(colors.surface)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val inline = maxWidth >= if (cookies.isEmpty()) 540.dp else 640.dp
+            val metrics: @Composable () -> Unit = {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val tint = when {
+                        error != null || status != null && status >= 400 -> colors.error
+                        status != null && status in 200..299 -> green
+                        else -> colors.primary
+                    }
+                    Text(statusText, Modifier.background(tint.copy(alpha = .09f), MaterialTheme.shapes.extraSmall)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelMedium, color = tint)
+                    if (request.responseTime != null) {
+                        Metric("·")
+                        val ms = request.totalTime
+                        Metric(if (ms < 1000) "$ms ms" else "${ms / 1000}.${((ms % 1000) / 10).toString().padStart(2, '0')} s")
+                    }
+                    Metric("·")
+                    Metric(displaySize(bytes?.size ?: 0))
+                }
+            }
+            Column {
+                if (response && !inline) metrics()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val order = when {
+                        !response -> listOf(2, 1, 0)
+                        cookies.isNotEmpty() -> listOf(0, 3, 1, 2)
+                        else -> listOf(0, 1, 2)
+                    }
+                    order.forEach { index ->
+                        val selected = section == index
+                        val count = when (index) {
+                            1 -> fields.size
+                            3 -> cookies.size
+                            else -> null
+                        }
+                        val tab = if (inline) Modifier.padding(horizontal = 12.dp) else Modifier.weight(1f)
+                        Column(tab.width(IntrinsicSize.Max).clickable { section = index },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(tabs[index], maxLines = 1, fontSize = 12.sp, letterSpacing = 0.sp,
+                                    color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                                if (count != null) Text(" ($count)", color = green, fontSize = 12.sp, letterSpacing = 0.sp)
+                            }
+                            Spacer(Modifier.fillMaxWidth().height(1.dp)
+                                .background(if (selected) accent else Color.Transparent))
+                        }
+                    }
+                    if (inline && response) {
+                        Spacer(Modifier.weight(1f))
+                        metrics()
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = colors.outline.copy(alpha = .2f))
+        rememberSaveableStateHolder().SaveableStateProvider(section) {
+            when (section) {
+                1 -> HeaderTable(fields)
+                3 -> HeaderTable(cookies, cookies = true)
+                2 -> Details(request, response, contentType, statusText) {
+                    if (important.isNotEmpty()) importantSection(important)
+                }
+                else -> when {
+                    error != null -> TextInspector(null, error.stackTrace, "Stack trace")
+                    response && !request.isFinished() -> EmptyPanel("Waiting for response…")
+                    bytes == null || bytes.isEmpty() -> {
+                        val location = headers.entries.firstOrNull { it.key.equals("Location", true) }
+                        if (location != null) {
+                            KeyValueTable("Property", listOf("Redirect to" to location.value), location.value)
+                        } else EmptyPanel(if (response) "No response body" else "No request body")
+                    }
+                    (response && request.responseDefaultType == BodyType.IMAGE) ||
+                        (!response && mime.startsWith("image/")) -> ImageInspector(bytes, mime)
+                    else -> TextInspector(bytes, null, mime, response && request.responseDefaultType == BodyType.JSON)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Metric(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Details(
+    request: TransactionFull,
+    response: Boolean,
+    contentType: String?,
+    statusText: String,
+    importantSection: @Composable () -> Unit,
+) {
+    val properties = remember(request, response) {
+        buildList {
+            add("URL" to request.fullUrl)
+            add("Method" to request.method)
+            if (response) {
+                add("Status" to statusText)
+                request.responseTime?.let {
+                    add("Received" to it.formateAsDate())
+                    add("Duration" to "${request.totalTime} ms")
+                }
+            } else {
+                add("Scheme" to request.scheme)
+                add("Host" to request.host)
+                add("Path" to request.path.substringBefore('?'))
+                add("Sent" to request.sendTime.formateAsDate())
+            }
+            if (!contentType.isNullOrBlank()) add("Content-Type" to contentType)
+            if (!response) {
+                add("Request size" to "${request.requestBody?.size ?: 0} bytes")
+            } else if (request.isFinished()) {
+                add("Response size" to "${request.responseBody?.size ?: 0} bytes")
+            }
+        }
+    }
+    val query = if (response) "" else request.path.substringAfter('?', "")
+    val params = remember(query) {
+        query.split('&').filter { it.isNotEmpty() }.map {
+            it.substringBefore('=') to it.substringAfter('=', "")
+        }
+    }
+    val scroll = rememberScrollState()
+    SelectionContainer(Modifier.fillMaxSize().scrollOnSelection(scroll).verticalScroll(scroll)) {
+        Column {
+            DisableSelection { importantSection() }
+            KeyValueTable("Property", properties, url = request.fullUrl)
+            if (params.isNotEmpty()) KeyValueTable("Query parameters", params, query)
+        }
+    }
+}
+
+@Composable
+private fun EmptyPanel(text: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ImageInspector(bytes: ByteArray, mime: String) {
+    val scope = rememberCoroutineScope()
+    var failed by remember(bytes) { mutableStateOf(false) }
+    var dimensions by remember(bytes) { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(mime.ifBlank { "Image" }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Metric(dimensions)
+            IconButton(onClick = { scope.launch { copyImageToClipboard(bytes) } }, enabled = !failed) {
+                Icon(Icons.Outlined.ContentCopy, "Copy image", Modifier.size(18.dp))
+            }
+        }
+        if (failed) EmptyPanel("Image preview unavailable")
+        else AsyncImage(
+            bytes, "Captured image", Modifier.fillMaxSize().padding(12.dp),
+            onSuccess = { dimensions = "${it.result.image.width} × ${it.result.image.height}" },
+            onError = { failed = true }
+        )
+    }
+}
+
+private fun displaySize(bytes: Int): String {
+    if (bytes < 1024) return "$bytes B"
+    val unit = if (bytes < 1024 * 1024) 1024 else 1024 * 1024
+    val tenths = (bytes * 10L + unit / 2) / unit
+    return "${tenths / 10}.${tenths % 10} " + if (unit == 1024) "KiB" else "MiB"
+}
+
+// The capture format combines repeated headers. A comma in Expires is part
+// of the date, so split only before the next cookie name and equals sign.
+private val cookieBoundary = Regex(",\\s*(?=[^\\s,;=]+=)")
+
+private fun headerFields(headers: Map<String, String>): List<Pair<String, String>> =
+    headers.flatMap { (name, value) ->
+        if (name.equals("Set-Cookie", true)) value.split(cookieBoundary).map { name to it }
+        else listOf(name to value)
+    }
+
+@Composable
+private fun HeaderTable(fields: List<Pair<String, String>>, cookies: Boolean = false) {
+    if (fields.isEmpty()) return EmptyPanel("No headers")
+    val text = remember(fields, cookies) {
+        fields.joinToString("\r\n") { (key, value) -> if (cookies) "$key=$value" else "$key: $value" }
+    }
+    KeyValueTable(if (cookies) "Name" else "Key", fields, text, allowRaw = true)
+}
+
+@Composable
+private fun KeyValueTable(
+    keyLabel: String,
+    fields: List<Pair<String, String>>,
+    text: String = fields.joinToString("\r\n") { (key, value) -> "$key: $value" },
+    allowRaw: Boolean = false,
+    url: String? = null,
+) {
+    val clipboard = LocalClipboardManager.current
+    val colors = MaterialTheme.colorScheme
+    var raw by rememberSaveable { mutableStateOf(false) }
+    val divider = colors.onSurface.copy(alpha = .11f)
+    val label = MaterialTheme.typography.labelMedium.copy(color = colors.onSurfaceVariant)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
+        // Details shares scrolling and selection across both tables.
+        val standalone = constraints.hasBoundedHeight
+        val nameWidth = if (standalone) {
+            (maxWidth * .35f).coerceIn(96.dp, 300.dp)
+        } else {
+            (maxWidth * .35f).coerceIn(128.dp, 164.dp)
+        }
+        Column(Modifier.fillMaxWidth()) {
+            DisableSelection {
+                Row(
+                    Modifier.fillMaxWidth().height(36.dp).border(1.dp, divider),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!raw) {
+                        Text(keyLabel, Modifier.width(nameWidth).padding(start = 10.dp), style = label)
+                        VerticalDivider(color = divider)
+                    }
+                    Text(if (raw) "Raw" else "Value", Modifier.weight(1f).padding(start = 10.dp), style = label)
+                    if (url != null) {
+                        IconButton(modifier = Modifier.size(34.dp), onClick = { clipboard.setText(AnnotatedString(url)) }) {
+                            Icon(Icons.Outlined.Link, "Copy URL", Modifier.size(17.dp))
+                        }
+                    }
+                    if (allowRaw) {
+                        IconButton(modifier = Modifier.size(34.dp), onClick = { raw = !raw }) {
+                            if (raw) Icon(Icons.Outlined.TableChart, "Table", Modifier.size(17.dp))
+                            else Icon(Icons.Outlined.Code, "Raw", Modifier.size(17.dp))
+                        }
+                    }
+                    IconButton(modifier = Modifier.size(34.dp), onClick = { clipboard.setText(AnnotatedString(text)) }) {
+                        Icon(Icons.Outlined.ContentCopy, "Copy all", Modifier.size(16.dp))
+                    }
+                }
+            }
+            if (raw) {
+                BasicTextField(
+                    value = text, onValueChange = {}, readOnly = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace, color = colors.onSurface
+                    ),
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)
+                )
+            } else if (standalone) {
+                val scroll = rememberScrollState()
+                SelectionContainer(Modifier.fillMaxWidth().scrollOnSelection(scroll).verticalScroll(scroll)) {
+                    TableRows(fields, nameWidth, divider)
+                }
+            } else TableRows(fields, nameWidth, divider)
+        }
+    }
+}
+
+@Composable
+private fun TableRows(fields: List<Pair<String, String>>, nameWidth: Dp, divider: Color) {
+    Column {
+        fields.forEach { (name, value) ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                VerticalDivider(color = divider)
+                TableCell(name, Modifier.width(nameWidth - 1.dp))
+                VerticalDivider(color = divider)
+                TableCell(value, Modifier.weight(1f))
+                VerticalDivider(color = divider)
+            }
+            HorizontalDivider(color = divider)
+        }
+    }
+}
+
+@Composable
+private fun TableCell(value: String, modifier: Modifier) {
+    Text(
+        text = value,
+        modifier = modifier.padding(9.dp),
+        style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp, lineHeight = 18.sp)
+    )
+}

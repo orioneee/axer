@@ -1,0 +1,97 @@
+package io.github.orioneee.internal.presentation.screens.requests.details
+
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.PinnableContainer
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+
+// Observe the drag without consuming it. Compose still owns text selection,
+// the context menu, keyboard shortcuts and the clipboard.
+internal fun Modifier.scrollOnSelection(
+    scroll: ScrollableState,
+    pins: SelectionPins? = null
+) = pointerInput(scroll, pins) {
+    coroutineScope {
+        awaitEachGesture {
+            val down = awaitFirstDown(false, PointerEventPass.Initial)
+            if (down.type != PointerType.Mouse || !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+            pins?.clear()
+            val edge = 22.dp.toPx()
+            var speed = 0f
+            val job = launch {
+                var last = withFrameNanos { it }
+                while (true) {
+                    val frame = withFrameNanos { it }
+                    if (speed != 0f) scroll.scrollBy(speed * (frame - last).coerceAtMost(50000000) / 16000000f)
+                    last = frame
+                }
+            }
+            try {
+                while (true) {
+                    val move = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    if (!move.pressed) break
+                    if (move.position != down.position) {
+                        pins?.begin()
+                        val y = move.position.y
+                        speed = (y - y.coerceIn(edge, (size.height - edge).coerceAtLeast(edge))).coerceIn(-2 * edge, 2 * edge)
+                    }
+                }
+            } finally {
+                pins?.end()
+                job.cancel()
+            }
+        }
+    }
+}
+
+// SelectionContainer only sees composed items. Keep rows traversed by the
+// current drag until the next press, without pinning later, unrelated scrolls.
+internal class SelectionPins {
+    private val rows = mutableMapOf<Int, PinnableContainer>()
+    private val pinned = mutableMapOf<Int, PinnableContainer.PinnedHandle>()
+    private var dragging = false
+
+    fun begin() {
+        if (dragging) return
+        dragging = true
+        rows.keys.sorted().forEach { pin(it) }
+    }
+
+    fun end() { dragging = false }
+
+    fun clear() {
+        dragging = false
+        pinned.values.forEach { it.release() }
+        pinned.clear()
+    }
+
+    // LazyColumn places offscreen items in pin order, including on reverse drags.
+    private fun pin(index: Int) {
+        val following = if (index > (pinned.keys.lastOrNull() ?: -1)) emptyList()
+            else pinned.keys.filter { it > index }
+        following.forEach { pinned.remove(it)?.release() }
+        pinned[index] = rows.getValue(index).pin()
+        following.forEach { pinned[it] = rows.getValue(it).pin() }
+    }
+
+    @Composable
+    fun Track(index: Int) {
+        val item = LocalPinnableContainer.current ?: return
+        DisposableEffect(this, item, index) {
+            rows[index] = item
+            if (dragging) pin(index)
+            onDispose {
+                pinned.remove(index)?.release()
+                rows.remove(index)
+            }
+        }
+    }
+}

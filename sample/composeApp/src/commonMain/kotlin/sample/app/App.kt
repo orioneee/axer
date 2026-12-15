@@ -83,6 +83,7 @@ fun sendPost(client: HttpClient) {
     CoroutineScope(Dispatchers.IO).launch {
         try {
             client.post(url) {
+                contentType(ContentType.Application.Json)
                 setBody(body)
             }.bodyAsBytes()
         } catch (e: Exception) {
@@ -221,7 +222,6 @@ fun App() {
     handlePermissions()
     val client = HttpClient {
         install(DefaultRequest) {
-            contentType(ContentType.Application.Json)
             if (!headers.contains("Authorization")) {
                 header("Authorization", "Bearer your_token_here")
             }

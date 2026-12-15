@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 internal fun SplitScreen(
     first: @Composable () -> Unit,
     second: @Composable () -> Unit,
-    firstWeight: Float = 0.45f,
+    firstWeight: Float = 0.35f,
 ) {
     Row(
         modifier = Modifier

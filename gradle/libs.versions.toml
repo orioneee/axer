@@ -36,7 +36,7 @@ startupRuntime = "1.2.0"
 adaptiveDesktop = "1.0.0"
 dokka = "2.3.1"
 compottie = "2.1.0"
-jsonTree = "2.6.0"
+material3 = "1.9.0"
 
 
 [libraries]
@@ -67,7 +67,8 @@ ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negoti
 ktor-serialization-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 ktor-server-websockets = { module = "io.ktor:ktor-server-websockets", version.ref = "ktor" }
 compottie = { module = "io.github.alexzhirkevich:compottie", version.ref = "compottie" }
-json-tree = { module = "com.sebastianneubauer.jsontree:jsontree", version.ref = "jsonTree" }
+material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3" }
+material3-navigation = { module = "org.jetbrains.compose.material3:material3-adaptive-navigation-suite", version.ref = "material3" }
 
 androidx-activityCompose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activityCompose" }
 

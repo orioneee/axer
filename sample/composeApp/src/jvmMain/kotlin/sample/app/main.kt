@@ -32,7 +32,6 @@ fun main() = application {
         .addInterceptor { chain ->
             val original = chain.request()
             val requestBuilder = original.newBuilder()
-                .header("Content-Type", "application/json")
 
             if (original.header("Authorization") == null) {
                 requestBuilder.header("Authorization", "Bearer your_token_here")
