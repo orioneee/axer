@@ -78,7 +78,7 @@ internal actual object DataExporter {
         val filePath = tempDir + fileName
 
         val jsonData = try {
-            val byteArray = Json { prettyPrint = true }.encodeToString(HarFile.serializer(), har)
+            val byteArray = HarJson.encodeToString(HarFile.serializer(), har)
             (byteArray as NSString).dataUsingEncoding(NSUTF8StringEncoding)
         } catch (e: Exception) {
             println("Failed to encode HAR: $e")

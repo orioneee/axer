@@ -22,7 +22,7 @@ class AxerKtorPluginConfig() {
         response
     }
 
-    var retentionPeriodInSeconds: Long = 16.hours.inWholeSeconds
+    var retentionPeriodInSeconds: Long = 12.hours.inWholeSeconds
     var retentionSizeInBytes: Long = 1024 * 1024 * 100 // 100 MB
 
 

@@ -45,7 +45,7 @@ internal actual object DataExporter {
         val file = chooseFile("har_${System.currentTimeMillis()}.har") ?: return
         try {
             file.outputStream().use { output ->
-                json.encodeToStream(har, output)
+                HarJson.encodeToStream(har, output)
             }
         } catch (e: Exception) {
             e.printStackTrace()

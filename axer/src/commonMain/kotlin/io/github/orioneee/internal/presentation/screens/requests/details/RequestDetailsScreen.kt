@@ -533,8 +533,7 @@ internal class RequestDetailsScreen {
                                         } else {
                                             JsonTree(
                                                 searchState = searchState,
-                                                json = request.requestBody?.decodeToString()
-                                                    ?: "",
+                                                json = rememberDecoded(request.requestBody),
                                                 onLoading = { CircularProgressIndicator() },
                                                 initialState = TreeState.EXPANDED,
                                                 onError = {
@@ -568,7 +567,7 @@ internal class RequestDetailsScreen {
 
                                     BodyType.RAW_TEXT -> {
                                         LargeTextViewer(
-                                            request.requestBody?.decodeToString() ?: "",
+                                            rememberDecoded(request.requestBody),
                                         )
                                     }
                                 }
@@ -705,8 +704,7 @@ internal class RequestDetailsScreen {
                                             } else {
                                                 JsonTree(
                                                     searchState = searchState,
-                                                    json = request.responseBody?.decodeToString()
-                                                        ?: "",
+                                                    json = rememberDecoded(request.responseBody),
                                                     onLoading = { CircularProgressIndicator() },
                                                     initialState = TreeState.EXPANDED,
                                                     onError = {
@@ -747,7 +745,7 @@ internal class RequestDetailsScreen {
 
                                         BodyType.RAW_TEXT -> {
                                             LargeTextViewer(
-                                                request.responseBody?.decodeToString() ?: ""
+                                                rememberDecoded(request.responseBody)
                                             )
                                         }
 
@@ -975,3 +973,8 @@ internal class RequestDetailsScreen {
         }
     }
 }
+
+/** Decodes a body once per ByteArray instance instead of on every recomposition. */
+@Composable
+private fun rememberDecoded(bytes: ByteArray?): String =
+    remember(bytes) { bytes?.decodeToString() ?: "" }

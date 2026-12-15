@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -65,6 +66,7 @@ internal fun <T> ScreenLayout(
         actions = actions,
         floatingActionButton = floatingActionButton,
         emptyContent = emptyContent,
+        errorMessage = (state as? DataState.Error)?.message,
         content = { if (state is DataState.Success) content(state.data) }
     )
 }
@@ -80,6 +82,7 @@ internal fun ScreenLayout(
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     emptyContent: @Composable BoxScope.() -> Unit,
+    errorMessage: String? = null,
     content: @Composable () -> Unit,
 ) {
     val currentTheme by AxerSettings.themeFlow.collectAsState(AxerSettings.theme.get())
@@ -123,6 +126,12 @@ internal fun ScreenLayout(
             contentAlignment = Alignment.Center
         ) {
             when {
+                errorMessage != null -> Text(
+                    text = errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(24.dp)
+                )
                 isLoading -> LoadingContent
                 isEmpty -> emptyContent()
                 else -> content()

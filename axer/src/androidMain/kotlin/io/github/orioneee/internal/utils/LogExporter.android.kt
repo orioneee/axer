@@ -57,7 +57,7 @@ internal actual object DataExporter {
 
         // Serialize HAR object to file
         harFile.outputStream().use { output ->
-            Json { prettyPrint = true }.encodeToStream(har, output)
+            HarJson.encodeToStream(har, output)
         }
 
         // Get URI using FileProvider

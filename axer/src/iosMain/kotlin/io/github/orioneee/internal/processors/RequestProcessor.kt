@@ -1,80 +1,38 @@
 package io.github.orioneee.internal.processors
 
-import io.github.orioneee.Axer
 import io.github.orioneee.internal.domain.requests.data.Transaction
 import io.github.orioneee.internal.storage.AxerSettings
-import platform.CoreData.NSUUIDAttributeType
 import platform.UserNotifications.UNMutableNotificationContent
-import platform.UserNotifications.UNNotification
-import platform.UserNotifications.UNNotificationDefaultActionIdentifier
-import platform.UserNotifications.UNNotificationPresentationOptionList
-import platform.UserNotifications.UNNotificationPresentationOptions
 import platform.UserNotifications.UNNotificationRequest
-import platform.UserNotifications.UNNotificationResponse
 import platform.UserNotifications.UNUserNotificationCenter
-import platform.UserNotifications.UNUserNotificationCenterDelegateProtocol
-import platform.darwin.NSObject
+
+private const val REQUESTS_NOTIFICATION_ID = "io.github.orioneee.axer.requests"
 
 internal actual suspend fun updateNotification(requests: List<Transaction>) {
-    val isEnabledRequests = AxerSettings.enableExceptionMonitor.get()
-    if (!isEnabledRequests) {
+    if (!AxerSettings.enableRequestMonitor.get()) {
         return
     }
     val notificationText = requests.joinToString("\n") {
         val statusCode = it.responseStatus ?: "..."
-        val method = it.method
-        val path = it.path
-        "$method $path - $statusCode"
+        "${it.method} ${it.path} - $statusCode"
     }
 
-    // Create notification content
     val content = UNMutableNotificationContent()
     content.setTitle("Axer")
     content.setBody(notificationText)
 
-    val uuid = NSUUIDAttributeType.toString()
-
-    // Create notification request
+    // Stable identifier: each update replaces the previous requests notification.
     val request = UNNotificationRequest.requestWithIdentifier(
-        uuid,
+        REQUESTS_NOTIFICATION_ID,
         content,
-        null // Trigger set to null for immediate delivery
+        null
     )
 
-    // Set up notification center and delegate
     val center = UNUserNotificationCenter.currentNotificationCenter()
-    center.delegate = object : NSObject(), UNUserNotificationCenterDelegateProtocol {
-        // Handle notification presentation while the app is in the foreground
-        override fun userNotificationCenter(
-            center: UNUserNotificationCenter,
-            willPresentNotification: UNNotification,
-            withCompletionHandler: (UNNotificationPresentationOptions) -> Unit
-        ) {
-            // Show the notification as a banner even when the app is in the foreground
-            withCompletionHandler(UNNotificationPresentationOptionList)
-        }
-
-        // Handle notification tap or action
-        override fun userNotificationCenter(
-            center: UNUserNotificationCenter,
-            didReceiveNotificationResponse: UNNotificationResponse,
-            withCompletionHandler: () -> Unit
-        ) {
-            // Check the action identifier
-            val actionIdentifier = didReceiveNotificationResponse.actionIdentifier
-            if (actionIdentifier == UNNotificationDefaultActionIdentifier) {
-                Axer.openAxerUI()
-            }
-
-            // Call the completion handler to finish processing
-            withCompletionHandler()
-        }
-    }
-
-    // Add the notification request
+    center.installAxerDelegateIfFree()
     center.addNotificationRequest(request) { error ->
         if (error != null) {
-            println("Error adding notification: $error")
+            println("Axer: error adding notification: $error")
         }
     }
 }

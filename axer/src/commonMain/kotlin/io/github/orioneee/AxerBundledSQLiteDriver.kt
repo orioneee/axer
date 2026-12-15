@@ -7,44 +7,40 @@ import io.github.orioneee.internal.room.AxerSQLiteConnection
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.sample
-import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.flow.update
 
 class AxerBundledSQLiteDriver private constructor() : SQLiteDriver {
     internal val driver = BundledSQLiteDriver()
-    internal val dbFiles = mutableSetOf<String>()
 
+    /** Database files opened by the host app. Thread-safe (updated atomically). */
+    private val _dbFiles = MutableStateFlow<Set<String>>(emptySet())
+    internal val dbFiles: Set<String> get() = _dbFiles.value
 
     internal val allQueryFlow = MutableSharedFlow<String>(
         extraBufferCapacity = 500,
         onBufferOverflow = BufferOverflow.DROP_LATEST
     )
-    internal val _changeDataFlow = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    internal val _changeDataFlow = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
 
     @OptIn(FlowPreview::class)
     internal val changeDataFlow = _changeDataFlow.asSharedFlow().sample(500)
 
-    init {
-        Axer.initIfCan()
-    }
-
-
-    @OptIn(ExperimentalTime::class)
     override fun open(fileName: String): SQLiteConnection {
-        if (!dbFiles.contains(fileName)) {
-            dbFiles.add(fileName)
+        if (fileName !in _dbFiles.value) {
+            _dbFiles.update { it + fileName }
             _changeDataFlow.tryEmit(fileName)
         }
-        val connection = driver.open(fileName)
         return AxerSQLiteConnection(
-            connection = connection,
-            onStep = { sql ->
-                allQueryFlow.tryEmit(sql)
-            },
-            onChangeData = { sql ->
-                _changeDataFlow.tryEmit(sql)
-            }
+            connection = driver.open(fileName),
+            isQueryLogEnabled = { allQueryFlow.subscriptionCount.value > 0 },
+            onQuery = { sql -> allQueryFlow.tryEmit(sql) },
+            onChangeData = { sql -> _changeDataFlow.tryEmit(sql) },
         )
     }
 

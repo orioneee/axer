@@ -7,6 +7,6 @@ class AxerConfig {
     var enableLogMonitor: Boolean = false
     var enableDatabaseMonitor: Boolean = false
     var isRecordingLogs: Boolean = false
-    var isSendNotification: Boolean = false
+    var isSendNotification: Boolean = true
 
 }

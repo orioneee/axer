@@ -38,13 +38,6 @@ object Axer {
     fun installAxerErrorHandler() {
         installErrorHandler()
     }
-    internal fun initIfCan() {
-        initializeIfCan()
-    }
-    init {
-        initIfCan()
-    }
-
     @Deprecated("No need to initialize logger")
     fun initializeLogger() {
     }
@@ -227,4 +220,3 @@ object Axer {
 
 internal expect fun openAxer()
 internal expect fun installErrorHandler()
-internal expect fun initializeIfCan()

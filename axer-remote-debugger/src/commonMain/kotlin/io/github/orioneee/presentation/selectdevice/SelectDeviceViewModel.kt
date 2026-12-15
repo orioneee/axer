@@ -1,5 +1,7 @@
 package io.github.orioneee.presentation.selectdevice
 
+import io.github.orioneee.models.release.isNewerVersion
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.orioneee.data.RemoteRepositoryImpl
@@ -43,7 +45,11 @@ import java.net.Socket
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
-internal expect fun DeviceScanViewModel.lookForAdbConnectAxer()
+/** Watches adb devices until the returned job is cancelled (one monitor connection). */
+internal expect fun DeviceScanViewModel.lookForAdbConnectAxer(): Job
+
+/** Removes the adb port forwards this screen created. */
+internal expect fun DeviceScanViewModel.removeCreatedPortForwards()
 internal expect suspend fun DeviceScanViewModel.checkIsAxerOnAdb(
     device: AdbDevice,
     port: Int,
@@ -142,16 +148,10 @@ class DeviceScanViewModel : ViewModel() {
             try {
                 val latestTag = remoteRepository.getLatestGitTag()
                 val currentVersion = BuildKonfig.VERSION_NAME
-                val currentVersionCode =
-                    currentVersion.split(".").joinToString("").toIntOrNull() ?: 0
                 if (latestTag.isSuccess) {
                     val latestVersion = latestTag.getOrThrow()
-                    val latestVersionCode = latestVersion.split(".")
-                        .joinToString("")
-                        .toIntOrNull() ?: 0
                     println("Current version: $currentVersion, Latest version: $latestVersion")
-                    println("Current version code: $currentVersionCode, Latest version code: $latestVersionCode")
-                    if (latestVersionCode > currentVersionCode) {
+                    if (isNewerVersion(latest = latestVersion, current = currentVersion)) {
                         _isShowingNewVersionDialog.value = true
                     }
                 } else {
@@ -169,14 +169,26 @@ class DeviceScanViewModel : ViewModel() {
 
     var scanningJob: Job? = null
     var manuallyAddedScanningJob: Job? = null
+    private var adbMonitorJob: Job? = null
+
     private suspend fun searchAxerServer() {
-        lookForAdbConnectAxer()
         scanForAxerManuallyAddedConnections()
         scanForAxerDevices()
     }
 
+    override fun onCleared() {
+        removeCreatedPortForwards()
+        localClient.close()
+        remoteClient.close()
+        super.onCleared()
+    }
+
     fun startScanning() {
         scanningJob?.cancel()
+        // The adb device monitor is a long-lived stream: start it once, not on every scan.
+        if (adbMonitorJob?.isActive != true) {
+            adbMonitorJob = lookForAdbConnectAxer()
+        }
         scanningJob = viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
                 println("Scanning for devices...")
@@ -192,6 +204,8 @@ class DeviceScanViewModel : ViewModel() {
     fun stopScanning() {
         scanningJob?.cancel()
         scanningJob = null
+        adbMonitorJob?.cancel()
+        adbMonitorJob = null
     }
 
     fun restartScanning() {
@@ -248,8 +262,8 @@ class DeviceScanViewModel : ViewModel() {
                         completedJobs.incrementAndGet()
                     updateDeviceStateMutex.withLock {
                         if (result != null) {
-                            _manuallyAddedFoundedDevices.update {
-                                it + Device(
+                            _manuallyAddedFoundedDevices.update { devices ->
+                                devices.filterNot { it.connection.toAddress() == conn.toAddress() } + Device(
                                     connection = conn,
                                     data = result,
                                 )
@@ -287,8 +301,10 @@ class DeviceScanViewModel : ViewModel() {
                     _scanningProgress.value = completedJobs.incrementAndGet()
                     updateDeviceStateMutex.withLock {
                         if (result != null) {
-                            _foundedDevices.update {
-                                it + Device(connection = conn, data = result)
+                            // Replace, not append: the scan repeats every few seconds.
+                            _foundedDevices.update { devices ->
+                                devices.filterNot { it.connection.toAddress() == conn.toAddress() } +
+                                        Device(connection = conn, data = result)
                             }
                         } else {
                             val isDeviceInList =
@@ -309,12 +325,6 @@ class DeviceScanViewModel : ViewModel() {
     private suspend fun checkConnection(
         data: ConnectionInfo,
     ): DeviceData? {
-        fun doInNeededIp(action: () -> Unit) {
-            if (data.ip == "192.168.0.238") {
-                action()
-            }
-        }
-
         val isReachable = try {
             withContext(Dispatchers.IO) {
                 Socket().use { socket ->
@@ -324,9 +334,6 @@ class DeviceScanViewModel : ViewModel() {
                 }
             }
         } catch (_: Exception) {
-            doInNeededIp {
-                println("Socket not reachable at ${data.toAddress()}")
-            }
             false
         }
 
@@ -335,20 +342,11 @@ class DeviceScanViewModel : ViewModel() {
         return try {
             val response = localClient.get("${data.toAddress()}/isAxerServer")
             if (response.status.value == HttpURLConnection.HTTP_OK) {
-                doInNeededIp {
-                    println("Found Axer server at ${data.toAddress()}")
-                }
                 response.body<DeviceData>()
             } else {
-                doInNeededIp {
-                    println("No Axer server found at ${data.toAddress()}")
-                }
                 null
             }
         } catch (e: Exception) {
-            doInNeededIp {
-                println("Error checking connection for ${data.toAddress()}: ${e.message}")
-            }
             null
         }
     }

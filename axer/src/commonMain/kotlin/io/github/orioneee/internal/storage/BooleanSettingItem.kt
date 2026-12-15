@@ -6,10 +6,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
 internal class BooleanSettingItem(
-    private val settings: ObservableSettings,
+    settingsProvider: Lazy<ObservableSettings>,
     override val key: String,
     private val default: Boolean = true
 ) : SettingItem<Boolean> {
+    private val settings by settingsProvider
 
     override fun get(): Boolean = settings.getBoolean(key, default)
 

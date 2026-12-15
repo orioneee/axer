@@ -41,8 +41,11 @@ internal interface RequestDao {
     @Query("DELETE FROM Transactions WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    @Query("SELECT * FROM Transactions WHERE isViewed = 0 ORDER BY id DESC LIMIT 5")
-    suspend fun getFirstFiveNotReaded(): List<TransactionFull>
+    @Query(
+        "SELECT id, method, sendTime, host, path, responseTime, responseStatus, error_name, error_message, responseDefaultType, isViewed, sessionIdentifier " +
+                "FROM Transactions WHERE isViewed = 0 ORDER BY id DESC LIMIT 5"
+    )
+    suspend fun getFirstFiveNotReadedShort(): List<TransactionShort>
 
 
     @Query("DELETE FROM Transactions")

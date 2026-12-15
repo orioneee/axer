@@ -5,35 +5,22 @@ import androidx.sqlite.SQLiteStatement
 
 internal class AxerSQLiteConnection(
     private val connection: SQLiteConnection,
-    private val onStep: (String) -> Unit,
+    private val isQueryLogEnabled: () -> Boolean,
+    private val onQuery: (String) -> Unit,
     private val onChangeData: (String) -> Unit,
 ) : SQLiteConnection {
-    internal fun isSqlQueryChangeData(sql: String): Boolean {
-        return sql.startsWith("INSERT") || sql.startsWith("UPDATE") || sql.startsWith("DELETE") || sql.contains(
-            "END TRANSACTION",
-            ignoreCase = true
-        )
-    }
 
-    override fun prepare(sql: String): SQLiteStatement {
-        if (isSqlQueryChangeData(sql)) {
-            onChangeData(sql)
-        }
-        val originalStatement = connection.prepare(sql)
-        return AxerSqlStatement(
-            originalStatement = originalStatement,
-            query = sql,
-            onStep = {
-                onStep(it)
-            }
-        )
-    }
+    // Change detection and query logging happen per execution in the statement
+    // (not here): Room reuses cached statements without re-preparing them.
+    override fun prepare(sql: String): SQLiteStatement = AxerSqlStatement(
+        originalStatement = connection.prepare(sql),
+        sql = sql,
+        isQueryLogEnabled = isQueryLogEnabled,
+        onQuery = onQuery,
+        onChangeData = onChangeData,
+    )
 
-    override fun inTransaction(): Boolean {
-        return connection.inTransaction()
-    }
+    override fun inTransaction(): Boolean = connection.inTransaction()
 
-    override fun close() {
-        connection.close()
-    }
+    override fun close() = connection.close()
 }

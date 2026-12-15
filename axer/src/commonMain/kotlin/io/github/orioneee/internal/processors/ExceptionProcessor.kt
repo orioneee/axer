@@ -17,18 +17,27 @@ internal class ExceptionProcessor() {
         exception: Throwable,
         isFatal: Boolean,
         onRecorded: () -> Unit = {}
-    ) = runBlocking {
-        val exception = AxerException(
-            time = Clock.System.now().toEpochMilliseconds(),
-            isFatal = isFatal,
-            error = exception.getSavableError(),
-            sessionIdentifier = SessionManager.sessionId
-        )
-        dao.upsert(exception)
-        if (AxerSettings.isSendNotification.get()) {
-            notifyAboutException(exception)
+    ) {
+        try {
+            // The process is about to die: write the queued log lines first.
+            if (isFatal) LogProcessor.flushBlocking()
+            runBlocking {
+                val record = AxerException(
+                    time = Clock.System.now().toEpochMilliseconds(),
+                    isFatal = isFatal,
+                    error = exception.getSavableError(),
+                    sessionIdentifier = SessionManager.sessionId
+                )
+                dao.upsert(record)
+                if (AxerSettings.isSendNotification.get()) {
+                    notifyAboutException(record)
+                }
+            }
+        } catch (e: Throwable) {
+            println("Axer: failed to record exception: ${e.message}")
+        } finally {
+            onRecorded()
         }
-        onRecorded()
     }
 }
 

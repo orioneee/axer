@@ -28,10 +28,14 @@ internal class AllQueriesViewModel(
             .filterNotNull()
             .onEach {
                 val currentQueries = allQueryFlow.value
-                val newQueries = listOf(it) + currentQueries
+                val newQueries = listOf(it) + currentQueries.take(MAX_QUERIES - 1)
                 allQueryFlow.value = newQueries
             }
             .launchIn(viewModelScope)
+    }
+
+    private companion object {
+        const val MAX_QUERIES = 1_000
     }
 
     fun clearQueries() {

@@ -63,52 +63,21 @@ internal class RawQueryViewModel(
             val scope = this
             val query = _currentQuery.value
             if (query.isBlank()) return@launch
-            else if (!query.startsWith("SELECT", ignoreCase = true)) {
-                try {
-                    _loading.value = true
-                    delay(500.milliseconds)
-                    val res = provider.executeRawQuery(
-                        file = name,
-                        query = query
-                    )
-                    res.onFailure {
-                        _queryResponse.value = Result.failure(it)
-//                        SnackBarController.showSnackBar(text = "Error executing query: ${it.message}")
-                    }
-                    _queryResponse.value = Result.success(
-                        QueryResponse(
-                            rows = emptyList(),
-                            schema = emptyList()
-                        )
-                    )
-                    return@launch
-                } finally {
+            _loading.value = true
+            delay(500.milliseconds)
+            _queryResponse.value = Result.success(QueryResponse(rows = emptyList(), schema = emptyList()))
+            // Writes come back once (with a "rows affected" result); reads keep
+            // updating while the database changes.
+            provider.executeRawQueryAndGetUpdates(
+                file = name,
+                query = query
+            ).collect { res ->
+                if (scope.isActive) {
                     _loading.value = false
-                }
-            } else {
-                _loading.value = true
-                delay(500.milliseconds)
-                _queryResponse.value = Result.success(
-                    QueryResponse(
-                        rows = emptyList(),
-                        schema = emptyList()
-                    )
-                )
-                provider.executeRawQueryAndGetUpdates(
-                    file = name,
-                    query = query
-                ).collect { res ->
-                    if (scope.isActive) {
-                        _loading.value = false
-                        res.onSuccess {
-                            _queryResponse.value = Result.success(it)
-                        }.onFailure {
-                            _queryResponse.value = Result.failure(it)
-//                                SnackBarController.showSnackBar(text = text)
-                        }
-                    }
+                    _queryResponse.value = res
                 }
             }
+            _loading.value = false
         }
     }
 

@@ -64,6 +64,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -100,13 +103,14 @@ internal fun isPortInUse(port: Int): Boolean {
 
 internal suspend fun checkIfAnotherAxerInstanceIsRunning(port: Int): Pair<Boolean, String?> {
     return try {
-        val client = HttpClient()
-        val response = client.get("http://127.0.0.1:$port/isAxerServer")
-        val body = response.body<String>()
-        val data = Json.decodeFromString<DeviceData>(body)
-        client.close()
-        println("Axer server is running: ${data.baseAppName} on port $port")
-        true to data.baseAppName
+        HttpClient().use { client ->
+            withTimeoutOrNull(3_000) {
+                val body = client.get("http://127.0.0.1:$port/isAxerServer").body<String>()
+                val data = Json.decodeFromString<DeviceData>(body)
+                println("Axer server is running: ${data.baseAppName} on port $port")
+                true to data.baseAppName
+            } ?: (false to null)
+        }
     } catch (e: Exception) {
         false to null
     }
@@ -138,53 +142,61 @@ private fun getEntity(
 }
 
 
+private val serverLock = Any()
+
+/**
+ * Starts the server as a child of [scope]: it stops when that scope is cancelled
+ * (e.g. `lifecycleScope`). Use an application-wide scope to keep it running.
+ * Start/stop are synchronized; failures never propagate into [scope].
+ */
 fun Axer.runServerIfNotRunning(
     scope: CoroutineScope,
     port: Int = AXER_SERVER_PORT,
     readOnly: Boolean = false,
     sendInfoMessages: Boolean = true
 ) {
-    if (serverJob == null || serverJob?.isCompleted == true) {
-        serverJob = scope.launch(SupervisorJob() + Dispatchers.IO) {
-            val canRun = runChecksBeforeStartingServer(port)
-            if (!canRun) return@launch
-
-            val ip = getLocalIpAddress() ?: "localhost"
+    synchronized(serverLock) {
+        if (serverJob?.isActive == true) return
+        val job = scope.launch(Dispatchers.IO) {
             var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? =
                 null
             try {
+                if (!runChecksBeforeStartingServer(port)) return@launch
+                val ip = getLocalIpAddress() ?: "localhost"
                 _isServerRunning.value = AxerServerStatus.Started(port)
                 coroutineScope {
-                    val startedMsg = getString(Res.string.server_started, "$ip:$port")
                     server = getKtorServer(port, readOnly, sendInfoMessages)
                     if (sendInfoMessages) {
-                        serverNotify(startedMsg)
+                        serverNotify(getString(Res.string.server_started, "$ip:$port"))
                     }
                     server.start(wait = true)
                 }
             } catch (e: CancellationException) {
-                val stoppedMsg = getString(Res.string.server_stopped)
                 if (sendInfoMessages) {
-                    serverNotify(stoppedMsg)
+                    withContext(NonCancellable) {
+                        runCatching { serverNotify(getString(Res.string.server_stopped)) }
+                    }
                 }
-                server?.stop(1000, 1000)
                 throw e
-            } catch (e: Exception) {
-                val failedMsg = getString(Res.string.server_failed, e.message ?: "unknown error")
-                if (sendInfoMessages) {
-                    serverNotify(failedMsg)
-                }
-                server?.stop()
+            } catch (e: Throwable) {
                 e.printStackTrace()
+                if (sendInfoMessages) {
+                    runCatching {
+                        serverNotify(getString(Res.string.server_failed, e.message ?: "unknown error"))
+                    }
+                }
             } finally {
                 _isServerRunning.value = AxerServerStatus.Stopped
                 connectedClients.value = emptyMap()
-                server?.stop(1000, 1000)
+                runCatching { server?.stop(1000, 1000) }
             }
-        }.also {
-            it.invokeOnCompletion { cause ->
-                _isServerRunning.value = AxerServerStatus.Stopped
+        }
+        serverJob = job
+        job.invokeOnCompletion {
+            synchronized(serverLock) {
+                if (serverJob === job) serverJob = null
             }
+            _isServerRunning.value = AxerServerStatus.Stopped
         }
     }
 }
@@ -192,9 +204,11 @@ fun Axer.runServerIfNotRunning(
 fun Axer.stopServerIfRunning(
     sendInfoMessages: Boolean = true
 ) {
-    if (serverJob != null && serverJob?.isActive == true) {
-        serverJob?.cancel()
-        serverJob = null
+    val job = synchronized(serverLock) {
+        serverJob.also { serverJob = null }
+    }
+    if (job?.isActive == true) {
+        job.cancel()
         if (sendInfoMessages) {
             serverNotify("Axer server stopped")
         }
@@ -250,6 +264,8 @@ internal fun CoroutineScope.getKtorServer(
     sendInfoMessages: Boolean
 ): EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration> {
     val reader = RoomReader()
+    // Close inspector connections when the server's scope ends (server stopped).
+    coroutineContext[Job]?.invokeOnCompletion { reader.release() }
     val requestDao: RequestDao by IsolatedContext.koin.inject()
     val exceptionsDao: AxerExceptionDao by IsolatedContext.koin.inject()
     val logDao: LogsDAO by IsolatedContext.koin.inject()

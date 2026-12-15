@@ -5,6 +5,7 @@ import io.github.orioneee.internal.domain.database.EditableRowItem
 import io.github.orioneee.internal.domain.database.RowItem
 import io.github.orioneee.internal.domain.other.BaseResponse
 import io.github.orioneee.internal.presentation.screens.database.TableDetailsViewModel
+import io.github.orioneee.internal.processors.RawQueryResult
 import io.github.orioneee.internal.processors.RoomReader
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -20,7 +21,9 @@ import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -188,6 +191,8 @@ internal fun Route.databaseModule(
         val page = call.parameters["page"]?.toIntOrNull() ?: 0
         val pageSize = call.request.queryParameters["pageSize"]?.toIntOrNull()
             ?: TableDetailsViewModel.PAGE_SIZE
+        val sortColumn = call.request.queryParameters["sort"]
+        val isDescending = call.request.queryParameters["desc"]?.toBoolean() ?: false
 
         suspend fun getTableInfo(): DatabaseData {
             val content = dbMutex.withLock {
@@ -195,7 +200,9 @@ internal fun Route.databaseModule(
                     file = file,
                     tableName = table,
                     page = page,
-                    pageSize = pageSize
+                    pageSize = pageSize,
+                    sortColumn = sortColumn,
+                    descending = isDescending,
                 )
             }
             val schema = dbMutex.withLock {
@@ -328,47 +335,29 @@ internal fun Route.databaseModule(
         }
 
         onAddClient(call)
-
-        var command: String? = null
-        val dbFlowJob = reader.axerDriver.changeDataFlow
-            .onEach {
-                handleDataFlowUpdate(
-                    file,
-                    command,
-                    isEnabled = isEnabledDatabase.first(),
-                    dbMutex = dbMutex,
-                    reader = reader,
-                    isReadOnly = readOnly
-                )
-            }
-            .launchIn(this)
-
+        var updatesJob: Job? = null
         try {
             for (frame in incoming) {
-                when (frame) {
-                    is Frame.Text -> {
-                        if (command == null) {
-                            command = frame.readText().takeIf { it.isNotBlank() }
-                            command?.let {
-                                executeAndRespond(
-                                    file = file,
-                                    query = it,
-                                    isEnabledDatabase = isEnabledDatabase.first(),
-                                    dbMutex = dbMutex,
-                                    reader = reader
-                                )
-                            }
+                if (frame !is Frame.Text || updatesJob != null) continue
+                val command = frame.readText().takeIf { it.isNotBlank() } ?: continue
+                if (!isEnabledDatabase.first()) break
+                // In read-only mode the query runs on a read-only connection, so a
+                // write is refused by SQLite itself before anything changes.
+                val first = runQuery(file, command, readOnly, dbMutex, reader) ?: break
+                if (!first.isReadOnly) break // writes run once; only reads follow changes
+                updatesJob = reader.axerDriver.changeDataFlow
+                    .onEach {
+                        if (isEnabledDatabase.first()) {
+                            runQuery(file, command, readOnly = true, dbMutex, reader)
                         }
                     }
-
-                    is Frame.Close -> break
-                    else -> Unit
-                }
+                    .launchIn(this)
             }
         } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             handleError(file, e)
         } finally {
-            dbFlowJob.cancel()
+            updatesJob?.cancel()
             onRemoveClient(call)
         }
     }
@@ -419,58 +408,22 @@ internal fun Route.databaseModule(
     }
 }
 
-private suspend fun DefaultWebSocketServerSession.handleDataFlowUpdate(
-    file: String,
-    command: String?,
-    isEnabled: Boolean,
-    dbMutex: Mutex,
-    reader: RoomReader,
-    isReadOnly: Boolean
-) {
-    command ?: return
-    if (!isEnabled) return
-
-    val isViewCommand = command.trimStart()
-        .uppercase()
-        .let { it.startsWith("SELECT") || it.startsWith("PRAGMA") }
-
-    if (!isViewCommand && isReadOnly) {
-        close(
-            CloseReason(
-                CloseReason.Codes.CANNOT_ACCEPT,
-                "Database updates are not allowed in read-only mode"
-            )
-        )
-        return
-    }
-
-    runCatching {
-        dbMutex.withLock {
-            reader.executeRawQuery(file = file, query = command)
-        }
-    }.onSuccess { response ->
-        sendSerialized(BaseResponse(status = HttpStatusCode.OK.description, data = response))
-    }.onFailure { e ->
-        handleError(file, e)
-    }
-}
-
-private suspend fun DefaultWebSocketServerSession.executeAndRespond(
+/** Runs [query], sends the result; on failure reports the error, closes the socket and returns null. */
+private suspend fun DefaultWebSocketServerSession.runQuery(
     file: String,
     query: String,
-    isEnabledDatabase: Boolean,
+    readOnly: Boolean,
     dbMutex: Mutex,
-    reader: RoomReader
-
-) {
-    if (!isEnabledDatabase) return
-    runCatching {
-        dbMutex.withLock { reader.executeRawQuery(file = file, query = query) }
-    }.onSuccess { response ->
-        sendSerialized(BaseResponse(status = HttpStatusCode.OK.description, data = response))
+    reader: RoomReader,
+): RawQueryResult? {
+    return runCatching {
+        dbMutex.withLock { reader.executeRawQuery(file = file, query = query, readOnly = readOnly) }
+    }.onSuccess { result ->
+        sendSerialized(BaseResponse(status = HttpStatusCode.OK.description, data = result.response))
     }.onFailure { e ->
+        if (e is CancellationException) throw e
         handleError(file, e)
-    }
+    }.getOrNull()
 }
 
 private suspend fun DefaultWebSocketServerSession.handleError(file: String, e: Throwable) {

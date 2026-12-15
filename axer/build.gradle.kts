@@ -13,7 +13,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
 
-    id("com.codingfeline.buildkonfig") version "+"
+    id("com.codingfeline.buildkonfig") version "0.24.1"
     alias(libs.plugins.dokka)
 }
 
@@ -56,10 +56,12 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
 
             implementation(libs.kotlinx.datetime)
+            // Public API exposes only ktor-client-core (plugin) and okhttp (interceptor);
+            // everything else stays implementation so debug and no-op (release) expose the same set.
             api(libs.ktor.client.core)
-            api(libs.ktor.client.serialization)
-            api(libs.ktor.serialization.json)
-            api(libs.ktor.client.logging)
+            implementation(libs.ktor.client.serialization)
+            implementation(libs.ktor.serialization.json)
+            implementation(libs.ktor.client.logging)
 
             implementation(libs.koin.core)
             implementation(libs.koin.compose)
@@ -100,7 +102,7 @@ kotlin {
             dependsOn(commonMain.get())
             dependencies {
                 implementation(libs.ktor.client.okhttp)
-                implementation(libs.okhttp)
+                api(libs.okhttp)
                 implementation(libs.ktor.server.content.negotiation)
                 implementation(libs.ktor.server.core)
                 implementation(libs.ktor.server.cio)
@@ -129,7 +131,7 @@ kotlin {
             dependsOn(jvmAndAndroid)
             dependencies {
                 implementation(libs.kotlinx.coroutines.android)
-                api(libs.ktor.client.okhttp)
+                implementation(libs.ktor.client.okhttp)
                 implementation(libs.koin.android)
                 implementation(libs.androidx.startup.runtime)
 

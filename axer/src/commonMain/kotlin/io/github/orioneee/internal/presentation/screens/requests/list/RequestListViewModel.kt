@@ -83,7 +83,17 @@ internal class RequestListViewModel(
                 selectedBodyType.contains(it.responseDefaultType)
             }
         }
-        filteredByType
+        val query = searchQuery.trim()
+        if (query.isEmpty()) {
+            filteredByType
+        } else {
+            filteredByType.filter {
+                it.path.contains(query, ignoreCase = true) ||
+                        it.host.contains(query, ignoreCase = true) ||
+                        it.method.contains(query, ignoreCase = true) ||
+                        it.responseStatus?.toString()?.contains(query) == true
+            }
+        }
     }
 
 

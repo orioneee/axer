@@ -14,8 +14,13 @@ import java.io.File
 fun main() = application {
     Thread.setDefaultUncaughtExceptionHandler { _, e ->
         e.printStackTrace()
-        val file = File("error.txt")
-        file.writeText(e.stackTraceToString())
+        // Next to the user's other data, not in whatever the working directory is
+        // (for a packaged app that can be "/" or the install folder).
+        runCatching {
+            val file = File(System.getProperty("java.io.tmpdir"), "axer-debugger-error.txt")
+            file.writeText(e.stackTraceToString())
+            System.err.println("Crash log written to ${file.absolutePath}")
+        }
     }
     val painter = painterResource(Res.drawable.logo_circle)
     Window(

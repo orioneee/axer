@@ -7,10 +7,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 
 object AxerSettings {
-    private val settings by lazy { createSettings("AxerSettings") }
+    // Nothing is read or created while the class initializes: a failure here would
+    // turn into ExceptionInInitializerError / NoClassDefFoundError for the process.
+    private val settings = lazy { createSettings("AxerSettings") }
 
     internal val enableRequestMonitor = BooleanSettingItem(settings, "enableRequestMonitor")
     internal val enableExceptionMonitor = BooleanSettingItem(settings, "enableExceptionMonitor")
@@ -25,13 +28,15 @@ object AxerSettings {
         Theme.FOLLOW_SYSTEM,
         Theme.serializer()
     )
-    val themeFlow = theme
-        .asFlow()
-        .stateIn(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            started = SharingStarted.Eagerly,
-            initialValue = theme.get()
-        )
+    val themeFlow: StateFlow<Theme> by lazy {
+        theme
+            .asFlow()
+            .stateIn(
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                started = SharingStarted.Eagerly,
+                initialValue = theme.get()
+            )
+    }
 
     internal fun snapshotInto(config: AxerConfig) {
         config.enableRequestMonitor = enableRequestMonitor.get()

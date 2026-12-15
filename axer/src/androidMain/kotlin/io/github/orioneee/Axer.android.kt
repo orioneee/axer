@@ -8,6 +8,3 @@ internal actual fun openAxer() {
     val context: Context by IsolatedContext.koin.inject()
     context.startActivity(NotificationInfo.getLaunchIntent(context))
 }
-
-
-internal actual fun initializeIfCan() {}

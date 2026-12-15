@@ -1,13 +1,14 @@
 package io.github.orioneee.internal.domain.logs
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.aakira.napier.LogLevel
 import io.github.orioneee.internal.logger.formateAsDate
 import kotlinx.serialization.Serializable
 
 @Serializable
-@Entity
+@Entity(indices = [Index("time"), Index("sessionIdentifier")])
 data class LogLine(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
-import io.github.orioneee.internal.koin.IsolatedContext
-import io.github.orioneee.internal.koin.Modules
-import org.koin.dsl.koinApplication
 import platform.UIKit.UIApplication
+import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
 
 internal actual fun openAxer() {
@@ -34,30 +32,27 @@ internal actual fun openAxer() {
     )
 }
 
-internal actual fun initializeIfCan() {
-    IsolatedContext.initIfNotInited(
-        koinApplication {
-            modules(
-                Modules.getModules()
-            )
-        }
-    )
-}
+@Volatile
+private var errorHandlerInstalled = false
 
+/** Idempotent: repeated calls do not wrap the hook again. */
 @OptIn(ExperimentalNativeApi::class)
 fun Axer.installErrorHandler() {
+    if (errorHandlerInstalled) return
+    errorHandlerInstalled = true
     val current = getUnhandledExceptionHook()
     setUnhandledExceptionHook { exception ->
-        recordAsFatal(
-            exception,
-            onRecorded = {
-                if (current != null) {
-                    current.invoke(exception)
-                } else {
-                    terminateWithUnhandledException(exception)
-                }
+        try {
+            recordAsFatal(exception)
+        } catch (_: Throwable) {
+            // Recording must never prevent the previous hook / termination.
+        } finally {
+            if (current != null) {
+                current.invoke(exception)
+            } else {
+                terminateWithUnhandledException(exception)
             }
-        )
+        }
     }
 }
 

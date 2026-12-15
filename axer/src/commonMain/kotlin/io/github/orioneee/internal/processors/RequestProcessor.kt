@@ -1,6 +1,9 @@
 @file:Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
+@file:JvmName("RequestProcessorCommon")
 
 package io.github.orioneee.internal.processors
+
+import kotlin.jvm.JvmName
 
 import io.github.orioneee.internal.domain.requests.data.Transaction
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
@@ -8,45 +11,105 @@ import io.github.orioneee.internal.extentions.byteSize
 import io.github.orioneee.internal.koin.IsolatedContext
 import io.github.orioneee.internal.room.dao.RequestDao
 import io.github.orioneee.internal.storage.AxerSettings
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
+/** Handle of a request being recorded; resolves to its DB id (or null if recording failed). */
+internal typealias RecordHandle = Deferred<Long?>
 
-internal class RequestProcessor(
-    private val requestMaxAge: Long,
-    private val maxTotalRequestSize: Long,
-) {
-    private val dao: RequestDao by IsolatedContext.koin.inject()
+/**
+ * Records HTTP transactions off the caller's thread.
+ *
+ * Every method returns immediately and never throws: all DB work runs on a
+ * single serial background dispatcher (so "send" is always written before its
+ * "finish"), failures are logged and swallowed, retention runs at most every
+ * [RETENTION_INTERVAL_MS] and notifications are conflated to one update per
+ * [NOTIFICATION_INTERVAL_MS].
+ */
+internal object RequestProcessor {
+    private const val RETENTION_INTERVAL_MS = 30_000L
+    private const val NOTIFICATION_INTERVAL_MS = 1_000L
 
-    suspend fun deleteRequestIfNotFiltred(id: Long) {
-        dao.deleteById(id)
+    private val errorHandler = CoroutineExceptionHandler { _, e ->
+        println("Axer: failed to record request: $e")
+    }
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO.limitedParallelism(1) + errorHandler
+    )
+    private val notificationTrigger = Channel<Unit>(Channel.CONFLATED)
+
+    // Only touched on the serial dispatcher.
+    private var lastRetentionRun = 0L
+
+    private val dao: RequestDao
+        get() = IsolatedContext.koin.get()
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for (unit in notificationTrigger) {
+                try {
+                    if (AxerSettings.isSendNotification.get()) {
+                        updateNotification(dao.getFirstFiveNotReadedShort())
+                    }
+                } catch (e: Throwable) {
+                    println("Axer: failed to update notification: $e")
+                }
+                delay(NOTIFICATION_INTERVAL_MS)
+            }
+        }
     }
 
-    suspend fun onSend(request: TransactionFull): Long {
-        dao.deleteAllWhichOlderThan(requestMaxAge)
-        dao.trimToMaxSize(maxTotalRequestSize)
-        val id = dao.upsert(request)
-        val firstFive = dao.getFirstFiveNotReaded()
-        if (AxerSettings.isSendNotification.get()) {
-            updateNotification(firstFive)
-        }
-        return id
-    }
-
-    suspend fun onFailed(request: TransactionFull) {
-        val requestWithSize = request.copy(size = request.byteSize())
-        dao.upsert(requestWithSize)
-        val firstFive = dao.getFirstFiveNotReaded()
-        if (AxerSettings.isSendNotification.get()) {
-            updateNotification(firstFive)
+    fun onSend(
+        request: TransactionFull,
+        maxAgeSeconds: Long,
+        maxTotalSizeBytes: Long,
+    ): RecordHandle = scope.async {
+        try {
+            applyRetentionIfDue(maxAgeSeconds, maxTotalSizeBytes)
+            dao.upsert(request).also { notificationTrigger.trySend(Unit) }
+        } catch (e: Throwable) {
+            println("Axer: failed to record request: $e")
+            null
         }
     }
 
-    suspend fun onFinished(request: TransactionFull) {
-        val requestWithSize = request.copy(size = request.byteSize())
-        dao.upsert(requestWithSize)
-        val firstFive = dao.getFirstFiveNotReaded()
-        if (AxerSettings.isSendNotification.get()) {
-            updateNotification(firstFive)
+    fun onFinished(handle: RecordHandle, request: TransactionFull) = update(handle, request)
+
+    fun onFailed(handle: RecordHandle, request: TransactionFull) = update(handle, request)
+
+    fun discard(handle: RecordHandle) {
+        scope.launch {
+            val id = handle.await() ?: return@launch
+            dao.deleteById(id)
         }
+    }
+
+    private fun update(handle: RecordHandle, request: TransactionFull) {
+        scope.launch {
+            val id = handle.await() ?: return@launch
+            val withId = request.copy(id = id)
+            dao.upsert(withId.copy(size = withId.byteSize()))
+            notificationTrigger.trySend(Unit)
+        }
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private suspend fun applyRetentionIfDue(maxAgeSeconds: Long, maxTotalSizeBytes: Long) {
+        val now = Clock.System.now().toEpochMilliseconds()
+        if (now - lastRetentionRun < RETENTION_INTERVAL_MS) return
+        lastRetentionRun = now
+        dao.deleteAllWhichOlderThan(maxAgeSeconds)
+        dao.trimToMaxSize(maxTotalSizeBytes)
     }
 }
 

@@ -1,6 +1,6 @@
 package io.github.orioneee
 
-import android.app.Application
+import android.content.Context
 
 @Deprecated("No need to call this function anymore, Axer is initialized automatically")
-fun Axer.initialize(application: Application) {}
+fun Axer.initialize(applicationContext: Context) {}

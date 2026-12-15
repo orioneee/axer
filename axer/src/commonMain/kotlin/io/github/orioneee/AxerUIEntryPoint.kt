@@ -12,6 +12,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -48,10 +49,6 @@ internal val LocalAxerDataProvider = compositionLocalOf<AxerDataProvider> {
 }
 
 class AxerUIEntryPoint {
-    init {
-        Axer.initIfCan()
-    }
-
 
     /**
      * @suppress
@@ -71,7 +68,11 @@ class AxerUIEntryPoint {
     fun Screen() {
         KoinIsolatedContext(IsolatedContext.koinApp) {
             val database: AxerDatabase = koinInject()
-            val provider = LocalAxerDataProvider(database)
+            // One provider (and one set of inspector connections) per screen, closed on dispose.
+            val provider = remember(database) { LocalAxerDataProvider(database) }
+            DisposableEffect(provider) {
+                onDispose { provider.release() }
+            }
             Screen(provider)
         }
     }

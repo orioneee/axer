@@ -1,10 +1,9 @@
 package io.github.orioneee
 
-import kotlin.system.exitProcess
-
-internal actual fun logAboutException(exception: Throwable, exit: Boolean) {
-    System.err.println(exception.stackTraceToString())
-    if(exit) {
-        exitProcess(10)
-    }
+// Like the JVM's default (ThreadGroup.uncaughtException): print and let only this
+// thread die. Exiting the process here would kill the app for an exception in any
+// background thread.
+internal actual fun logAboutException(exception: Throwable) {
+    System.err.print("Exception in thread \"${Thread.currentThread().name}\" ")
+    exception.printStackTrace()
 }

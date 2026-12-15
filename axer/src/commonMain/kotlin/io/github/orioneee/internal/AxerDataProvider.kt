@@ -37,6 +37,8 @@ interface AxerDataProvider {
         tableName: String,
         page: Int = 0,
         pageSize: Int = TableDetailsViewModel.PAGE_SIZE,
+        sortColumn: String? = null,
+        isDescending: Boolean = false,
     ): Flow<DataState<DatabaseData>>
 
     suspend fun clearTable(

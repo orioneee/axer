@@ -8,7 +8,6 @@ import io.github.orioneee.internal.domain.database.RoomCell
 import io.github.orioneee.internal.domain.database.RowItem
 import io.github.orioneee.internal.domain.database.SchemaItem
 import io.github.orioneee.internal.domain.database.SortColumn
-import io.github.orioneee.internal.extentions.sortBySortingItem
 import io.github.orioneee.internal.extentions.successData
 import io.github.orioneee.internal.logger.getPlatformStackTrace
 import io.github.orioneee.internal.snackbarProcessor.SnackBarController
@@ -50,21 +49,15 @@ internal class TableDetailsViewModel(
     val totalItems = _totalTotalItems.asStateFlow()
 
     private val _itemsOnPage = MutableStateFlow<List<List<RoomCell?>>>(emptyList())
+    // Sorting is done by the database (ORDER BY) so it covers the whole table, not one page.
     val tableContent = combine(
         _itemsOnPage,
-        _sortColumn,
         _tableSchema
-    ) { content, sortColumn, schema ->
+    ) { content, schema ->
         if (content.isEmpty() || schema.isEmpty()) {
             return@combine emptyList<RowItem>()
         }
-        val rowItems = content.map { row ->
-            RowItem(
-                cells = row,
-                schema = _tableSchema.value
-            )
-        }
-        rowItems.sortBySortingItem(sortColumn)
+        content.map { row -> RowItem(cells = row, schema = schema) }
     }
 
     private val _isUpdatingCell = MutableStateFlow<Boolean>(false)
@@ -83,7 +76,9 @@ internal class TableDetailsViewModel(
                 file = file,
                 tableName = tableName,
                 page = _currentPage.value,
-                pageSize = PAGE_SIZE
+                pageSize = PAGE_SIZE,
+                sortColumn = _sortColumn.value?.schemaItem?.name,
+                isDescending = _sortColumn.value?.isDescending ?: false,
             ).successData()
                 .stateIn(
                     scope = viewModelScope,
@@ -139,7 +134,6 @@ internal class TableDetailsViewModel(
                     _message.value = "Cell updated successfully"
                 }
             } catch (e: Exception) {
-                throw e
                 _message.value = e.getPlatformStackTrace().substringBefore("\n")
             } finally {
                 _isUpdatingCell.value = false

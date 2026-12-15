@@ -8,23 +8,16 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import androidx.core.content.getSystemService
 import androidx.startup.Initializer
-import io.github.orioneee.internal.NotificationInfo
 import io.github.orioneee.axer.R
-import io.github.orioneee.internal.koin.IsolatedContext
-import io.github.orioneee.internal.koin.Modules
-import org.koin.android.ext.koin.androidContext
+import io.github.orioneee.internal.AxerAppContext
+import io.github.orioneee.internal.NotificationInfo
 import org.koin.core.KoinApplication
-import org.koin.dsl.koinApplication
 
 internal class KoinInitializer : Initializer<KoinApplication> {
     override fun create(context: Context): KoinApplication {
+        AxerAppContext.init(context)
         createShortcut(context.applicationContext)
-        val koinApplication = koinApplication {
-            androidContext(context.applicationContext)
-            modules(Modules.getModules())
-        }
-        IsolatedContext.initIfNotInited(koinApplication)
-        return koinApplication
+        return IsolatedContext.koinApp
     }
 
     override fun dependencies(): List<Class<out Initializer<*>?>?> {
@@ -56,6 +49,6 @@ internal class KoinInitializer : Initializer<KoinApplication> {
 }
 
 internal fun IsolatedContext.getContext(): Context {
-    return koin.get()
+    return AxerAppContext.get()
 }
 

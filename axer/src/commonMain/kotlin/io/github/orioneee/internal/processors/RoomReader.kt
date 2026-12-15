@@ -2,7 +2,11 @@ package io.github.orioneee.internal.processors
 
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
-import io.github.orioneee.internal.domain.database.DatabaseEntity
+import androidx.sqlite.driver.bundled.SQLITE_OPEN_FULLMUTEX
+import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
+import androidx.sqlite.driver.bundled.SQLITE_OPEN_READWRITE
+import androidx.sqlite.execSQL
+import io.github.orioneee.AxerBundledSQLiteDriver
 import io.github.orioneee.internal.domain.database.DatabaseWrapped
 import io.github.orioneee.internal.domain.database.EditableRowItem
 import io.github.orioneee.internal.domain.database.QueryResponse
@@ -11,128 +15,116 @@ import io.github.orioneee.internal.domain.database.RowItem
 import io.github.orioneee.internal.domain.database.SQLiteColumnType
 import io.github.orioneee.internal.domain.database.SchemaItem
 import io.github.orioneee.internal.domain.database.Table
-import io.github.orioneee.AxerBundledSQLiteDriver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
 
+internal class RawQueryResult(
+    val response: QueryResponse,
+    /** True when every statement only read data; such queries are re-run on changes. */
+    val isReadOnly: Boolean,
+)
+
+/**
+ * Database inspector over the host app's databases.
+ *
+ * - One connection per database file, opened with the plain bundled driver (so the
+ *   inspector's own queries stay out of the "All queries" feed), without CREATE
+ *   (a deleted database is not re-created), with `foreign_keys` and `busy_timeout`.
+ * - Connections are not thread-safe: every operation runs under [mutex] on IO,
+ *   never on the main thread.
+ * - Identifiers are always quoted; databases are addressed by their full path.
+ */
 internal class RoomReader {
     val axerDriver = AxerBundledSQLiteDriver.instance
-    val connections = mutableListOf<DatabaseEntity>()
+    private val connections = LinkedHashMap<String, SQLiteConnection>()
+    private val mutex = Mutex()
 
-    fun updateConnections() {
-        val dbFiles = axerDriver.dbFiles
-        dbFiles.forEach { file ->
-            if (connections.none { it.file == file }) {
-                val conn = axerDriver.open(file)
-                connections.add(DatabaseEntity(file, conn))
-            }
-        }
-    }
+    private suspend fun <T> withDb(block: () -> T): T =
+        mutex.withLock { withContext(Dispatchers.IO) { block() } }
 
+    /** Closes all connections. Safe to call from any thread. */
     fun release() {
-        connections.forEach { it.connection.close() }
-        connections.clear()
-    }
-
-    fun getConnection(
-        file: String
-    ): SQLiteConnection {
-        updateConnections()
-        return connections.first { it.file.indexOf(file) != -1 }.connection
-    }
-
-
-    suspend fun getTableSize(
-        file: String,
-        tableName: String
-    ): Int {
-        val connection = getConnection(file)
-        val stmt = connection.prepare("SELECT COUNT(*) FROM $tableName")
-        return try {
-            if (stmt.step()) {
-                stmt.getLong(0).toInt()
-            } else {
-                0
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            mutex.withLock {
+                connections.values.forEach { runCatching { it.close() } }
+                connections.clear()
             }
-        } finally {
-            stmt.close()
         }
     }
 
+    // region connections
 
-    suspend fun getAllTables(
-        file: String
-    ): List<Table> {
-        val connection = getConnection(file)
-        val tables = mutableListOf<String>()
-        val stmt =
-            connection.prepare("SELECT name FROM sqlite_master WHERE type='table'")
-        while (stmt.step()) {
-            val name = stmt.getText(0)
-            tables.add(name)
+    private fun refreshConnections() {
+        val iterator = connections.entries.iterator()
+        while (iterator.hasNext()) {
+            val (file, connection) = iterator.next()
+            if (!fileExists(file)) {
+                runCatching { connection.close() }
+                iterator.remove()
+            }
         }
-        stmt.close()
-        return tables.map {
-            val rowCount = getTableSize(file, it)
-            val columnCount = getColumnCount(file, it)
-            Table(
-                name = it,
-                rowCount = rowCount,
-                columnCount = columnCount,
-            )
+        for (file in axerDriver.dbFiles) {
+            if (file in connections || !isInspectable(file) || !fileExists(file)) continue
+            val connection = try {
+                axerDriver.driver.open(file, SQLITE_OPEN_READWRITE or SQLITE_OPEN_FULLMUTEX)
+            } catch (e: Exception) {
+                continue
+            }
+            runCatching {
+                connection.execSQL("PRAGMA foreign_keys = ON")
+                connection.execSQL("PRAGMA busy_timeout = 3000")
+            }
+            connections[file] = connection
         }
     }
 
-    suspend fun getTablesFromAllDatabase(): List<DatabaseWrapped> {
-        updateConnections()
-        return connections.map {
+    private fun resolve(file: String): Pair<String, SQLiteConnection> {
+        refreshConnections()
+        connections[file]?.let { return file to it }
+        // Older clients address a database by its display name.
+        connections.entries.firstOrNull { displayName(it.key) == file }
+            ?.let { return it.key to it.value }
+        throw NoSuchElementException("Database '$file' is not open")
+    }
+
+    private fun connection(file: String): SQLiteConnection = resolve(file).second
+
+    private fun notifyChanged(file: String) {
+        axerDriver._changeDataFlow.tryEmit(file)
+    }
+
+    // endregion
+
+    suspend fun getTablesFromAllDatabase(): List<DatabaseWrapped> = withDb {
+        refreshConnections()
+        connections.map { (file, connection) ->
             DatabaseWrapped(
-                tables = getAllTables(it.file),
-                name = it.file.substringAfterLast("/").replace(".db", ""),
+                tables = runCatching { tables(connection) }.getOrDefault(emptyList()),
+                name = displayName(file),
             )
         }
     }
 
-    suspend fun getColumnCount(
-        file: String,
-        tableName: String
-    ): Int {
-        val connection = getConnection(file)
-        val stmt = connection.prepare("PRAGMA table_info($tableName)")
-        var count = 0
-        while (stmt.step()) {
-            count++
-        }
-        stmt.close()
-        return count
+    suspend fun getAllTables(file: String): List<Table> = withDb { tables(connection(file)) }
+
+    suspend fun getTableSize(file: String, tableName: String): Int = withDb {
+        count(connection(file), tableName)
     }
 
-    suspend fun getTableSchema(
-        file: String,
-        tableName: String
-    ): List<SchemaItem> {
-        val connection = getConnection(file)
-        val stmt = connection.prepare("PRAGMA table_info($tableName)")
-        val schema = mutableListOf<SchemaItem>()
-        while (stmt.step()) {
-            val columnName = stmt.getText(1) ?: "unknown"
-            val isPrimary = stmt.getInt(5) == 1
-            val isNotNullable = stmt.getInt(3) == 1
-            schema.add(
-                SchemaItem(
-                    name = columnName,
-                    isPrimary = isPrimary,
-                    isNullable = !isNotNullable,
-                    type = when (stmt.getText(2)) {
-                        SQLiteColumnType.INTEGER.name -> SQLiteColumnType.INTEGER
-                        SQLiteColumnType.FLOAT.name -> SQLiteColumnType.FLOAT
-                        SQLiteColumnType.TEXT.name -> SQLiteColumnType.TEXT
-                        SQLiteColumnType.BLOB.name -> SQLiteColumnType.BLOB
-                        else -> SQLiteColumnType.NULL
-                    }
-                )
-            )
-        }
-        stmt.close()
-        return schema
+    suspend fun getColumnCount(file: String, tableName: String): Int = withDb {
+        schema(connection(file), tableName).size
+    }
+
+    suspend fun getTableSchema(file: String, tableName: String): List<SchemaItem> = withDb {
+        schema(connection(file), tableName)
     }
 
     suspend fun getTableContent(
@@ -140,280 +132,294 @@ internal class RoomReader {
         tableName: String,
         page: Int?,
         pageSize: Int?,
-    ): List<List<RoomCell?>> {
-        val connection = getConnection(file)
-        val result = mutableListOf<List<RoomCell?>>()
-        val statement = if (
-            page != null && pageSize != null
-        ) {
-            connection.prepare("SELECT * FROM $tableName LIMIT ? OFFSET ?").apply {
-                bindLong(1, pageSize.toLong())
-                bindLong(2, (page * pageSize).toLong())
+        sortColumn: String? = null,
+        descending: Boolean = false,
+    ): List<List<RoomCell?>> = withDb {
+        val connection = connection(file)
+        val order = sortColumn?.let { " ORDER BY ${quote(it)} ${if (descending) "DESC" else "ASC"}" } ?: ""
+        val paged = page != null && pageSize != null
+        // BLOBs are shown by size only: let SQLite compute it instead of copying the value out.
+        val columns = schema(connection, tableName).joinToString { item ->
+            val c = quote(item.name)
+            "CASE WHEN typeof($c) = 'blob' THEN 'ByteArray(' || length($c) || ')' ELSE $c END AS $c"
+        }.ifEmpty { "*" }
+        val sql = "SELECT $columns FROM ${quote(tableName)}$order" + if (paged) " LIMIT ? OFFSET ?" else ""
+        connection.prepare(sql).use { statement ->
+            if (paged) {
+                statement.bindLong(1, pageSize!!.toLong())
+                statement.bindLong(2, (page!! * pageSize).toLong())
             }
-        } else {
-            connection.prepare("SELECT * FROM $tableName")
-        }
-
-        val columnCount = statement.getColumnCount()
-        try {
+            val columnCount = statement.getColumnCount()
+            val result = mutableListOf<List<RoomCell?>>()
             while (statement.step()) {
-                val row = mutableListOf<RoomCell?>()
-                for (i in 0 until columnCount) {
-                    val type = statement.getColumnType(i)
-                    val value = when (type) {
-                        SQLiteColumnType.INTEGER.code -> RoomCell(
-                            value = statement.getLong(i)?.toString() ?: "NULL"
-                        )
-
-                        SQLiteColumnType.FLOAT.code -> RoomCell(
-                            value = statement.getDouble(i)?.toString() ?: "NULL"
-                        )
-
-                        SQLiteColumnType.TEXT.code -> statement.getText(i)?.let { text ->
-                            RoomCell(
-                                value = text
-                            )
-                        } ?: RoomCell(
-                            value = "NULL"
-                        )
-
-                        SQLiteColumnType.BLOB.code -> RoomCell(
-                            value = "ByteArray(${statement.getBlob(i)?.size ?: 0})"
-                        )
-
-                        SQLiteColumnType.NULL.code -> RoomCell(
-                            value = "NULL"
-                        )
-
-                        else -> null
-                    }
-                    row.add(value)
-                }
-                result.add(row)
+                result += (0 until columnCount).map { statement.cell(it) }
             }
-        } finally {
-            statement.close()
-        }
-        return result
-    }
-
-    suspend fun clearTable(
-        file: String,
-        tableName: String
-    ) {
-        val connection = getConnection(file)
-        val stmt = connection.prepare("DELETE FROM $tableName")
-        try {
-            stmt.step()
-        } finally {
-            stmt.close()
+            result
         }
     }
 
-    fun SQLiteStatement.bindCell(
-        index: Int,
-        cell: RoomCell?,
-        type: SQLiteColumnType
-    ) {
-        if (cell?.value == null) {
-            bindNull(index)
-            return
-        }
-        when (type) {
-            SQLiteColumnType.INTEGER -> bindLong(index, cell.value.toLong())
-            SQLiteColumnType.FLOAT -> bindDouble(index, cell.value.toDouble())
-            SQLiteColumnType.TEXT -> bindText(index, cell.value)
-            SQLiteColumnType.NULL -> bindNull(index)
-            else -> throw IllegalArgumentException("Unsupported cell type: ${type}")
-        }
+    suspend fun clearTable(file: String, tableName: String) = withDb {
+        val (path, connection) = resolve(file)
+        connection.execSQL("DELETE FROM ${quote(tableName)}")
+        notifyChanged(path)
     }
 
-    suspend fun updateCell(
-        file: String,
-        tableName: String,
-        editableItem: EditableRowItem
-    ) {
-        val columnName = editableItem.item.schema[editableItem.selectedColumnIndex].name
-        val newValue = editableItem.editedValue
-        val indexOfPrimaryKey = editableItem.item.schema.indexOfFirst { it.isPrimary }
-
-        if (indexOfPrimaryKey == -1) {
-            throw IllegalStateException("No primary key found in schema")
+    suspend fun updateCell(file: String, tableName: String, editableItem: EditableRowItem) = withDb {
+        val (path, connection) = resolve(file)
+        val schema = editableItem.item.schema
+        val column = schema[editableItem.selectedColumnIndex]
+        val matcher = rowMatcher(tableName, schema, editableItem.item.cells)
+        connection.prepare(
+            "UPDATE ${quote(tableName)} SET ${quote(column.name)} = ? WHERE ${matcher.where}"
+        ).use { statement ->
+            statement.bindCell(1, editableItem.editedValue, column.type)
+            matcher.bind(statement, 2)
+            statement.step()
         }
-
-        val primarySchemaItem = editableItem.item.schema[indexOfPrimaryKey]
-        val primaryKeyValue = editableItem.item.cells[indexOfPrimaryKey]
-        val connection = getConnection(file)
-        val stmt = connection.prepare(
-            "UPDATE $tableName SET $columnName = ? WHERE ${primarySchemaItem.name} = ?"
-        )
-
-
-        try {
-            stmt.bindCell(1, newValue, editableItem.schemaItem.type)
-            stmt.bindCell(2, primaryKeyValue, primarySchemaItem.type)
-            stmt.step()
-            axerDriver._changeDataFlow.emit("UPDATE $tableName SET $columnName = ? WHERE ${primarySchemaItem.name} = ?")
-        } finally {
-            stmt.close()
-        }
+        requireSingleChange(connection)
+        notifyChanged(path)
     }
 
-    suspend fun deleteRow(
-        file: String,
-        tableName: String,
-        row: RowItem
-    ) {
-        val indexOfPrimaryKey = row.schema.indexOfFirst { it.isPrimary }
-
-        if (indexOfPrimaryKey == -1) {
-            throw IllegalStateException("No primary key found in schema")
+    suspend fun deleteRow(file: String, tableName: String, row: RowItem) = withDb {
+        val (path, connection) = resolve(file)
+        val matcher = rowMatcher(tableName, row.schema, row.cells)
+        connection.prepare("DELETE FROM ${quote(tableName)} WHERE ${matcher.where}").use { statement ->
+            matcher.bind(statement, 1)
+            statement.step()
         }
-
-        val primaryKeySchemaItem = row.schema[indexOfPrimaryKey]
-        val primaryKeyValue = row.cells[indexOfPrimaryKey]
-        val connection = getConnection(file)
-        val stmt = connection.prepare(
-            "DELETE FROM $tableName WHERE ${primaryKeySchemaItem.name} = ?"
-        )
-
-        try {
-            stmt.bindCell(1, primaryKeyValue, primaryKeySchemaItem.type)
-            stmt.step()
-            axerDriver._changeDataFlow.emit("DELETE FROM $tableName WHERE ${primaryKeySchemaItem.name} = ?")
-        } finally {
-            stmt.close()
-        }
+        requireSingleChange(connection)
+        notifyChanged(path)
     }
 
-    fun extractTableName(query: String): String? {
-        val normalized =
-            query.trim().replace("\n", " ").replace("\t", " ").replace(Regex("\\s+"), " ")
-        val words = normalized.split(" ")
-
-        return when {
-            normalized.startsWith("INSERT", ignoreCase = true) -> {
-                // INSERT INTO tableName ...
-                val intoIndex = words.indexOfFirst { it.equals("INTO", ignoreCase = true) }
-                if (intoIndex != -1 && intoIndex + 1 < words.size) words[intoIndex + 1] else null
-            }
-
-            normalized.startsWith("UPDATE", ignoreCase = true) -> {
-                // UPDATE tableName SET ...
-                if (words.size > 1) words[1] else null
-            }
-
-            normalized.startsWith("DELETE", ignoreCase = true) -> {
-                // DELETE FROM tableName ...
-                val fromIndex = words.indexOfFirst { it.equals("FROM", ignoreCase = true) }
-                if (fromIndex != -1 && fromIndex + 1 < words.size) words[fromIndex + 1] else null
-            }
-
-            normalized.startsWith("CREATE", ignoreCase = true) -> {
-                // CREATE TABLE tableName ...
-                val tableIndex = words.indexOfFirst { it.equals("TABLE", ignoreCase = true) }
-                if (tableIndex != -1 && tableIndex + 1 < words.size) words[tableIndex + 1] else null
-            }
-
-            normalized.startsWith("ALTER", ignoreCase = true) -> {
-                // ALTER TABLE tableName ...
-                val tableIndex = words.indexOfFirst { it.equals("TABLE", ignoreCase = true) }
-                if (tableIndex != -1 && tableIndex + 1 < words.size) words[tableIndex + 1] else null
-            }
-
-            normalized.startsWith("DROP", ignoreCase = true) -> {
-                // DROP TABLE tableName ...
-                val tableIndex = words.indexOfFirst { it.equals("TABLE", ignoreCase = true) }
-                if (tableIndex != -1 && tableIndex + 1 < words.size) words[tableIndex + 1] else null
-            }
-
-            else -> null
-        }
-    }
-
-
+    /**
+     * Runs every statement of [query]. The result is the last statement that
+     * returned columns, or a "rows affected" table for pure writes. With
+     * [readOnly] the query runs on a read-only connection, so no statement can
+     * modify the database.
+     */
     suspend fun executeRawQuery(
         file: String,
-        query: String
-    ): QueryResponse {
-        val connection = getConnection(file)
-        val columns = mutableSetOf<SchemaItem>()
-        val rows = mutableListOf<List<RoomCell?>>()
-        val statement = connection.prepare(query)
-        val columnCount = statement.getColumnCount()
-
-        try {
-            while (statement.step()) {
-                val row = mutableListOf<RoomCell?>()
-                for (i in 0 until columnCount) {
-                    val columnName = statement.getColumnName(i)
-                    val type = SQLiteColumnType.fromCode(statement.getColumnType(i))
-                    if (columns.none { it.name == columnName }) {
-                        columns.add(
-                            SchemaItem(
-                                name = columnName,
-                                isPrimary = false, // Primary key info not available in files queries
-                                isNullable = true, // Nullable info not available in files queries
-                                type = type
-                            )
-                        )
-                    }
-
-
-                    val value = when (type) {
-                        SQLiteColumnType.INTEGER -> RoomCell(
-                            value = statement.getLong(i)?.toString() ?: "NULL"
-                        )
-
-                        SQLiteColumnType.FLOAT -> RoomCell(
-                            value = statement.getDouble(i)?.toString() ?: "NULL"
-                        )
-
-                        SQLiteColumnType.TEXT -> statement.getText(i)?.let { text ->
-                            RoomCell(
-                                value = text
-                            )
-                        } ?: RoomCell(
-                            value = "NULL"
-                        )
-
-                        SQLiteColumnType.BLOB -> RoomCell(
-                            value = "ByteArray(${statement.getBlob(i)?.size ?: 0})"
-                        )
-
-                        SQLiteColumnType.NULL -> RoomCell(
-                            value = "NULL"
-                        )
-                    }
-                    row.add(value)
-                }
-                rows.add(row)
+        query: String,
+        readOnly: Boolean = false,
+    ): RawQueryResult = withDb {
+        val statements = splitStatements(query)
+        require(statements.isNotEmpty()) { "Query is empty" }
+        val (path, connection) = resolve(file)
+        if (readOnly) {
+            val readOnlyConnection = axerDriver.driver.open(path, SQLITE_OPEN_READONLY)
+            try {
+                runStatements(readOnlyConnection, statements)
+            } finally {
+                readOnlyConnection.close()
             }
-        } finally {
-            statement.close()
-        }
-        val editQueries = listOf(
-            "UPDATE", "INSERT", "DELETE", "CREATE", "ALTER", "DROP"
-        )
-        val isEditable = editQueries.any { query.startsWith(it, ignoreCase = true) }
-        val originalResponse = QueryResponse(
-            schema = columns.toList(),
-            rows = rows.map { row ->
-                RowItem(
-                    cells = row,
-                    schema = columns.toList()
-                )
-            }
-        )
-        if (!isEditable) {
-            return originalResponse
         } else {
-            val tableName = extractTableName(query)
-            if (tableName == null) {
-                return originalResponse
+            runStatements(connection, statements).also {
+                if (!it.isReadOnly) notifyChanged(path)
             }
-            return executeRawQuery(file, "SELECT * FROM $tableName")
         }
     }
 
+    // region helpers (called with the mutex held)
+
+    private fun tables(connection: SQLiteConnection): List<Table> {
+        val names = connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").use {
+            buildList { while (it.step()) add(it.getText(0)) }
+        }
+        return names.map { name ->
+            Table(
+                name = name,
+                rowCount = runCatching { count(connection, name) }.getOrDefault(0),
+                columnCount = runCatching { schema(connection, name).size }.getOrDefault(0),
+            )
+        }
+    }
+
+    private fun count(connection: SQLiteConnection, tableName: String): Int =
+        connection.prepare("SELECT COUNT(*) FROM ${quote(tableName)}").use {
+            if (it.step()) it.getLong(0).toInt() else 0
+        }
+
+    private fun schema(connection: SQLiteConnection, tableName: String): List<SchemaItem> =
+        connection.prepare("PRAGMA table_info(${quote(tableName)})").use { statement ->
+            buildList {
+                while (statement.step()) {
+                    add(
+                        SchemaItem(
+                            name = statement.getText(1),
+                            isPrimary = statement.getLong(5) > 0, // part of a (composite) primary key
+                            isNullable = statement.getLong(3) == 0L,
+                            type = affinityOf(if (statement.isNull(2)) "" else statement.getText(2)),
+                        )
+                    )
+                }
+            }
+        }
+
+    private class RowMatcher(val where: String, val bind: (SQLiteStatement, Int) -> Unit)
+
+    /** WHERE clause that targets exactly the given row. */
+    private fun rowMatcher(tableName: String, schema: List<SchemaItem>, cells: List<RoomCell?>): RowMatcher {
+        val keys = schema.withIndex().filter { it.value.isPrimary }
+        val matchColumns = if (keys.isNotEmpty()) {
+            require(keys.none { it.value.type == SQLiteColumnType.BLOB }) {
+                "Rows with a BLOB primary key cannot be edited"
+            }
+            keys
+        } else {
+            // No primary key: match the whole row (BLOBs are not comparable here)
+            // and target a single rowid of it.
+            schema.withIndex().filter { it.value.type != SQLiteColumnType.BLOB }
+                .also { require(it.isNotEmpty()) { "This row cannot be identified" } }
+        }
+        val condition = matchColumns.joinToString(" AND ") { "${quote(it.value.name)} IS ?" }
+        val where = if (keys.isNotEmpty()) condition
+        else "rowid = (SELECT rowid FROM ${quote(tableName)} WHERE $condition LIMIT 1)"
+        return RowMatcher(where) { statement, start ->
+            matchColumns.forEachIndexed { n, (index, item) ->
+                statement.bindCell(start + n, cells.getOrNull(index), item.type)
+            }
+        }
+    }
+
+    private fun requireSingleChange(connection: SQLiteConnection) {
+        val changes = connection.prepare("SELECT changes()").use { if (it.step()) it.getLong(0) else 0 }
+        check(changes > 0) { "Row not found: it may have been changed or deleted" }
+    }
+
+    private fun totalChanges(connection: SQLiteConnection): Long =
+        connection.prepare("SELECT total_changes()").use { if (it.step()) it.getLong(0) else 0 }
+
+    private fun runStatements(connection: SQLiteConnection, statements: List<String>): RawQueryResult {
+        val before = totalChanges(connection)
+        var response: QueryResponse? = null
+        var allReturnRows = true
+        for (sql in statements) {
+            connection.prepare(sql).use { statement ->
+                val columnCount = statement.getColumnCount()
+                if (columnCount == 0) {
+                    allReturnRows = false
+                    while (statement.step()) Unit
+                    return@use
+                }
+                val types = arrayOfNulls<SQLiteColumnType>(columnCount)
+                val rows = mutableListOf<List<RoomCell?>>()
+                while (rows.size < MAX_RAW_QUERY_ROWS && statement.step()) {
+                    rows += (0 until columnCount).map { i ->
+                        if (types[i] == null || types[i] == SQLiteColumnType.NULL) {
+                            types[i] = SQLiteColumnType.fromCode(statement.getColumnType(i))
+                        }
+                        statement.cell(i)
+                    }
+                }
+                val schema = (0 until columnCount).map { i ->
+                    SchemaItem(
+                        name = statement.getColumnName(i),
+                        isPrimary = false,
+                        isNullable = true,
+                        type = types[i] ?: SQLiteColumnType.NULL
+                    )
+                }
+                response = QueryResponse(schema = schema, rows = rows.map { RowItem(schema, it) })
+            }
+        }
+        val changed = totalChanges(connection) - before
+        val result = response ?: run {
+            val schema = listOf(SchemaItem("rows affected", false, false, SQLiteColumnType.INTEGER))
+            QueryResponse(schema, listOf(RowItem(schema, listOf(RoomCell(changed.toString())))))
+        }
+        return RawQueryResult(result, isReadOnly = allReturnRows && changed == 0L)
+    }
+
+    // endregion
+
+    companion object {
+        const val MAX_RAW_QUERY_ROWS = 5_000
+
+        fun displayName(file: String): String = file.substringAfterLast('/').removeSuffix(".db")
+
+        private fun isInspectable(file: String) = file.isNotBlank() && !file.contains(":memory:")
+
+        private fun fileExists(file: String): Boolean =
+            runCatching { SystemFileSystem.exists(Path(file)) }.getOrDefault(true)
+
+        fun quote(identifier: String): String = "\"" + identifier.replace("\"", "\"\"") + "\""
+
+        /** SQLite type affinity rules (https://sqlite.org/datatype3.html#determination_of_column_affinity). */
+        fun affinityOf(declaredType: String): SQLiteColumnType {
+            val type = declaredType.uppercase()
+            return when {
+                "INT" in type -> SQLiteColumnType.INTEGER
+                "CHAR" in type || "CLOB" in type || "TEXT" in type -> SQLiteColumnType.TEXT
+                "BLOB" in type || type.isBlank() -> SQLiteColumnType.BLOB
+                "REAL" in type || "FLOA" in type || "DOUB" in type -> SQLiteColumnType.FLOAT
+                else -> SQLiteColumnType.FLOAT // NUMERIC affinity
+            }
+        }
+
+        /** Splits a script into statements (`;` outside quotes/comments). Triggers are kept whole. */
+        fun splitStatements(query: String): List<String> {
+            val trimmed = query.trim()
+            if (Regex("^CREATE\\s+(TEMP\\s+|TEMPORARY\\s+)?TRIGGER", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)) {
+                return listOf(trimmed)
+            }
+            val result = mutableListOf<String>()
+            val current = StringBuilder()
+            var quoteEnd: Char? = null
+            var i = 0
+            while (i < query.length) {
+                val c = query[i]
+                when {
+                    quoteEnd != null -> {
+                        current.append(c)
+                        if (c == quoteEnd) quoteEnd = null
+                    }
+
+                    c == '\'' || c == '"' || c == '`' || c == '[' -> {
+                        quoteEnd = if (c == '[') ']' else c
+                        current.append(c)
+                    }
+
+                    c == '-' && query.getOrNull(i + 1) == '-' -> {
+                        i = query.indexOf('\n', i).let { if (it == -1) query.length else it }
+                        continue
+                    }
+
+                    c == '/' && query.getOrNull(i + 1) == '*' -> {
+                        i = query.indexOf("*/", i + 2).let { if (it == -1) query.length else it + 2 }
+                        continue
+                    }
+
+                    c == ';' -> {
+                        current.toString().trim().takeIf { it.isNotEmpty() }?.let(result::add)
+                        current.clear()
+                    }
+
+                    else -> current.append(c)
+                }
+                i++
+            }
+            current.toString().trim().takeIf { it.isNotEmpty() }?.let(result::add)
+            return result
+        }
+    }
+}
+
+private fun SQLiteStatement.cell(index: Int): RoomCell = when (getColumnType(index)) {
+    SQLiteColumnType.INTEGER.code -> RoomCell(getLong(index).toString())
+    SQLiteColumnType.FLOAT.code -> RoomCell(getDouble(index).toString())
+    SQLiteColumnType.TEXT.code -> RoomCell(getText(index))
+    SQLiteColumnType.BLOB.code -> RoomCell("ByteArray(${getBlob(index).size})")
+    else -> RoomCell("NULL")
+}
+
+/** Binds a displayed cell value; "NULL" means SQL NULL, numbers fall back to text if unparsable. */
+private fun SQLiteStatement.bindCell(index: Int, cell: RoomCell?, type: SQLiteColumnType) {
+    val value = cell?.value
+    when {
+        value == null || value == "NULL" -> bindNull(index)
+        type == SQLiteColumnType.INTEGER -> value.toLongOrNull()?.let { bindLong(index, it) } ?: bindText(index, value)
+        type == SQLiteColumnType.FLOAT -> value.toDoubleOrNull()?.let { bindDouble(index, it) } ?: bindText(index, value)
+        type == SQLiteColumnType.BLOB -> throw IllegalArgumentException("BLOB values cannot be edited")
+        else -> bindText(index, value)
+    }
 }

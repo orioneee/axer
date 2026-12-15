@@ -10,6 +10,8 @@ import io.github.orioneee.internal.domain.exceptions.SessionException
 import io.github.orioneee.internal.domain.logs.LogLine
 import io.github.orioneee.internal.domain.other.AxerServerStatus
 import io.github.orioneee.internal.domain.other.DataState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.catch
 import io.github.orioneee.internal.domain.other.EnabledFeathers
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
@@ -48,7 +50,15 @@ internal class LocalAxerDataProvider(
         Result.success(requestDao.getAllSync())
 
     override fun getRequestById(id: Long): Flow<DataState<TransactionFull?>> =
-        requestDao.getById(id).map {
+        requestDao.getById(id)
+            // Room re-emits on any write to the table; only real changes of this row matter
+            // (fresh ByteArray instances would otherwise re-decode bodies every time).
+            .distinctUntilChanged { old, new ->
+                old?.id == new?.id && old?.responseTime == new?.responseTime &&
+                        old?.responseStatus == new?.responseStatus &&
+                        old?.isViewed == new?.isViewed && old?.error == new?.error
+            }
+            .map {
             val state: DataState<TransactionFull?> = DataState.Success(it)
             state
         }.onStart {
@@ -123,6 +133,9 @@ internal class LocalAxerDataProvider(
         }
     }
 
+    /** Releases inspector connections; call when the UI using this provider goes away. */
+    fun release() = reader.release()
+
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     override fun getDatabases(): Flow<DataState<List<DatabaseWrapped>>> {
         val initial = flow {
@@ -137,10 +150,10 @@ internal class LocalAxerDataProvider(
                     val state: DataState<List<DatabaseWrapped>> =
                         DataState.Success(reader.getTablesFromAllDatabase())
                     emit(state)
-                }
+                }.inspectorErrors()
             }
 
-        return merge(initial, updates).onStart {
+        return merge(initial.inspectorErrors(), updates).onStart {
             emit(DataState.Loading())
         }
     }
@@ -151,10 +164,12 @@ internal class LocalAxerDataProvider(
         file: String,
         tableName: String,
         page: Int,
-        pageSize: Int
+        pageSize: Int,
+        sortColumn: String?,
+        isDescending: Boolean,
     ): Flow<DataState<DatabaseData>> {
         val initial = flow {
-            val content = reader.getTableContent(file, tableName, page, pageSize)
+            val content = reader.getTableContent(file, tableName, page, pageSize, sortColumn, isDescending)
             val schema = reader.getTableSchema(file, tableName)
             val size = reader.getTableSize(file, tableName)
             emit(DataState.Success(DatabaseData(schema, content, size)))
@@ -163,16 +178,16 @@ internal class LocalAxerDataProvider(
         val updates = reader.axerDriver.changeDataFlow
             .flatMapLatest {
                 flow {
-                    val content = reader.getTableContent(file, tableName, page, pageSize)
+                    val content = reader.getTableContent(file, tableName, page, pageSize, sortColumn, isDescending)
                     val schema = reader.getTableSchema(file, tableName)
                     val size = reader.getTableSize(file, tableName)
                     val state: DataState<DatabaseData> =
                         DataState.Success(DatabaseData(schema, content, size))
                     emit(state)
-                }
+                }.inspectorErrors()
             }
 
-        return merge(initial, updates).onStart {
+        return merge(initial.inspectorErrors(), updates).onStart {
             emit(DataState.Loading())
         }
     }
@@ -238,29 +253,17 @@ internal class LocalAxerDataProvider(
         }
     }
 
-    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    /** Runs the query once; only read-only queries are re-run when the database changes. */
     override fun executeRawQueryAndGetUpdates(
         file: String,
         query: String
-    ): Flow<Result<QueryResponse>> {
-        val initial = flow {
-            val result = runCatching {
-                reader.executeRawQuery(file, query)
-            }
-            emit(result)
+    ): Flow<Result<QueryResponse>> = flow {
+        val first = runCatching { reader.executeRawQuery(file, query) }
+        emit(first.map { it.response })
+        if (first.getOrNull()?.isReadOnly != true) return@flow
+        reader.axerDriver.changeDataFlow.collect {
+            emit(runCatching { reader.executeRawQuery(file, query).response })
         }
-
-        val updates = reader.axerDriver.changeDataFlow
-            .flatMapLatest {
-                flow {
-                    val result = runCatching {
-                        reader.executeRawQuery(file, query)
-                    }
-                    emit(result)
-                }
-            }
-
-        return merge(initial, updates)
     }
 
     override fun isConnected(): Flow<Boolean> = MutableStateFlow(true)
@@ -288,3 +291,15 @@ internal class LocalAxerDataProvider(
 }
 
 expect fun getAxerServerStatus(): Flow<AxerServerStatus>
+
+/**
+ * Inspector errors (bad SQL, locked database, missing file…) must never crash the
+ * host app: they become an Error state (and a snackbar for screens that only
+ * render data).
+ */
+private fun <T> Flow<DataState<T>>.inspectorErrors(): Flow<DataState<T>> = catch { e ->
+    if (e is kotlinx.coroutines.CancellationException) throw e
+    val message = "Database error: ${e.message}"
+    io.github.orioneee.internal.snackbarProcessor.SnackBarController.showSnackBar(text = message)
+    emit(DataState.Error(message))
+}

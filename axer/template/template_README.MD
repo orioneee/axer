@@ -120,7 +120,7 @@ On your debuggable app (JVM/Android), manually start the Axer server:
 ```kotlin
 // for example, in an Android Activity or ViewModel
 // Also you can adjust port
-Axer.runServerIfNotRunning(lifecycleScope) // has second parameter for custom port
+Axer.runServerIfNotRunning(lifecycleScope) // runs while the scope is active (pass an app-wide scope to keep it running); second parameter is a custom port
 
 //if you want stop server from code, you can use
 Axer.stopServerIfRunning()

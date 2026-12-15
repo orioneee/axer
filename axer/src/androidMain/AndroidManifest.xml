@@ -21,6 +21,17 @@
             android:name="io.github.orioneee.StopServerBroadcastReceiver"
             android:exported="false" />
 
+        <!--
+            Captures the application context before androidx.startup runs, so Axer can be
+            used from any host-app Initializer regardless of initializer order (issue #94).
+            Higher initOrder = created earlier; InitializationProvider has the default 0.
+        -->
+        <provider
+            android:name="io.github.orioneee.internal.AxerContextProvider"
+            android:authorities="${applicationId}.io.orioneee.axer.context"
+            android:exported="false"
+            android:initOrder="1000" />
+
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

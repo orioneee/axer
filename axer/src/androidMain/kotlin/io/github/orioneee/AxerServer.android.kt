@@ -46,14 +46,7 @@ internal actual suspend fun sendNotificationAboutRunningServer(
     val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = NotificationChannel(
-            NotificationInfo.CHANNEL_ID,
-            NotificationInfo.CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_LOW
-        )
-        notificationManager.createNotificationChannel(channel)
-    }
+    NotificationInfo.ensureChannel(notificationManager)
     if (isRunning) {
         val startedMsg = getString(Res.string.server_started, "$ip:$port")
         Log.d("AxerServer", "Server started: $startedMsg")

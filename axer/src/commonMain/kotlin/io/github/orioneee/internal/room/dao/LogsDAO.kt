@@ -1,6 +1,7 @@
 package io.github.orioneee.internal.room.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
 import io.github.aakira.napier.LogLevel
@@ -12,7 +13,9 @@ import kotlin.time.ExperimentalTime
 @Dao
 internal interface LogsDAO {
 
-    @Query("SELECT * FROM LogLine ORDER BY id DESC")
+    // Live view is capped: re-emitting the whole table on every new line does not scale.
+    // Export uses getAllSync(), which is not capped.
+    @Query("SELECT * FROM LogLine ORDER BY id DESC LIMIT 5000")
     fun getAll(): Flow<List<LogLine>>
 
     @Query("SELECT * FROM LogLine ORDER BY id DESC")
@@ -29,6 +32,12 @@ internal interface LogsDAO {
 
     @Upsert
     suspend fun upsert(line: LogLine): Long
+
+    @Insert
+    suspend fun insertAll(lines: List<LogLine>)
+
+    @Query("DELETE FROM LogLine WHERE id <= (SELECT id FROM LogLine ORDER BY id DESC LIMIT 1 OFFSET :maxRows)")
+    suspend fun keepLast(maxRows: Int)
 
     @Query("DELETE FROM LogLine")
     suspend fun clear()

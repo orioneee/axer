@@ -2,13 +2,18 @@ package io.github.orioneee.internal.domain.requests.data
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.Ignore
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.orioneee.Request
 import io.github.orioneee.Response
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import kotlinx.serialization.Serializable
 
-@Entity(tableName = "Transactions")
+@Entity(
+    tableName = "Transactions",
+    indices = [Index("sendTime"), Index("isViewed"), Index("sessionIdentifier")]
+)
 @Serializable
 data class TransactionFull(
     @PrimaryKey(autoGenerate = true)
@@ -18,6 +23,7 @@ data class TransactionFull(
     override val sendTime: Long,
     override val host: String,
     override val path: String,
+    val scheme: String = "http",
     val requestBody: ByteArray? = null,
     val requestHeaders: Map<String, String> = emptyMap(),
 
@@ -40,6 +46,10 @@ data class TransactionFull(
 
     override val sessionIdentifier: String
 ) : Transaction {
+
+    @get:Ignore
+    override val fullUrl: String
+        get() = "$scheme://$host$path"
 
     fun updateToError(
         error: SavableErrorFull,

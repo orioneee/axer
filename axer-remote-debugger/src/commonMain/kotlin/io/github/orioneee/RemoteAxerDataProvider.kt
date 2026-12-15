@@ -31,6 +31,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLParameter
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.Frame
@@ -57,6 +58,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
 import java.net.URI
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -122,7 +125,12 @@ class RemoteAxerDataProvider(
                                 outgoingJob.cancel()
                             }
                         }
+                    } catch (e: SerializationException) {
+                        // The app speaks a different protocol version: retrying cannot help.
+                        trySend(DataState.Error("Incompatible Axer version on the device: ${e.message}"))
+                        break
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         println("WebSocket error: ${e.message}")
                     }
 
@@ -154,52 +162,32 @@ class RemoteAxerDataProvider(
         crossinline getId: (T) -> Long,
         crossinline sorter: (List<T>) -> List<T>
     ): Flow<DataState<List<T>>> {
-        val currentState = mutableListOf<T>()
+        val currentState = LinkedHashMap<Long, T>()
 
         val data = webSocketFlowWithSendChannel<UpdatesData<T>>(path)
         val mapped = data.first.map { state ->
             when (state) {
-                is DataState.Loading -> {
-                    DataState.Loading()
-                }
-
+                is DataState.Loading -> DataState.Loading()
+                is DataState.Error -> DataState.Error(state.message)
                 is DataState.Success<*> -> {
                     val update = state.data as UpdatesData<T>
                     if (update.replaceWith.isEmpty() && !update.replaceAll) {
-                        currentState.removeAll { oldItem ->
-                            update.deleted.contains(getId(oldItem))
-                        }
-
-                        update.updatedOrCreated.forEach { newItem ->
-                            val index =
-                                currentState.indexOfFirst { getId(it) == getId(newItem) }
-                            if (index != -1) {
-                                currentState[index] = newItem
-                            } else {
-                                currentState.add(newItem)
-                            }
-                        }
+                        update.deleted.forEach { currentState.remove(it) }
+                        update.updatedOrCreated.forEach { currentState[getId(it)] = it }
+                        // An empty hash marks an intermediate chunk: verify only once the
+                        // whole update has arrived.
                         val hashFromServer = update.hash
-                        val currentHash = currentState.toSha256Hash {
-                            getId(it)
-                        }
-                        if (hashFromServer != currentHash) {
-                            println("Hash mismatch! Server: $hashFromServer, Client: $currentHash")
-                            val message = Frame.requestReplaceAll
-                            val result = data.second.trySend(message)
-                            if (result.isFailure) {
-                                println("Failed to send replaceAll request frame. Reason: ${result.exceptionOrNull()}")
-                            }
-
-                        } else {
-                            println("Hash match! Server: $hashFromServer, Client: $currentHash")
+                        if (hashFromServer.isNotEmpty() &&
+                            hashFromServer != currentState.values.toList().toSha256Hash { getId(it) }
+                        ) {
+                            println("[$path] State mismatch, requesting full list")
+                            data.second.trySend(Frame.requestReplaceAll)
                         }
                     } else {
-                        println("Replacing all items with new list of size: ${update.replaceWith.size}")
                         currentState.clear()
-                        currentState.addAll(update.replaceWith)
+                        update.replaceWith.forEach { currentState[getId(it)] = it }
                     }
-                    DataState.Success(sorter(currentState).toList())
+                    DataState.Success(sorter(currentState.values.toList()))
                 }
             }
         }.distinctUntilChanged()
@@ -301,9 +289,12 @@ class RemoteAxerDataProvider(
         file: String,
         tableName: String,
         page: Int,
-        pageSize: Int
+        pageSize: Int,
+        sortColumn: String?,
+        isDescending: Boolean,
     ): Flow<DataState<DatabaseData>> {
-        return webSocketFlow("/ws/database/$file/$tableName/$page")
+        val sort = sortColumn?.let { "?sort=${it.encodeURLParameter()}&desc=$isDescending" } ?: ""
+        return webSocketFlow("/ws/database/$file/$tableName/$page$sort")
     }
 
     override suspend fun clearTable(file: String, tableName: String): Result<String> {

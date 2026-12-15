@@ -6,6 +6,9 @@ import kotlin.test.Test
 import kotlin.test.fail
 
 class AxerCompatibilityTests {
+    private companion object {
+        val SYNTHETIC_MARKERS = listOf("\$\$inlined\$", "\$lambda\$", "\$invokeSuspend\$")
+    }
 
     // --- Helper functions for API extraction ---
     private fun extractPublicApi(pkg: String): Set<String> {
@@ -46,6 +49,9 @@ class AxerCompatibilityTests {
                 functions + properties
             }
             .filter { !it.contains(".internal.") && !it.contains(".generated.") }
+            // Compiler-generated classes (lambdas, inlined flow operators…) are not API
+            // and change with every implementation detail.
+            .filter { entry -> SYNTHETIC_MARKERS.none { entry.substringBefore('(').contains(it) } }
             .filter { entry ->
                 // Keep only getInstance() for AxerBundledSQLiteDriver$open$1
                 if (entry.startsWith("io.github.orioneee.AxerBundledSQLiteDriver.")) {
@@ -60,8 +66,6 @@ class AxerCompatibilityTests {
             .filter { !it.contains(".internal.") }
             .filter { !it.contains(".generated.") }
             .filter { it != "io.github.orioneee.AxerUIEntryPoint.Screen(AxerDataProvider, Composer, Int): Void" }
-            .filter { it != "io.github.orioneee.AxerServerKt.AXER_SERVER_PORT: Int" }
-            .filter { it != "io.github.orioneee.AxerServerKt\$getKtorServer\$1\$4\$invokeSuspend\$\$inlined\$map\$1.collect(FlowCollector, Continuation): Object" }
             .toList()
     }
 
@@ -129,6 +133,17 @@ class AxerCompatibilityTests {
                 missingMethods.forEach { appendLine("  • $it") }
             }
             fail(message)
+        }
+    }
+
+    @Test
+    fun `no-op has AxerLogSaver`() {
+        // Lives in an .internal. package (filtered above) but is used from app code:
+        // Napier.base(AxerLogSaver())
+        val noOp = Class.forName("io.github.orioneee_no_op.internal.processors.AxerLogSaver")
+        val original = Class.forName("io.github.orioneee.internal.processors.AxerLogSaver")
+        assert(noOp.superclass.name == original.superclass.name) {
+            "AxerLogSaver must extend the same base class in both artifacts"
         }
     }
 

@@ -3,10 +3,12 @@ package io.github.orioneee.internal.utils
 import io.github.orioneee.axer.generated.configs.BuildKonfig
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
-import io.ktor.util.encodeBase64
+import io.ktor.http.parseQueryString
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -43,6 +45,7 @@ internal data class HarRequest(
     val method: String,
     val url: String,
     val httpVersion: String = "HTTP/1.1",
+    val cookies: List<HarCookie> = emptyList(),
     val headers: List<HarHeader>,
     val queryString: List<HarQueryParam> = emptyList(),
     val postData: HarPostData? = null,
@@ -55,6 +58,7 @@ internal data class HarResponse(
     val status: Int,
     val statusText: String = "",
     val httpVersion: String = "HTTP/1.1",
+    val cookies: List<HarCookie> = emptyList(),
     val headers: List<HarHeader>,
     val content: HarContent,
     val redirectURL: String = "",
@@ -64,6 +68,9 @@ internal data class HarResponse(
 
 @Serializable
 internal data class HarHeader(val name: String, val value: String)
+
+@Serializable
+internal data class HarCookie(val name: String, val value: String)
 
 @Serializable
 internal data class HarQueryParam(val name: String, val value: String)
@@ -89,35 +96,58 @@ internal data class HarTimings(
     val receive: Long = 0
 )
 
-@OptIn(ExperimentalTime::class)
+private fun Map<String, String>.headerValue(name: String): String? =
+    entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+
+/** UTF-8 text, or null if the bytes are not valid UTF-8 (binary). */
+private fun ByteArray.asUtf8OrNull(): String? = try {
+    decodeToString(throwOnInvalidSequence = true)
+} catch (_: CharacterCodingException) {
+    null
+}
+
+private fun String.toHarCookies(): List<HarCookie> = split(';').mapNotNull { part ->
+    val name = part.substringBefore('=').trim()
+    if (name.isEmpty()) null else HarCookie(name, part.substringAfter('=', "").trim())
+}
+
+@OptIn(ExperimentalTime::class, ExperimentalEncodingApi::class)
 internal fun TransactionFull.toHarEntry(): HarEntry {
     val started = Instant.fromEpochMilliseconds(sendTime).toString()
+    val query = path.substringAfter('?', "")
+    val queryParams = if (query.isEmpty()) emptyList() else {
+        parseQueryString(query).entries().flatMap { (name, values) ->
+            values.map { HarQueryParam(name, it) }
+        }
+    }
 
     val request = HarRequest(
         method = method,
         url = fullUrl,
+        cookies = requestHeaders.headerValue("Cookie")?.toHarCookies().orEmpty(),
         headers = requestHeaders.map { HarHeader(it.key, it.value) },
+        queryString = queryParams,
         bodySize = requestBody?.size?.toLong() ?: 0L,
         postData = requestBody?.let {
             HarPostData(
-                mimeType = requestHeaders["Content-Type"] ?: "application/octet-stream",
-                text = it.decodeToString()
+                mimeType = requestHeaders.headerValue("Content-Type") ?: "application/octet-stream",
+                // HAR 1.2 postData has no encoding field: binary goes as base64 text.
+                text = it.asUtf8OrNull() ?: Base64.Default.encode(it)
             )
         }
     )
 
+    val responseText = responseBody?.let { body ->
+        if (responseDefaultType == BodyType.IMAGE) null else body.asUtf8OrNull()
+    }
     val response = HarResponse(
         status = responseStatus ?: 0,
         headers = responseHeaders.map { HarHeader(it.key, it.value) },
         content = HarContent(
             size = responseBody?.size?.toLong() ?: 0L,
-            mimeType = responseHeaders["Content-Type"] ?: "application/octet-stream",
-            text = if (responseDefaultType == BodyType.IMAGE) {
-                responseBody?.encodeBase64()
-            } else {
-                responseBody?.decodeToString()
-            },
-            encoding = if (responseDefaultType == BodyType.IMAGE) "base64" else null
+            mimeType = responseHeaders.headerValue("Content-Type") ?: "application/octet-stream",
+            text = responseText ?: responseBody?.let { Base64.Default.encode(it) },
+            encoding = if (responseBody != null && responseText == null) "base64" else null
         ),
         bodySize = responseBody?.size?.toLong() ?: 0L
     )
@@ -143,7 +173,12 @@ internal fun List<TransactionFull>.toHarFile(): HarFile {
     )
 }
 
-private val harJson = Json { prettyPrint = true }
+/** HAR 1.2 requires fields that have default values here, so they must be encoded. */
+internal val HarJson = Json {
+    prettyPrint = true
+    encodeDefaults = true
+    explicitNulls = false
+}
 
 internal fun streamHarJson(
     transactions: List<TransactionFull>,
@@ -155,7 +190,7 @@ internal fun streamHarJson(
     transactions.forEachIndexed { index, tx ->
         if (index > 0) write(",")
         val entry = tx.toHarEntry()
-        write(harJson.encodeToString(HarEntry.serializer(), entry))
+        write(HarJson.encodeToString(HarEntry.serializer(), entry))
     }
     write("]}}")
 }

@@ -19,51 +19,79 @@ import io.github.orioneee.models.CreatedPortForwardingRules
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.net.ServerSocket
+import kotlin.time.Duration.Companion.seconds
 
 private val adb = AndroidDebugBridgeClientFactory().build()
-internal actual fun DeviceScanViewModel.lookForAdbConnectAxer() {
-    val deviceEventsChannel: ReceiveChannel<List<Device>> = adb.execute(
-        request = AsyncDeviceMonitorRequest(),
-        scope = viewModelScope
-    )
 
-    viewModelScope.launch {
-        for (currentDeviceList in deviceEventsChannel) {
-            val filtered = currentDeviceList.filter {
-                it.state == DeviceState.DEVICE
-            }
-            if (filtered.isNotEmpty()) {
-                filtered.map {
+internal actual fun DeviceScanViewModel.lookForAdbConnectAxer(): Job = viewModelScope.launch {
+    // One monitor connection for the screen's lifetime; reconnects if adb restarts
+    // or is not running yet.
+    while (isActive) {
+        try {
+            val deviceEventsChannel: ReceiveChannel<List<Device>> = adb.execute(
+                request = AsyncDeviceMonitorRequest(),
+                scope = this
+            )
+            for (currentDeviceList in deviceEventsChannel) {
+                val online = currentDeviceList.filter { it.state == DeviceState.DEVICE }
+                // Always publish, so unplugged devices disappear too.
+                _adbDevices.value = online.map {
                     async {
                         try {
                             val deviceName: String = adb.execute(
                                 request = GetSinglePropRequest(name = "ro.product.model"),
                                 serial = it.serial
                             )
-                            println("Device name for ${it.serial}: $deviceName")
                             AdbDevice(
                                 serial = it.serial,
                                 name = deviceName.ifEmpty { "Unknown Device" }.replace("\n", "")
                             )
                         } catch (e: Exception) {
+                            if (e is CancellationException) throw e
                             println("Error getting device info for ${it.serial}: ${e.message}")
                             null
                         }
                     }
-                }
-                    .awaitAll()
-                    .filterNotNull()
-                    .let {
-                        _adbDevices.value = it
-                    }
+                }.awaitAll().filterNotNull()
             }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            println("adb device monitor failed: ${e.message}")
         }
+        _adbDevices.value = emptyList()
+        delay(5.seconds)
+    }
+}
+
+internal actual fun DeviceScanViewModel.removeCreatedPortForwards() {
+    val rules = _createPortForwaringRules.value
+    _createPortForwaringRules.value = emptyList()
+    if (rules.isEmpty()) return
+    // The view model scope is already cancelled here.
+    CoroutineScope(Dispatchers.IO).launch {
+        rules.forEach { removeForward(it.serial, it.localPort) }
+    }
+}
+
+private suspend fun removeForward(serial: String, localPort: Int) {
+    try {
+        adb.execute(request = RemovePortForwardRequest(local = LocalTcpPortSpec(localPort), serial = serial))
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        // Already gone (device unplugged, adb restarted): nothing to do.
     }
 }
 
@@ -73,16 +101,13 @@ internal actual suspend fun DeviceScanViewModel.checkIsAxerOnAdb(
     localClient: HttpClient
 ): Result<io.github.orioneee.models.Device> {
     try {
-        val createdRules = _createPortForwaringRules.value
-        createdRules.forEach {
-            println("Removing existing port forwarding rule: $it")
-            adb.execute(
-                request = RemovePortForwardRequest(
-                    local = LocalTcpPortSpec(it.localPort),
-                    serial = it.serial
-                )
-            )
+        // Drop only our earlier forward for this device/port, and forget it: removing
+        // rules that no longer exist used to fail every check after the second one.
+        val stale = _createPortForwaringRules.value.filter {
+            it.serial == device.serial && it.remotePort == port
         }
+        stale.forEach { removeForward(it.serial, it.localPort) }
+        _createPortForwaringRules.update { it - stale.toSet() }
         val existingRules: List<PortForwardingRule> = adb.execute(ListPortForwardsRequest(device.serial))
 
         val desiredRemoteSpec = RemoteTcpPortSpec(port)
@@ -107,12 +132,7 @@ internal actual suspend fun DeviceScanViewModel.checkIsAxerOnAdb(
 
         result.onFailure {
             println("Axer check failed on port $forwardedPort: ${it.message}")
-            adb.execute(
-                request = RemovePortForwardRequest(
-                    local = LocalTcpPortSpec(forwardedPort),
-                    serial = device.serial
-                )
-            )
+            removeForward(device.serial, forwardedPort)
         }
 
         return result.fold(
@@ -140,6 +160,7 @@ internal actual suspend fun DeviceScanViewModel.checkIsAxerOnAdb(
             }
         )
     } catch (e: Exception) {
+        if (e is CancellationException) throw e
         println("Unexpected error during Axer check: ${e.message}")
         return Result.failure(e)
     }

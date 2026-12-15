@@ -5,18 +5,21 @@ import java.lang.Thread.UncaughtExceptionHandler
 open class AxerUncaughtExceptionHandler : UncaughtExceptionHandler {
     private val defaultHandler: UncaughtExceptionHandler? = Thread.getDefaultUncaughtExceptionHandler()
 
-    open override fun uncaughtException(p0: Thread, p1: Throwable) {
-        Axer.recordAsFatal(p1)
-        if (defaultHandler == null) {
-            logAboutException(p1, exit = true)
-        } else {
-            defaultHandler.uncaughtException(p0, p1)
+    override fun uncaughtException(p0: Thread, p1: Throwable) {
+        try {
+            Axer.recordAsFatal(p1)
+        } catch (_: Throwable) {
+            // Recording must never prevent the previous handler (crash reporter,
+            // the platform's kill handler) from running.
+        } finally {
+            if (defaultHandler == null) {
+                logAboutException(p1)
+            } else {
+                defaultHandler.uncaughtException(p0, p1)
+            }
         }
-    }
-
-    init {
-        Axer.initIfCan()
     }
 }
 
-internal expect fun logAboutException(exception: Throwable, exit: Boolean)
+/** Called when there was no previous handler: behave like the platform default. */
+internal expect fun logAboutException(exception: Throwable)

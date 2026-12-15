@@ -24,17 +24,7 @@ internal actual suspend fun updateNotification(requests: List<Transaction>) {
         return
     }
     val context: Context = IsolatedContext.koinApp.koin.get()
-    val notificationManager =
-        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = NotificationChannel(
-            NotificationInfo.CHANNEL_ID,
-            NotificationInfo.CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_LOW
-        )
-        notificationManager.createNotificationChannel(channel)
-    }
+    val notificationManager = NotificationInfo.managerIfAllowed(context) ?: return
 
     val pendingIntent = PendingIntent.getActivity(
         context,

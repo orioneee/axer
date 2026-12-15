@@ -7,6 +7,7 @@ import io.ktor.server.websocket.sendSerialized
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -23,45 +24,50 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
 
-private suspend inline fun <reified T> sendChuncked(
+/**
+ * Sends the difference between [clientState] (what the client has, keyed by id) and
+ * [newList] in chunks and applies it to [clientState].
+ *
+ * Only the last chunk carries the hash of the full list: the client can verify its
+ * state once everything has arrived (an empty hash means "more chunks follow").
+ */
+private suspend inline fun <reified T> sendChunked(
     path: String,
     newList: List<T>,
-    clientState: List<T>,
+    clientState: MutableMap<Long, T>,
     crossinline getId: (T) -> Long,
     chunkSize: Int,
     crossinline sendSerialized: suspend (UpdatesData<T>) -> Unit,
-    crossinline onRemove: (List<Long>) -> Unit,
-    crossinline onAdd: (List<T>) -> Unit
 ) {
-    val updatedOrCreated = newList.filter { it !in clientState }.chunked(chunkSize)
-    val deleted =
-        (clientState.map { getId(it) } - newList.map { getId(it) }).chunked(chunkSize)
+    val newIds = HashSet<Long>(newList.size * 2)
+    val changed = newList.filter { item ->
+        val id = getId(item)
+        newIds += id
+        clientState[id] != item
+    }.chunked(chunkSize)
+    val deleted = clientState.keys.filter { it !in newIds }.chunked(chunkSize)
+    if (changed.isEmpty() && deleted.isEmpty()) return
 
     try {
-        val totalChunks = maxOf(updatedOrCreated.size, deleted.size).fastCoerceAtLeast(1)
-        println("[$path] Sending ${updatedOrCreated.size} updated/created chunks and ${deleted.size} deleted chunks, total: $totalChunks")
-        repeat(totalChunks) {
-            val updatedChunk = updatedOrCreated.getOrNull(it) ?: emptyList()
-            val deletedChunk = deleted.getOrNull(it) ?: emptyList()
-
+        val totalChunks = maxOf(changed.size, deleted.size)
+        repeat(totalChunks) { index ->
+            val changedChunk = changed.getOrNull(index) ?: emptyList()
+            val deletedChunk = deleted.getOrNull(index) ?: emptyList()
+            val isLast = index == totalChunks - 1
             sendSerialized(
                 UpdatesData(
-                    updatedOrCreated = updatedChunk,
+                    updatedOrCreated = changedChunk,
                     deleted = deletedChunk,
                     replaceWith = emptyList(),
                     replaceAll = false,
-                    hash = newList.toSha256Hash{
-                        getId(it)
-                    }
+                    hash = if (isLast) newList.toSha256Hash { getId(it) } else ""
                 )
             )
-
-            val removed = clientState.filter { getId(it) in deletedChunk }.map { getId(it) }
-            onRemove(removed)
-            val added = updatedChunk.filter { it !in clientState }
-            onAdd(added)
+            deletedChunk.forEach { clientState.remove(it) }
+            changedChunk.forEach { clientState[getId(it)] = it }
         }
     } catch (e: Exception) {
+        if (e is CancellationException) throw e
         println("[$path] Send failed: ${e.message}")
     }
 }
@@ -96,7 +102,7 @@ internal inline fun <reified T : Any> Route.reactiveUpdatesSocket(
 ) {
     val mutex = Mutex()
     webSocket(path) {
-        val clientState = mutableListOf<T>()
+        val clientState = LinkedHashMap<Long, T>()
         onAddClient(call)
 
         mutex.withLock {
@@ -112,7 +118,7 @@ internal inline fun <reified T : Any> Route.reactiveUpdatesSocket(
                             hash = all.toSha256Hash(getId)
                         )
                     )
-                    clientState.addAll(all)
+                    all.forEach { clientState[getId(it)] = it }
                 } catch (e: Exception) {
                     println("[$path] Initial send failed: ${e.message}")
                     throw e
@@ -133,19 +139,13 @@ internal inline fun <reified T : Any> Route.reactiveUpdatesSocket(
                     mutex.withLock {
                         ensureActive()
                         if (!isEnabled) return@collect
-                        sendChuncked(
+                        sendChunked(
                             path = path,
                             newList = newList,
                             clientState = clientState,
                             getId = getId,
                             chunkSize = chunkSize,
                             sendSerialized = ::sendSerialized,
-                            onRemove = { removedIds ->
-                                clientState.removeAll { getId(it) in removedIds }
-                            },
-                            onAdd = { addedItems ->
-                                clientState.addAll(addedItems)
-                            }
                         )
                     }
                 }
@@ -160,7 +160,7 @@ internal inline fun <reified T : Any> Route.reactiveUpdatesSocket(
                             ensureActive()
                             val list = dataFlow().first()
                             clientState.clear()
-                            clientState.addAll(list)
+                            list.forEach { clientState[getId(it)] = it }
                             sendSerialized(
                                 UpdatesData(
                                     updatedOrCreated = emptyList(),

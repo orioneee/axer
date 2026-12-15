@@ -17,18 +17,7 @@ internal actual fun notifyAboutException(exception: AxerException) {
     if (!isEnabledRequests) return
 
     val context: Context by IsolatedContext.koin.inject()
-    val notificationManager =
-        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-    // Create notification channel only for API 26+
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = NotificationChannel(
-            NotificationInfo.CHANNEL_ID,
-            NotificationInfo.CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_LOW
-        )
-        notificationManager.createNotificationChannel(channel)
-    }
+    val notificationManager = NotificationInfo.managerIfAllowed(context) ?: return
 
     val notificationText = exception.error.name
     val pendingIntent = PendingIntent.getActivity(
@@ -46,5 +35,7 @@ internal actual fun notifyAboutException(exception: AxerException) {
         .setAutoCancel(true)
         .build()
 
-    notificationManager.notify(exception.id.toInt(), notification)
+    // One slot, replaced by the latest exception: a crash loop must not exhaust the
+    // per-app notification quota (exception.id is not assigned before insert anyway).
+    notificationManager.notify(NotificationInfo.EXCEPTION_NOTIFICATION_ID, notification)
 }

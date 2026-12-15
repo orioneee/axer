@@ -80,16 +80,16 @@ Axer is inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [KtorM
 
 ## Installation
 
-Add the dependencies to your project (`1.2.10` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
+Add the dependencies to your project (`1.2.12` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
 
 ```kotlin
-implementation("io.github.orioneee:axer:1.2.10")
+implementation("io.github.orioneee:axer:1.2.12")
 ```
 
 For production, use the no-op variant to avoid runtime overhead and source changes:
 
 ```kotlin
-implementation("io.github.orioneee:axer-no-op:1.2.10")
+implementation("io.github.orioneee:axer-no-op:1.2.12")
 ```
 
 No-op maintains the same API, so switching in/out is seamless.
@@ -120,7 +120,7 @@ On your debuggable app (JVM/Android), manually start the Axer server:
 ```kotlin
 // for example, in an Android Activity or ViewModel
 // Also you can adjust port
-Axer.runServerIfNotRunning(lifecycleScope) // has second parameter for custom port
+Axer.runServerIfNotRunning(lifecycleScope) // runs while the scope is active (pass an app-wide scope to keep it running); second parameter is a custom port
 
 //if you want stop server from code, you can use
 Axer.stopServerIfRunning()
@@ -445,12 +445,12 @@ It’s inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [KtorMo
 | Kotlin                | 2.3.20                  |
 | Compose               | 1.10.3                 |
 | Ktor                  | 3.4.2                    |
-| Koin                  | 4.2.0                    |
-| Room                  | 2.8.4                    |
+| Koin                  | 4.2.2                    |
+| Room                  | 2.8.5                    |
 | OkHttp                | 5.3.2                  |
 | Napier                | 2.7.1                  |
-| kotlinx-coroutines    | 1.10.2      |
-| kotlinx-serialization | 1.10.0   |
+| kotlinx-coroutines    | 1.11.0      |
+| kotlinx-serialization | 1.11.0   |
 | kotlinx-datetime      | 0.7.1        |
 | Accompanist           | 0.37.3 |
 | Coil Compose          | 3.4.0            |

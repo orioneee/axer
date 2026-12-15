@@ -7,17 +7,14 @@ import io.github.orioneee.internal.koin.KoinInitializer
 /**
  * Public [Initializer] entry point for Axer's `androidx.startup` setup.
  *
- * Client apps that have their own [Initializer] and want to access Axer (e.g.
- * [AxerBundledSQLiteDriver], [Axer.configure]) from inside it can declare a
- * dependency on this class:
+ * Declaring a dependency on it is **not required**: Axer captures the
+ * application context before any `androidx.startup` initializer runs and
+ * creates its internal state lazily, so [Axer.configure],
+ * [AxerBundledSQLiteDriver], [AxerOkhttpInterceptor] etc. are safe to use from
+ * any client [Initializer] regardless of order.
  *
- * ```
- * override fun dependencies() = listOf(AxerInitializer::class.java)
- * ```
- *
- * This guarantees Axer's internal Koin/context wiring is ready before the
- * client initializer runs. Without an explicit dependency the order is
- * undefined and Axer may be touched before its own initializer has executed.
+ * It is kept public (and mirrored in `axer-no-op`) for apps that already
+ * declare `override fun dependencies() = listOf(AxerInitializer::class.java)`.
  */
 class AxerInitializer : Initializer<Unit> {
     override fun create(context: Context) = Unit
