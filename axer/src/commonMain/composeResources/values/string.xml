@@ -39,7 +39,7 @@
     <string name="name">Name</string>
     <string name="message">Message</string>
     <string name="time">Time</string>
-    <string name="stack_trace">Stack Trace</string>
+    <string name="stack_trace">Stack trace</string>
 
     <string name="rows_columns">Rows: %1$s, Columns: %2$s</string>
     <string name="all_queries">Live journal</string>
@@ -113,4 +113,86 @@
     <string name="dark">Dark</string>
     <string name="system">System</string>
 
+    <!-- Requests list -->
+    <string name="requests_filter_hint">Filter by URL, host, method or status</string>
+    <string name="requests_count_filtered">%1$d of %2$d</string>
+    <string name="export_har">Export as HAR</string>
+    <string name="clear_requests">Clear requests</string>
+    <string name="requests_empty_title">No requests yet</string>
+    <string name="requests_empty_body">Requests show up here as soon as your app sends them. Make sure Axer is added to your HTTP client:</string>
+    <string name="requests_no_matches_title">No matching requests</string>
+    <string name="requests_no_matches_body">Nothing matches the current filter.</string>
+    <string name="clear_filters">Clear filters</string>
+    <string name="requests_load_error_title">Couldn’t load requests</string>
+    <string name="select_request_hint">Select a request to see its headers, body and timing.</string>
+    <string name="body_type_json">JSON</string>
+    <string name="body_type_image">Image</string>
+    <string name="body_type_text">Text</string>
+
+    <string name="load_error_title">Couldn’t load data</string>
+    <string name="clear_exceptions">Clear exceptions</string>
+    <string name="exception_fatal">Fatal</string>
+    <string name="exceptions_filter_hint">Filter by exception or message</string>
+    <string name="exceptions_no_matches_title">No matching exceptions</string>
+    <string name="copy_stack_trace">Copy stack trace</string>
+    <string name="events_before_crash">What happened before</string>
+    <string name="select_exception_hint">Select an exception to see its stack trace and what happened before it.</string>
+    <string name="clear_logs">Clear logs</string>
+    <string name="copy">Copy</string>
+    <string name="export_logs">Export logs</string>
+    <string name="export_pick_range">Tap the first and last line to export</string>
+    <string name="logs_filter_hint">Filter by message or tag</string>
+    <string name="logs_no_matches_title">No matching log lines</string>
+    <string name="save_to_file">Save file</string>
+    <string name="clear_table">Clear table</string>
+    <string name="clear_table_confirm_title">Clear %1$s?</string>
+    <string name="clear_table_confirm_body">Every row in this table will be deleted. This can’t be undone.</string>
+    <string name="empty_table_title">This table is empty</string>
+    <string name="empty_table_body">Rows appear here as soon as your app writes them.</string>
+    <string name="run_sql">Run SQL</string>
+    <string name="copy_value">Copy value</string>
+    <string name="delete_row">Delete row</string>
+    <string name="first_page">First page</string>
+    <string name="last_page">Last page</string>
+    <string name="next_page">Next page</string>
+    <string name="previous_page">Previous page</string>
+    <string name="nullable">Nullable</string>
+    <string name="page_range">%1$s–%2$s of %3$s</string>
+    <string name="primary_key">Primary key</string>
+    <string name="save">Save</string>
+    <string name="set_null">Set NULL</string>
+    <string name="query_failed">Query failed</string>
+    <string name="query_results_title">Run a query</string>
+    <string name="query_results_body">Results of a SELECT stay live and update as the data changes. Writes report how many rows they changed.</string>
+    <string name="recent_queries">Recent queries</string>
+    <string name="run_query">Run</string>
+    <string name="sql_hint">Enter runs the query, Shift+Enter starts a new line.</string>
+    <string name="sql_placeholder">SELECT * FROM table_name LIMIT 100</string>
+    <string name="clear_queries">Clear journal</string>
+    <string name="live_journal_empty_title">No queries yet</string>
+    <string name="live_journal_empty_body">Every SQL statement your app sends to its Room databases appears here as it runs.</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="queries_filter_hint">Filter queries</string>
+    <string name="queries_no_matches_title">No matching queries</string>
+    <string name="tables_filter_hint">Filter tables</string>
+    <string name="tables_no_matches_title">No matching tables</string>
+    <string name="about_axer">About Axer</string>
+    <string name="appearance">Appearance</string>
+    <string name="remote_debugger">Remote debugging</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System</string>
+    <plurals name="rows_count">
+        <item quantity="one">%1$s row</item>
+        <item quantity="other">%1$s rows</item>
+    </plurals>
+    <plurals name="columns_count">
+        <item quantity="one">%1$d column</item>
+        <item quantity="other">%1$d columns</item>
+    </plurals>
+    <plurals name="export_lines_selected">
+        <item quantity="one">%1$d line selected</item>
+        <item quantity="other">%1$d lines selected</item>
+    </plurals>
 </resources>

@@ -1,5 +1,13 @@
 package io.github.orioneee.internal.presentation.screens.requests.details
 
+import androidx.compose.foundation.layout.height
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerHairline
+import io.github.orioneee.internal.presentation.design.AxerIconButton
+import io.github.orioneee.internal.presentation.design.AxerLoading
+import io.github.orioneee.internal.presentation.design.AxerSegmented
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import io.github.orioneee.internal.presentation.design.syntax
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -61,6 +69,8 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
     var query by rememberSaveable { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
+    val palette = AxerDesign.colors
+    val codeStyle = AxerDesign.type.code.copy(letterSpacing = 0.sp)
     val document by key(bytes, error, raw, mime, jsonHint) {
         produceState<InspectorDocument?>(null) {
             value = withContext(Dispatchers.Default) {
@@ -71,7 +81,7 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
     }
     val doc = document
     if (doc == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        AxerLoading()
         return
     }
 
@@ -82,9 +92,8 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
     val horizontal = rememberScrollState()
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val charWidth = remember(measurer, density) {
-        measurer.measure("0".repeat(100), TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-            letterSpacing = 0.sp), softWrap = false).size.width / 100f
+    val charWidth = remember(measurer, density, codeStyle) {
+        measurer.measure("0".repeat(100), codeStyle, softWrap = false).size.width / 100f
     }
     val matches by produceState(emptyList<LineMatch>(), doc, query) {
         value = emptyList()
@@ -115,58 +124,54 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).padding(start = AxerSpace.m, end = AxerSpace.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             if (searching) {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }
+                Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = palette.inkFaint)
                 BasicTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp).focusRequester(focus),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-                    cursorBrush = SolidColor(colors.primary),
+                    modifier = Modifier.weight(1f).padding(horizontal = AxerSpace.s).focusRequester(focus),
+                    textStyle = AxerDesign.type.body.copy(color = palette.ink),
+                    cursorBrush = SolidColor(palette.accent),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("Find", color = colors.onSurfaceVariant)
+                        if (query.isEmpty()) Text("Find", style = AxerDesign.type.body, color = palette.inkFaint)
                         inner()
                     }
                 )
                 Text(if (active == null) "0/0" else "${hit + 1}/${matches.size}",
-                    style = MaterialTheme.typography.labelSmall)
-                IconButton(enabled = matches.isNotEmpty(), onClick = {
+                    style = AxerDesign.type.numeric, color = palette.inkMuted)
+                AxerIconButton(Icons.Default.KeyboardArrowUp, "Previous match", enabled = matches.isNotEmpty(), onClick = {
                     hit = (hit + matches.size - 1) % matches.size
-                }) { Icon(Icons.Default.KeyboardArrowUp, "Previous matching line") }
-                IconButton(enabled = matches.isNotEmpty(), onClick = {
+                })
+                AxerIconButton(Icons.Default.KeyboardArrowDown, "Next match", enabled = matches.isNotEmpty(), onClick = {
                     hit = (hit + 1) % matches.size
-                }) { Icon(Icons.Default.KeyboardArrowDown, "Next matching line") }
-                IconButton(onClick = { query = ""; searching = false }) {
-                    Icon(Icons.Default.Close, "Close search")
-                }
+                })
+                AxerIconButton(Icons.Default.Close, "Close search", onClick = { query = ""; searching = false })
             } else {
                 if (doc.formatted || raw) {
-                    var open by remember { mutableStateOf(false) }
-                    Box {
-                        Row(
-                            Modifier.background(colors.onSurface.copy(alpha = .055f), MaterialTheme.shapes.extraSmall)
-                                .clickable { open = true }.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(if (raw) "Raw" else "{ }  JSON", style = MaterialTheme.typography.bodySmall)
-                            Icon(Icons.Outlined.KeyboardArrowDown, "Format", Modifier.size(16.dp))
-                        }
-                        DropdownMenu(open, onDismissRequest = { open = false }) {
-                            DropdownMenuItem(text = { Text("JSON") }, onClick = { raw = false; open = false })
-                            DropdownMenuItem(text = { Text("Raw") }, onClick = { raw = true; open = false })
-                        }
-                    }
+                    AxerSegmented(
+                        options = listOf("JSON", "Raw"),
+                        selectedIndex = if (raw) 1 else 0,
+                        onSelect = { raw = it == 1 },
+                    )
                     Spacer(Modifier.weight(1f))
                 } else {
                     Text(mime.ifBlank { "Text" }, Modifier.weight(1f), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                        overflow = TextOverflow.Ellipsis, style = AxerDesign.type.label, color = palette.inkMuted)
                 }
-                IconToggleButton(checked = wrap, onCheckedChange = { wrap = it }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.WrapText, "Wrap lines", Modifier.size(18.dp))
-                }
+                AxerIconButton(
+                    Icons.AutoMirrored.Outlined.WrapText, if (wrap) "Don’t wrap lines" else "Wrap lines",
+                    onClick = { wrap = !wrap }, tint = if (wrap) palette.accent else palette.inkMuted
+                )
                 if (doc.formatted && doc.closingLine(0) > 0) {
-                    IconButton(modifier = Modifier.size(36.dp), onClick = {
+                    AxerIconButton(
+                        if (collapsed.isEmpty()) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
+                        if (collapsed.isEmpty()) "Fold" else "Expand",
+                        onClick = {
                         if (collapsed.isNotEmpty()) {
                             collapsed = emptySet()
                         } else {
@@ -179,30 +184,26 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
                                 list.scrollToItem(0)
                             }
                         }
-                    }) {
-                        if (collapsed.isEmpty()) Icon(Icons.Outlined.UnfoldLess, "Fold", Modifier.size(18.dp))
-                        else Icon(Icons.Outlined.UnfoldMore, "Expand", Modifier.size(18.dp))
-                    }
+                    })
                 }
-                IconButton(modifier = Modifier.size(36.dp), onClick = { searching = true }) {
-                    Icon(Icons.Outlined.Search, "Search", Modifier.size(18.dp))
-                }
-                IconButton(modifier = Modifier.size(36.dp), onClick = { clipboard.setText(AnnotatedString(doc.source)) }) {
-                    Icon(Icons.Outlined.ContentCopy, "Copy original", Modifier.size(19.dp))
-                }
+                AxerIconButton(Icons.Outlined.Search, "Find", onClick = { searching = true })
+                AxerIconButton(Icons.Outlined.ContentCopy, "Copy original", onClick = {
+                    clipboard.setText(AnnotatedString(doc.source))
+                })
             }
         }
         doc.notice?.let {
-            Text(it, Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            Text(it, Modifier.padding(horizontal = AxerSpace.l, vertical = AxerSpace.xs),
+                style = AxerDesign.type.meta, color = palette.inkMuted)
         }
-        HorizontalDivider(color = colors.outline.copy(alpha = .2f))
+        AxerHairline()
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val gutterWidth = if (doc.formatted) 62.dp else 46.dp
             val indent = with(density) { (charWidth * 4).toDp() }
             val dark = colors.surface.luminance() < .5f
             val paper = colors.surface
-            val rule = colors.onSurface.copy(alpha = .15f)
+            val rule = palette.line
+            val syntax = palette.syntax
             val columns = with(density) { ((maxWidth - gutterWidth - 16.dp).toPx() / charWidth).toInt() }
             val maxDepth = (columns / 8).coerceIn(1, 16)
             val pins = remember(doc, visible) { SelectionPins() }
@@ -235,21 +236,20 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
                                 ) {
                                     Text(
                                         if (line.continuation) "" else "${doc.lineNumber(index)}",
-                                        Modifier.weight(1f), color = if (dark) colors.onSurfaceVariant else Color(0xFF217DA1),
-                                        fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                                        lineHeight = 18.sp, textAlign = TextAlign.End, maxLines = 1
+                                        Modifier.weight(1f), color = palette.inkFaint,
+                                        style = codeStyle, textAlign = TextAlign.End, maxLines = 1
                                     )
                                     Text(
                                         when { !foldable -> ""; folded -> "▸"; else -> "▾" },
-                                        Modifier.width(20.dp), color = colors.primary,
-                                        fontSize = 12.sp, lineHeight = 18.sp, textAlign = TextAlign.Center
+                                        Modifier.width(20.dp), color = palette.inkMuted,
+                                        style = codeStyle, textAlign = TextAlign.Center
                                     )
                                 }
                             }
                             val depth = line.depth.coerceAtMost(maxDepth)
                             val separateValue = doc.formatted && wrap && line.valueStart > 0 &&
                                 line.text.length + depth * 4 > columns && line.closingLine < 0
-                            val styled = remember(line, suffix, query, dark, colors, separateValue) {
+                            val styled = remember(line, suffix, query, syntax, palette, separateValue) {
                                 buildAnnotatedString {
                                     append(line.text)
                                     if (separateValue) {
@@ -261,21 +261,21 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
                                     if (doc.formatted) {
                                         val start = line.valueStart
                                         if (start > 0) addStyle(
-                                            SpanStyle(color = if (dark) Color(0xFFFFA09C) else Color(0xFFB52020)),
+                                            SpanStyle(color = syntax.key),
                                             0, start - 2
                                         )
                                         val tint = when (if (line.continuation) '"' else line.text.getOrNull(start)) {
-                                            '"' -> if (dark) Color(0xFF9DC5FF) else Color(0xFF064CB7)
-                                            in '0'..'9', '-' -> if (dark) Color(0xFF9DE0AE) else Color(0xFF11703A)
-                                            't', 'f', 'n' -> if (dark) Color(0xFFDAB2FF) else Color(0xFF7836A5)
-                                            else -> colors.onSurfaceVariant
+                                            '"' -> syntax.string
+                                            in '0'..'9', '-' -> syntax.number
+                                            't', 'f', 'n' -> syntax.literal
+                                            else -> palette.inkMuted
                                         }
                                         addStyle(SpanStyle(color = tint), start, if (line.text.endsWith(',')) length - 1 else length)
                                     }
                                     if (query.isNotEmpty()) {
                                         var at = line.text.indexOf(query, ignoreCase = true)
                                         while (at >= 0) {
-                                            addStyle(SpanStyle(background = Color(0xFFFFD469), color = Color.Black),
+                                            addStyle(SpanStyle(background = syntax.match, color = syntax.onMatch),
                                                 at, at + query.length)
                                             at = line.text.indexOf(query, at + query.length, ignoreCase = true)
                                         }
@@ -288,10 +288,7 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
                                 modifier = Modifier.weight(1f).drawBehind {
                                     if (depth > 0) drawLine(rule, Offset.Zero, Offset(0f, size.height), 1.dp.toPx())
                                 }.padding(start = indent * (depth + extra)),
-                                style = TextStyle(
-                                    color = colors.onSurface, fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.sp,
-                                )
+                                style = codeStyle.copy(color = palette.ink)
                             )
                         }
                     }

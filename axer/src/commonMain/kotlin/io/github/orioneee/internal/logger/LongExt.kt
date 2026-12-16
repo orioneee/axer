@@ -34,3 +34,13 @@ internal fun Long.formateAsDate(): String {
 
     return dateTime.format(format)
 }
+/** Wall-clock time with milliseconds, for log lines that land within the same second. */
+@OptIn(FormatStringsInDatetimeFormats::class, ExperimentalTime::class)
+internal fun Long.formateAsPreciseTime(): String {
+    val dateTime = Instant.fromEpochMilliseconds(this)
+        .toLocalDateTime(TimeZone.currentSystemDefault())
+    val format = LocalDateTime.Format {
+        byUnicodePattern("HH:mm:ss.SSS")
+    }
+    return dateTime.format(format)
+}

@@ -5,7 +5,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.text.style.TextAlign
+import io.github.orioneee.axer.generated.resources.Res
+import io.github.orioneee.axer.generated.resources.select_request_hint
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,13 +40,19 @@ internal class RequestsDesktopNavigation {
             composable(
                 Routes.REQUESTS_LIST.route
             ) {
-                Surface {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Select any request")
-                    }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(AxerDesign.colors.canvas)
+                        .padding(AxerSpace.xl),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(Res.string.select_request_hint),
+                        style = AxerDesign.type.body,
+                        color = AxerDesign.colors.inkFaint,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             composable(

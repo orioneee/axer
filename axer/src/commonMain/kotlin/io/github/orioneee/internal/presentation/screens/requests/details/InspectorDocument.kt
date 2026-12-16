@@ -265,8 +265,24 @@ internal class FoldedRows(doc: InspectorDocument, collapsed: Set<Int>) {
     }
 
     operator fun get(position: Int): Int {
-        val result = positions.binarySearch(position, toIndex = ranges)
+        val result = searchPosition(position)
         val range = if (result >= 0) result else -result - 2
         return if (range < 0) position else position + skipped[range]
+    }
+
+    // IntArray.binarySearch is JVM-only; same contract (index, or -(insertion point) - 1).
+    private fun searchPosition(position: Int): Int {
+        var low = 0
+        var high = ranges - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val value = positions[mid]
+            when {
+                value < position -> low = mid + 1
+                value > position -> high = mid - 1
+                else -> return mid
+            }
+        }
+        return -(low + 1)
     }
 }

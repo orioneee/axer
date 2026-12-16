@@ -39,6 +39,10 @@ internal class RawQueryViewModel(
     val queryResponse = _queryResponse.asStateFlow()
 
     private val _loading = MutableStateFlow(false)
+    private val _history = MutableStateFlow<List<String>>(emptyList())
+
+    /** Queries run in this session, newest first. */
+    val history = _history.asStateFlow()
     val loading = _loading.asStateFlow()
 
     init {
@@ -63,6 +67,8 @@ internal class RawQueryViewModel(
             val scope = this
             val query = _currentQuery.value
             if (query.isBlank()) return@launch
+            val trimmed = query.trim()
+            _history.value = (listOf(trimmed) + _history.value.filter { it != trimmed }).take(MAX_HISTORY)
             _loading.value = true
             delay(500.milliseconds)
             _queryResponse.value = Result.success(QueryResponse(rows = emptyList(), schema = emptyList()))
@@ -96,6 +102,10 @@ internal class RawQueryViewModel(
                 isDescending = true
             )
         }
+    }
+
+    private companion object {
+        const val MAX_HISTORY = 20
     }
 
     fun cancelCurrentJob() {

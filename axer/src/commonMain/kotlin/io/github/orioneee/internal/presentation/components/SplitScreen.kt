@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerVerticalHairline
 
 @Composable
 internal fun SplitScreen(
@@ -25,6 +27,7 @@ internal fun SplitScreen(
         ) {
             first()
         }
+        AxerVerticalHairline(color = AxerDesign.colors.lineStrong)
         Box(
             modifier = Modifier
                 .fillMaxHeight()

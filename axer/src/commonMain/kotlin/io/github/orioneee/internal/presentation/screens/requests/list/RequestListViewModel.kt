@@ -64,6 +64,18 @@ internal class RequestListViewModel(
 
     val selectedMethods = _selectedMethods.asStateFlow()
     val selectedBodyType = _selectedBodyType.asStateFlow()
+    val searchQuery = _searchQuery.asStateFlow()
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    /** Resets method, body type and text filters at once. */
+    fun clearFilters() {
+        _selectedMethods.value = emptyList()
+        _selectedBodyType.value = emptyList()
+        _searchQuery.value = ""
+    }
 
     val filteredRequests = combine(
         requests,

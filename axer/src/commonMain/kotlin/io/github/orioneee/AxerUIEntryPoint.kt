@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerRadius
+import io.github.orioneee.internal.presentation.navigation.AxerNavigationFrame
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -142,39 +145,27 @@ class AxerUIEntryPoint {
                             navController.navigateSaveState(firstAvailable.route)
                         }
                     }
-                    NavigationSuiteScaffold(
-                        navigationSuiteItems = {
-                            availableDestinations.forEach {
-                                item(
-                                    icon = {
-                                        Icon(
-                                            imageVector = it.icon,
-                                            contentDescription = null
-                                        )
-                                    },
-                                    label = { Text(stringResource(it.label)) },
-                                    selected = it.route == currentRoute,
-                                    onClick = {
-                                        navController.navigateSaveState(it.route)
-                                    }
-                                )
-                            }
-                        }
+                    AxerNavigationFrame(
+                        destinations = availableDestinations,
+                        currentRoute = currentRoute,
+                        onSelect = { navController.navigateSaveState(it.route) },
                     ) {
-                        Scaffold(
-                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            snackbarHost = {
-                                SnackbarHost(snackbarHostState)
-                            }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(it),
-                            ) {
-                                MainNavigation().Host(
-                                    startRoute = availableDestinations.first(),
-                                    navController = navController
+                        Box(Modifier.fillMaxSize()) {
+                            MainNavigation().Host(
+                                startRoute = availableDestinations.first(),
+                                navController = navController
+                            )
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            ) { data ->
+                                Snackbar(
+                                    snackbarData = data,
+                                    shape = RoundedCornerShape(AxerRadius.m),
+                                    containerColor = AxerDesign.colors.ink,
+                                    contentColor = AxerDesign.colors.surface,
+                                    actionColor = AxerDesign.colors.accent,
+                                    dismissActionContentColor = AxerDesign.colors.surface,
                                 )
                             }
                         }
@@ -184,7 +175,11 @@ class AxerUIEntryPoint {
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(stringResource(Res.string.no_available_options))
+                        Text(
+                            stringResource(Res.string.no_available_options),
+                            style = AxerDesign.type.body,
+                            color = AxerDesign.colors.inkMuted,
+                        )
                     }
                 }
             }

@@ -2,41 +2,32 @@ package io.github.orioneee.internal.presentation.screens.database.rawQuery
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -55,24 +45,38 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.alexzhirkevich.compottie.LottieComposition
-import io.github.alexzhirkevich.compottie.LottieCompositionSpec
-import io.github.alexzhirkevich.compottie.animateLottieCompositionAsState
-import io.github.alexzhirkevich.compottie.rememberLottieComposition
-import io.github.alexzhirkevich.compottie.rememberLottiePainter
 import io.github.orioneee.LocalAxerDataProvider
 import io.github.orioneee.axer.generated.resources.Res
-import io.github.orioneee.axer.generated.resources.oops
+import io.github.orioneee.axer.generated.resources.cancel
+import io.github.orioneee.axer.generated.resources.query_failed
+import io.github.orioneee.axer.generated.resources.query_results_body
+import io.github.orioneee.axer.generated.resources.query_results_title
+import io.github.orioneee.axer.generated.resources.recent_queries
+import io.github.orioneee.axer.generated.resources.run_query
+import io.github.orioneee.axer.generated.resources.sql_hint
+import io.github.orioneee.axer.generated.resources.sql_placeholder
 import io.github.orioneee.axer.generated.resources.try_again
 import io.github.orioneee.internal.domain.database.EditableRowItem
 import io.github.orioneee.internal.domain.database.QueryResponse
 import io.github.orioneee.internal.extentions.sortBySortingItemAndChunck
-import io.github.orioneee.internal.presentation.components.ContentCell
-import io.github.orioneee.internal.presentation.components.HeaderCell
+import io.github.orioneee.internal.presentation.components.CellInspector
 import io.github.orioneee.internal.presentation.components.PaginationUI
-import io.github.orioneee.internal.presentation.components.ViewTable
+import io.github.orioneee.internal.presentation.components.SqlGrid
+import io.github.orioneee.internal.presentation.design.AxerBackButton
+import io.github.orioneee.internal.presentation.design.AxerButton
+import io.github.orioneee.internal.presentation.design.AxerButtonKind
+import io.github.orioneee.internal.presentation.design.AxerCodeField
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerEmptyState
+import io.github.orioneee.internal.presentation.design.AxerHairline
+import io.github.orioneee.internal.presentation.design.AxerLoading
+import io.github.orioneee.internal.presentation.design.AxerRadius
+import io.github.orioneee.internal.presentation.design.AxerSectionHeader
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import io.github.orioneee.internal.presentation.design.AxerToolbar
+import io.github.orioneee.internal.presentation.screens.database.TableDetailsViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import org.jetbrains.compose.resources.stringResource
@@ -81,187 +85,8 @@ import org.koin.core.parameter.parametersOf
 import kotlin.time.Duration.Companion.milliseconds
 
 internal class RawQueryScreen {
-    @Composable
-    fun LoadingAnimation(
-    ) {
-        LinearProgressIndicator(
-            modifier = Modifier
-                .width(120.dp)
-                .height(4.dp),
-            color = MaterialTheme.colorScheme.primary
-        )
-    }
 
-    @Composable
-    fun DisplayError(
-        error: Throwable,
-        composition: LottieComposition?,
-        onRetry: () -> Unit
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // Lottie animation
-            val progress = animateLottieCompositionAsState(composition = composition)
-            val painter = rememberLottiePainter(
-                composition = composition,
-                progress = { progress.value }
-            )
-            Image(
-                painter = painter,
-                contentDescription = "Error",
-                modifier = Modifier
-                    .size(180.dp)
-                    .padding(bottom = 24.dp)
-            )
-
-            // Headline
-            Text(
-                text = stringResource(Res.string.oops),
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.error
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            // Detailed message
-            Text(
-                text = error.message?.takeIf { it.isNotBlank() } ?: "Unknown error occurred.",
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-
-            Spacer(Modifier.height(24.dp))
-
-            Button(
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.height(48.dp),
-                onClick = onRetry
-            ) {
-                Text(stringResource(Res.string.try_again))
-            }
-        }
-    }
-
-
-    @Composable
-    fun DisplayData(
-        viewModel: RawQueryViewModel,
-        queryResponse: QueryResponse,
-    ) {
-        val sortingColumn by viewModel.sortColumn.collectAsState()
-        val schema = remember(queryResponse) {
-            queryResponse.schema
-        }
-        val pages = remember(queryResponse, sortingColumn) {
-            queryResponse.rows.sortBySortingItemAndChunck(sortingColumn)
-        }
-        var currentPage by remember {
-            mutableStateOf(0)
-        }
-        var selectedCellForPreview: EditableRowItem? by remember {
-            mutableStateOf(null)
-        }
-        var isShowingPreview by remember {
-            mutableStateOf(false)
-        }
-        val currentItems = pages.getOrNull(currentPage) ?: emptyList()
-        val sortColumn by viewModel.sortColumn.collectAsState()
-
-        PaginationUI(
-            totalItems = queryResponse.rows.size,
-            page = currentPage,
-            onSetPage = { newPage ->
-                currentPage = newPage
-            },
-            currentItemsSize = currentItems.size,
-        )
-        AnimatedVisibility(
-            isShowingPreview,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            DisposableEffect(Unit) {
-                onDispose {
-                    selectedCellForPreview = null
-                }
-            }
-            SelectionContainer {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outline,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                ) {
-
-                    Text(
-                        selectedCellForPreview?.editedValue?.value ?: "",
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            }
-        }
-        ViewTable(
-            headers = schema,
-            rows = currentItems,
-            withDeleteButton = false,
-            headerUI = { item, rowIndex, columnIndex ->
-                HeaderCell(
-                    text = schema[columnIndex].name,
-                    onClick = {
-                        viewModel.onClickSortColumn(schema[columnIndex])
-                    },
-                    isSortColumn = sortColumn?.schemaItem == schema[columnIndex],
-                    isDescending = sortColumn?.let {
-                        it.index == columnIndex && it.isDescending
-                    } == true,
-                )
-            },
-            cellUI = { line, schema, rowIndex, columnIndex ->
-                val isPrimary = schema.isPrimary
-                val cellData = line.cells[columnIndex]
-                val isSelected = selectedCellForPreview?.let {
-                    it.schemaItem == schema && it.selectedColumnIndex == columnIndex && it.item == line && it.editedValue == cellData && isShowingPreview
-                } ?: false
-                ContentCell(
-                    text = cellData?.value ?: "NULL",
-                    alignment = Alignment.CenterStart,
-                    backgroundColor = when {
-                        isSelected -> MaterialTheme.colorScheme.tertiaryContainer
-                        isPrimary -> MaterialTheme.colorScheme.primaryContainer
-                        else -> MaterialTheme.colorScheme.surface
-                    },
-                    isClickable = true,
-                    onClick = {
-                        if (isSelected) {
-                            isShowingPreview = false
-                        } else {
-                            selectedCellForPreview = EditableRowItem(
-                                schemaItem = schema,
-                                selectedColumnIndex = columnIndex,
-                                item = line,
-                                editedValue = cellData
-                            )
-                            isShowingPreview = true
-                        }
-                    },
-                )
-            },
-        )
-    }
-
-    @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
+    @OptIn(FlowPreview::class)
     @Composable
     fun Screen(
         name: String,
@@ -275,132 +100,234 @@ internal class RawQueryScreen {
             .debounce {
                 if (it) 100.milliseconds else 700.milliseconds
             }.collectAsState(false)
-
         val currentQuery by viewModel.currentQuery.collectAsState("")
+        val response by viewModel.queryResponse.collectAsState()
+        val history by viewModel.history.collectAsState()
+        val colors = AxerDesign.colors
 
-        val composition by rememberLottieComposition {
-            val json = Res.readBytes("files/error.json")
-                .decodeToString()
-            LottieCompositionSpec.JsonString(json)
-        }
-        val resp by viewModel.queryResponse.collectAsState()
-
-
-        Scaffold(
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                CenterAlignedTopAppBar(
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    title = {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back"
-                            )
-                        }
-                    },
-                )
-            }) { contentPadding ->
-            LazyColumn(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.surface)
+        ) {
+            AxerToolbar(
+                title = name,
+                leading = { AxerBackButton(onClick = onBack) },
+            )
+            Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding)
-                    .padding(horizontal = 8.dp),
-                horizontalAlignment = Alignment.Companion.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)
+                    .fillMaxWidth()
+                    .padding(horizontal = AxerSpace.l)
+                    .padding(bottom = AxerSpace.m),
+                verticalArrangement = Arrangement.spacedBy(AxerSpace.s),
             ) {
-                stickyHeader {
-                    Box(
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.background)
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-
-                    ) {
-                        OutlinedTextField(
-                            enabled = !isLoading,
-                            trailingIcon = {
-                                IconButton(
-                                    enabled = !isLoading,
-                                    onClick = {
-                                        viewModel.executeQuery()
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Save Changes",
-                                        modifier = Modifier.rotate(180f)
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .onPreviewKeyEvent { keyEvent ->
-                                    if (keyEvent.type == KeyEventType.KeyDown) {
-                                        if (keyEvent.key == Key.Enter && keyEvent.isCtrlPressed.not() && keyEvent.isShiftPressed.not() && keyEvent.isAltPressed.not() && keyEvent.isMetaPressed.not() && !isLoading) {
-                                            viewModel.executeQuery()
-                                            return@onPreviewKeyEvent true // consume the event
-                                        }
-                                    }
-                                    return@onPreviewKeyEvent false // let TextField handle all other keys
-                                }
-
-                                .fillMaxWidth()
-                                .heightIn(max = 400.dp)
-                                .padding(vertical = 16.dp),
-                            value = currentQuery,
-                            onValueChange = {
-                                viewModel.setQuery(it)
-                            },
-                        )
-                    }
-                }
-                if (isLoading) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(vertical = 16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LoadingAnimation()
-                        }
-                    }
-                } else {
-                    resp.onSuccess {
-                        item {
-                            DisplayData(
-                                viewModel = viewModel,
-                                queryResponse = it
-                            )
-                        }
-                    }.onFailure {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                DisplayError(
-                                    error = it,
-                                    composition = composition,
-                                    onRetry = {
-                                        viewModel.executeQuery()
-                                    }
-                                )
+                AxerCodeField(
+                    value = currentQuery,
+                    onValueChange = viewModel::setQuery,
+                    placeholder = stringResource(Res.string.sql_placeholder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 72.dp, max = 200.dp)
+                        .onPreviewKeyEvent { event ->
+                            val isPlainEnter = event.type == KeyEventType.KeyDown &&
+                                    event.key == Key.Enter &&
+                                    !event.isCtrlPressed && !event.isShiftPressed &&
+                                    !event.isAltPressed && !event.isMetaPressed
+                            if (isPlainEnter && !isLoading) {
+                                viewModel.executeQuery()
+                                true
+                            } else {
+                                false
                             }
-                        }
+                        },
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(Res.string.sql_hint),
+                        style = AxerDesign.type.meta,
+                        color = colors.inkFaint,
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f).padding(end = AxerSpace.m),
+                    )
+                    if (isLoading) {
+                        AxerButton(
+                            text = stringResource(Res.string.cancel),
+                            onClick = viewModel::cancelCurrentJob,
+                        )
+                    } else {
+                        AxerButton(
+                            text = stringResource(Res.string.run_query),
+                            onClick = viewModel::executeQuery,
+                            kind = AxerButtonKind.Primary,
+                            icon = Icons.Outlined.PlayArrow,
+                            enabled = currentQuery.isNotBlank(),
+                        )
                     }
                 }
             }
+            AxerHairline()
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                val data = response.getOrNull()
+                val error = response.exceptionOrNull()
+                when {
+                    isLoading -> AxerLoading()
+                    error != null -> QueryError(error, onRetry = viewModel::executeQuery)
+                    data == null || (data.schema.isEmpty() && data.rows.isEmpty()) -> History(
+                        history = history,
+                        onPick = viewModel::setQuery,
+                    )
+
+                    else -> Results(viewModel, data)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Results(
+        viewModel: RawQueryViewModel,
+        queryResponse: QueryResponse,
+    ) {
+        val sortColumn by viewModel.sortColumn.collectAsState()
+        val pages = remember(queryResponse, sortColumn) {
+            queryResponse.rows.sortBySortingItemAndChunck(sortColumn)
+        }
+        var currentPage by remember(queryResponse.schema) { mutableStateOf(0) }
+        var selected: EditableRowItem? by remember(queryResponse) { mutableStateOf(null) }
+        var shown: EditableRowItem? by remember { mutableStateOf(null) }
+        if (selected != null) shown = selected
+        val currentItems = pages.getOrNull(currentPage) ?: emptyList()
+
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                SqlGrid(
+                    schema = queryResponse.schema,
+                    rows = currentItems,
+                    sortColumn = sortColumn,
+                    onSort = viewModel::onClickSortColumn,
+                    selectedRow = selected?.item,
+                    selectedColumn = selected?.selectedColumnIndex,
+                    firstRowNumber = currentPage * TableDetailsViewModel.PAGE_SIZE + 1,
+                    onCellClick = { row, column ->
+                        val isSame = selected?.item == row && selected?.selectedColumnIndex == column
+                        selected = if (isSame) null else EditableRowItem(
+                            schemaItem = queryResponse.schema[column],
+                            selectedColumnIndex = column,
+                            item = row,
+                            editedValue = row.cells.getOrNull(column),
+                        )
+                    },
+                )
+            }
+            AnimatedVisibility(
+                visible = selected != null,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                val item = shown ?: return@AnimatedVisibility
+                CellInspector(
+                    column = item.schemaItem,
+                    value = item.editedValue?.value,
+                    editable = false,
+                    busy = false,
+                    onValueChange = {},
+                    onSave = {},
+                    onSetNull = {},
+                    onDeleteRow = null,
+                    onClose = { selected = null },
+                )
+            }
+            AxerHairline()
+            PaginationUI(
+                totalItems = queryResponse.rows.size,
+                page = currentPage,
+                onSetPage = {
+                    currentPage = it
+                    selected = null
+                },
+                currentItemsSize = currentItems.size,
+            )
+        }
+    }
+
+    @Composable
+    private fun History(history: List<String>, onPick: (String) -> Unit) {
+        if (history.isEmpty()) {
+            AxerEmptyState(
+                icon = Icons.Outlined.Terminal,
+                title = stringResource(Res.string.query_results_title),
+                message = stringResource(Res.string.query_results_body),
+            )
+            return
+        }
+        val colors = AxerDesign.colors
+        Column(Modifier.fillMaxSize()) {
+            AxerSectionHeader(title = stringResource(Res.string.recent_queries))
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(history) { query ->
+                    Text(
+                        text = query,
+                        style = AxerDesign.type.code,
+                        color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(query) }
+                            .padding(horizontal = AxerSpace.l, vertical = 10.dp),
+                    )
+                    AxerHairline(Modifier.padding(start = AxerSpace.l))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun QueryError(error: Throwable, onRetry: () -> Unit) {
+        val colors = AxerDesign.colors
+        val shape = RoundedCornerShape(AxerRadius.m)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(AxerSpace.l),
+            verticalArrangement = Arrangement.spacedBy(AxerSpace.m),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AxerSpace.s),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = colors.danger,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(Res.string.query_failed),
+                    style = AxerDesign.type.bodyStrong,
+                    color = colors.danger,
+                )
+            }
+            SelectionContainer(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(colors.surfaceRaised)
+                    .border(1.dp, colors.line, shape)
+            ) {
+                Text(
+                    text = error.message?.takeIf { it.isNotBlank() } ?: error.toString(),
+                    style = AxerDesign.type.code,
+                    color = colors.ink,
+                    modifier = Modifier.padding(horizontal = AxerSpace.m, vertical = 10.dp),
+                )
+            }
+            AxerButton(text = stringResource(Res.string.try_again), onClick = onRetry)
         }
     }
 }

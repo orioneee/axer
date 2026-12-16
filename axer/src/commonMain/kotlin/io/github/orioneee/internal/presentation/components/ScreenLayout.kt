@@ -1,46 +1,36 @@
 package io.github.orioneee.internal.presentation.components
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import io.github.orioneee.axer.generated.resources.Res
+import io.github.orioneee.axer.generated.resources.load_error_title
 import io.github.orioneee.internal.domain.other.DataState
-import io.github.orioneee.internal.domain.other.Theme
-import io.github.orioneee.internal.presentation.components.AxerTheme.dark
-import io.github.orioneee.internal.presentation.components.AxerTheme.light
-import io.github.orioneee.internal.storage.AxerSettings
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerEmptyState
+import io.github.orioneee.internal.presentation.design.AxerHairline
+import io.github.orioneee.internal.presentation.design.AxerLoading
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import io.github.orioneee.internal.presentation.design.AxerToolbar
+import org.jetbrains.compose.resources.stringResource
 
 @get:Composable
 internal val LoadingContent: Unit
     get() {
-        Box(
-            modifier = Modifier
-                .fillMaxSize(),
-            contentAlignment = Alignment.Companion.Center
-
-        ) {
-            CircularProgressIndicator()
-        }
+        AxerLoading()
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T> ScreenLayout(
     state: DataState<T>,
@@ -49,6 +39,8 @@ internal fun <T> ScreenLayout(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    titleDetail: @Composable RowScope.() -> Unit = {},
+    subheader: @Composable ColumnScope.() -> Unit = {},
     emptyContent: @Composable BoxScope.() -> Unit,
     content: @Composable (T) -> Unit,
 ) {
@@ -57,7 +49,6 @@ internal fun <T> ScreenLayout(
         is DataState.Success -> isEmpty(state.data) || state.data == null
         else -> false
     }
-
     ScreenLayout(
         isLoading = isLoading,
         isEmpty = isEmptyState,
@@ -65,14 +56,18 @@ internal fun <T> ScreenLayout(
         navigationIcon = navigationIcon,
         actions = actions,
         floatingActionButton = floatingActionButton,
+        titleDetail = titleDetail,
+        subheader = subheader,
         emptyContent = emptyContent,
         errorMessage = (state as? DataState.Error)?.message,
         content = { if (state is DataState.Success) content(state.data) }
     )
 }
 
-
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Panel frame shared by every screen: toolbar, optional [subheader] (search,
+ * filters), a hairline, then the body in one of its states.
+ */
 @Composable
 internal fun ScreenLayout(
     isLoading: Boolean,
@@ -81,60 +76,50 @@ internal fun ScreenLayout(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    titleDetail: @Composable RowScope.() -> Unit = {},
+    subheader: @Composable ColumnScope.() -> Unit = {},
     emptyContent: @Composable BoxScope.() -> Unit,
     errorMessage: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val currentTheme by AxerSettings.themeFlow.collectAsState(AxerSettings.theme.get())
-    val isDark = when (currentTheme) {
-        Theme.FOLLOW_SYSTEM -> isSystemInDarkTheme()
-        Theme.LIGHT -> false
-        Theme.DARK -> true
-    }
-    val scheme = if (isDark) dark else light
-    val colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-        containerColor = scheme.surface,
-        titleContentColor = scheme.onSurface,
-        actionIconContentColor = scheme.onSurface,
-        navigationIconContentColor = scheme.onSurface
-    )
-    Scaffold(
-        floatingActionButton = {
-            floatingActionButton()
-        },
-        topBar = {
-            CenterAlignedTopAppBar(
-                colors = colors,
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                title = {
-                    Text(
-                        topAppBarTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                },
-                actions = actions,
-                navigationIcon = navigationIcon,
-            )
-        }
-    ) { padding ->
+    val colors = AxerDesign.colors
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.surface)
+    ) {
+        AxerToolbar(
+            title = topAppBarTitle,
+            leading = { navigationIcon() },
+            detail = titleDetail,
+            actions = actions,
+        )
+        subheader()
+        AxerHairline()
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+                .weight(1f)
+                .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
             when {
-                errorMessage != null -> Text(
-                    text = errorMessage,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(24.dp)
+                errorMessage != null -> AxerEmptyState(
+                    icon = Icons.Outlined.ErrorOutline,
+                    title = stringResource(Res.string.load_error_title),
+                    message = errorMessage,
+                    tint = colors.danger,
                 )
-                isLoading -> LoadingContent
+
+                isLoading -> AxerLoading()
                 isEmpty -> emptyContent()
                 else -> content()
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(AxerSpace.l)
+            ) {
+                floatingActionButton()
             }
         }
     }

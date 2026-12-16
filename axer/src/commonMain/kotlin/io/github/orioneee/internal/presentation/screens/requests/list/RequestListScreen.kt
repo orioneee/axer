@@ -1,178 +1,79 @@
 package io.github.orioneee.internal.presentation.screens.requests.list
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.WifiTetheringOff
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FilterAltOff
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.orioneee.LocalAxerDataProvider
 import io.github.orioneee.axer.generated.resources.Res
-import io.github.orioneee.axer.generated.resources.har
-import io.github.orioneee.axer.generated.resources.no_requests_desc
+import io.github.orioneee.axer.generated.resources.body_type_image
+import io.github.orioneee.axer.generated.resources.body_type_json
+import io.github.orioneee.axer.generated.resources.body_type_text
+import io.github.orioneee.axer.generated.resources.clear
+import io.github.orioneee.axer.generated.resources.clear_filters
+import io.github.orioneee.axer.generated.resources.clear_requests
+import io.github.orioneee.axer.generated.resources.export_har
 import io.github.orioneee.axer.generated.resources.requests
+import io.github.orioneee.axer.generated.resources.requests_count_filtered
+import io.github.orioneee.axer.generated.resources.requests_empty_body
+import io.github.orioneee.axer.generated.resources.requests_empty_title
+import io.github.orioneee.axer.generated.resources.requests_filter_hint
+import io.github.orioneee.axer.generated.resources.requests_load_error_title
+import io.github.orioneee.axer.generated.resources.requests_no_matches_body
+import io.github.orioneee.axer.generated.resources.requests_no_matches_title
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.requests.data.Transaction
-import io.github.orioneee.internal.logger.formateAsTime
+import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.presentation.components.AxerLogoDialog
-import io.github.orioneee.internal.presentation.components.FilterRow
 import io.github.orioneee.internal.presentation.components.LoadingDialog
-import io.github.orioneee.internal.presentation.components.ScreenLayout
+import io.github.orioneee.internal.presentation.components.PlatformVerticalScrollBar
 import io.github.orioneee.internal.presentation.components.ServerRunStatus
-import io.github.orioneee.internal.presentation.screens.requests.EmptyScreen
+import io.github.orioneee.internal.presentation.design.AxerCodeBlock
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerEmptyState
+import io.github.orioneee.internal.presentation.design.AxerFilterToken
+import io.github.orioneee.internal.presentation.design.AxerHairline
+import io.github.orioneee.internal.presentation.design.AxerIconButton
+import io.github.orioneee.internal.presentation.design.AxerSearchField
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import io.github.orioneee.internal.presentation.design.AxerTextButton
+import io.github.orioneee.internal.presentation.design.AxerToolbar
+import io.github.orioneee.internal.presentation.design.AxerVerticalHairline
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 internal class RequestListScreen() {
 
-    @Composable
-    private fun StatusChip(request: Transaction) {
-        val status = request.responseStatus
-        val color = when {
-            request.isInProgress() -> MaterialTheme.colorScheme.secondary
-            status != null && status in 200..299 -> MaterialTheme.colorScheme.primary
-            status != null && status in 300..399 -> MaterialTheme.colorScheme.tertiary
-            status != null && status >= 400 -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.colorScheme.outline
-        }
-        AssistChip(
-            onClick = { },
-            label = {
-                Text(status?.toString() ?: if (request.isInProgress()) "…" else "—")
-            },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = color.copy(alpha = 0.15f),
-                labelColor = color
-            ),
-            border = null
-        )
-    }
-
-    @Composable
-    fun RequestCard(
-        isSelected: Boolean,
-        request: Transaction,
-        onClick: () -> Unit,
-    ) {
-        val animatedContainerColor = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surface
-        }
-
-        val animatedElevation by animateDpAsState(
-            targetValue = if (isSelected) 6.dp else 2.dp,
-            label = "CardElevationAnim"
-        )
-
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .clickable { onClick() },
-            colors = CardDefaults.cardColors(containerColor = animatedContainerColor),
-            elevation = CardDefaults.cardElevation(defaultElevation = animatedElevation)
-        ) {
-            Column(
-                modifier = Modifier.padding(
-                    vertical = 8.dp,
-                    horizontal = 12.dp,
-                )
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusChip(request)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = request.method,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    if (request.isInProgress()) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .width(60.dp)
-                                .height(4.dp),
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                }
-
-                if (request.path.isNotBlank()) {
-                    Text(
-                        text = request.path,
-                        color = if (
-                            request.error != null ||
-                            (request.responseStatus != null && request.isErrorByStatusCode())
-                        ) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(2.dp))
-                }
-
-                val infoText = buildString {
-                    append("${request.host}  ${request.sendTime.formateAsTime()}  ")
-                    request.error?.let { append(it.name) }
-                    if (request.isFinished()) append("${request.totalTime}ms")
-                }
-                val fontWeight = animateIntAsState(if (request.isViewed) 400 else 700)
-                Text(
-                    text = infoText,
-                    style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
-                    fontWeight = FontWeight(fontWeight.value),
-                )
-            }
-        }
-    }
-
-
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun Screen(
         selectedRequestId: Long? = null,
@@ -183,112 +84,246 @@ internal class RequestListScreen() {
         val viewModel: RequestListViewModel = koinViewModel {
             parametersOf(dataProvider)
         }
-        val state = viewModel.requestsState.collectAsStateWithLifecycle(DataState.Loading())
-        val isShowLoadingDialog = viewModel.isShowLoadingDialog.collectAsStateWithLifecycle(false)
-        val requests = viewModel.filteredRequests.collectAsStateWithLifecycle(emptyList())
-        val methodFilters = viewModel.methodFilters.collectAsStateWithLifecycle(emptyList())
-        val typeFilters = viewModel.bodyTypeFilters.collectAsStateWithLifecycle(emptyList())
-        val selectedMethods = viewModel.selectedMethods.collectAsStateWithLifecycle(emptyList())
-        val selectedBodyTypes = viewModel.selectedBodyType.collectAsStateWithLifecycle(emptyList())
+        val state by viewModel.requestsState.collectAsStateWithLifecycle(DataState.Loading())
+        val isShowLoadingDialog by viewModel.isShowLoadingDialog.collectAsStateWithLifecycle(false)
+        val allRequests by viewModel.requests.collectAsStateWithLifecycle(emptyList())
+        val requests by viewModel.filteredRequests.collectAsStateWithLifecycle(emptyList())
+        val methodFilters by viewModel.methodFilters.collectAsStateWithLifecycle(emptyList())
+        val typeFilters by viewModel.bodyTypeFilters.collectAsStateWithLifecycle(emptyList())
+        val selectedMethods by viewModel.selectedMethods.collectAsStateWithLifecycle()
+        val selectedBodyTypes by viewModel.selectedBodyType.collectAsStateWithLifecycle()
+        val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+
+        val colors = AxerDesign.colors
+        val isFiltered = selectedMethods.isNotEmpty() || selectedBodyTypes.isNotEmpty() ||
+                searchQuery.isNotBlank()
+
         LoadingDialog(
-            isShow = isShowLoadingDialog.value,
+            isShow = isShowLoadingDialog,
             onCancel = viewModel::cancelCurrentJob
         )
-        ScreenLayout(
-            state = state.value,
-            isEmpty = { it.isEmpty() },
-            topAppBarTitle = stringResource(Res.string.requests),
-            actions = {
-                AnimatedVisibility(
-                    visible = requests.value.any { it.isFinished() },
-                    enter = fadeIn() + slideInHorizontally {
-                        it
-                    },
-                    exit = fadeOut() + slideOutHorizontally {
-                        it
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.surface)
+        ) {
+            AxerToolbar(
+                title = stringResource(Res.string.requests),
+                leading = { AxerLogoDialog() },
+                detail = {
+                    if (allRequests.isNotEmpty()) {
+                        Text(
+                            text = if (isFiltered) {
+                                stringResource(
+                                    Res.string.requests_count_filtered,
+                                    requests.size,
+                                    allRequests.size
+                                )
+                            } else {
+                                allRequests.size.toString()
+                            },
+                            style = AxerDesign.type.numeric,
+                            color = colors.inkFaint,
+                            maxLines = 1,
+                        )
                     }
-                ) {
-                    TextButton(
-                        onClick = {
-                            viewModel.exportAsHar()
-                        }
+                },
+                actions = {
+                    ServerRunStatus(dataProvider)
+                    AnimatedVisibility(
+                        visible = allRequests.any { it.isFinished() },
+                        enter = fadeIn(),
+                        exit = fadeOut(),
                     ) {
-                        Text(stringResource(Res.string.har))
+                        AxerIconButton(
+                            icon = Icons.Outlined.FileDownload,
+                            label = stringResource(Res.string.export_har),
+                            onClick = viewModel::exportAsHar,
+                        )
                     }
-                }
-                IconButton(
-                    onClick = {
-                        onClearRequests()
-                        viewModel.clearAll()
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = "Clear Requests"
+                    AxerIconButton(
+                        icon = Icons.Outlined.DeleteOutline,
+                        label = stringResource(Res.string.clear_requests),
+                        onClick = {
+                            onClearRequests()
+                            viewModel.clearAll()
+                        },
+                    )
+                },
+            )
+
+            if (allRequests.isNotEmpty()) {
+                AxerSearchField(
+                    value = searchQuery,
+                    onValueChange = viewModel::setSearchQuery,
+                    placeholder = stringResource(Res.string.requests_filter_hint),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AxerSpace.m)
+                        .padding(bottom = AxerSpace.s),
+                )
+                if (methodFilters.isNotEmpty() || typeFilters.isNotEmpty()) {
+                    FilterTokens(
+                        methods = methodFilters,
+                        selectedMethods = selectedMethods,
+                        bodyTypes = typeFilters,
+                        selectedBodyTypes = selectedBodyTypes,
+                        onToggleMethod = viewModel::toggleMethodFilter,
+                        onToggleBodyType = viewModel::toggleTypeFilter,
+                        onClear = {
+                            viewModel.clearMethodFilters()
+                            viewModel.clearTypeFilters()
+                        },
                     )
                 }
-            },
-            navigationIcon = {
-                Row {
-                    AxerLogoDialog()
-                    ServerRunStatus(dataProvider)
-                }
-            },
-            emptyContent = {
-                EmptyScreen().Screen(
-                    image = rememberVectorPainter(Icons.Outlined.WifiTetheringOff),
-                    description = stringResource(Res.string.no_requests_desc)
-                )
             }
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                stickyHeader {
-                    Surface {
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
+            AxerHairline()
+
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (val current = state) {
+                    is DataState.Loading -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = colors.inkFaint,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+
+                    is DataState.Error -> AxerEmptyState(
+                        icon = Icons.Outlined.ErrorOutline,
+                        title = stringResource(Res.string.requests_load_error_title),
+                        message = current.message,
+                        tint = colors.danger,
+                    )
+
+                    is DataState.Success -> when {
+                        current.data.isEmpty() -> NoRequests()
+                        requests.isEmpty() -> AxerEmptyState(
+                            icon = Icons.Outlined.FilterAltOff,
+                            title = stringResource(Res.string.requests_no_matches_title),
+                            message = stringResource(Res.string.requests_no_matches_body),
                         ) {
-                            if (methodFilters.value.isNotEmpty()) {
-                                FilterRow(
-                                    items = methodFilters.value,
-                                    selectedItems = selectedMethods.value,
-                                    onItemClicked = { method ->
-                                        viewModel.toggleMethodFilter(method)
-                                    },
-                                    onClear = {
-                                        viewModel.clearMethodFilters()
-                                    },
-                                    getItemString = { it }
-                                )
-                            }
-                            if (typeFilters.value.isNotEmpty()) {
-                                FilterRow(
-                                    items = typeFilters.value,
-                                    selectedItems = selectedBodyTypes.value,
-                                    onItemClicked = { filter ->
-                                        viewModel.toggleTypeFilter(filter)
-                                    },
-                                    onClear = {
-                                        viewModel.clearTypeFilters()
-                                    },
-                                    getItemString = { it.name }
-                                )
-                            }
+                            Spacer(Modifier.height(AxerSpace.m))
+                            AxerTextButton(
+                                text = stringResource(Res.string.clear_filters),
+                                onClick = viewModel::clearFilters,
+                            )
                         }
+
+                        else -> RequestList(
+                            requests = requests,
+                            selectedRequestId = selectedRequestId,
+                            onClick = onClickToRequestDetails,
+                        )
                     }
                 }
-                items(requests.value) { item ->
-                    RequestCard(
-                        isSelected = item.id == selectedRequestId,
-                        request = item,
-                        onClick = {
-                            onClickToRequestDetails(item)
-                        }
+            }
+        }
+    }
+
+    @Composable
+    private fun RequestList(
+        requests: List<Transaction>,
+        selectedRequestId: Long?,
+        onClick: (Transaction) -> Unit,
+    ) {
+        val listState = rememberLazyListState()
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(requests, key = { it.id }) { request ->
+                    RequestRow(
+                        request = request,
+                        isSelected = request.id == selectedRequestId,
+                        onClick = { onClick(request) },
+                    )
+                }
+            }
+            PlatformVerticalScrollBar(listState)
+        }
+    }
+
+    @Composable
+    private fun FilterTokens(
+        methods: List<String>,
+        selectedMethods: List<String>,
+        bodyTypes: List<BodyType>,
+        selectedBodyTypes: List<BodyType>,
+        onToggleMethod: (String) -> Unit,
+        onToggleBodyType: (BodyType) -> Unit,
+        onClear: () -> Unit,
+    ) {
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = AxerSpace.s),
+            contentPadding = PaddingValues(horizontal = AxerSpace.m),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(methods, key = { "method:$it" }) { method ->
+                AxerFilterToken(
+                    text = method,
+                    selected = method in selectedMethods,
+                    onToggle = { onToggleMethod(method) },
+                    protocol = true,
+                )
+            }
+            if (methods.isNotEmpty() && bodyTypes.isNotEmpty()) {
+                item(key = "divider") {
+                    AxerVerticalHairline(Modifier.height(16.dp))
+                }
+            }
+            items(bodyTypes, key = { "type:${it.name}" }) { bodyType ->
+                AxerFilterToken(
+                    text = bodyType.label(),
+                    selected = bodyType in selectedBodyTypes,
+                    onToggle = { onToggleBodyType(bodyType) },
+                )
+            }
+            if (selectedMethods.isNotEmpty() || selectedBodyTypes.isNotEmpty()) {
+                item(key = "clear") {
+                    AxerTextButton(
+                        text = stringResource(Res.string.clear),
+                        onClick = onClear,
+                        color = AxerDesign.colors.inkMuted,
                     )
                 }
             }
         }
     }
+
+    @Composable
+    private fun NoRequests() {
+        AxerEmptyState(
+            icon = Icons.Outlined.SwapVert,
+            title = stringResource(Res.string.requests_empty_title),
+            message = stringResource(Res.string.requests_empty_body),
+        ) {
+            Spacer(Modifier.height(AxerSpace.l))
+            AxerCodeBlock(
+                lines = listOf(
+                    "// Ktor",
+                    "install(Axer.ktorPlugin)",
+                    "",
+                    "// OkHttp",
+                    ".addInterceptor(AxerOkhttpInterceptor.Builder().build())",
+                ),
+                modifier = Modifier.widthIn(max = 420.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BodyType.label(): String = when (this) {
+    BodyType.JSON -> stringResource(Res.string.body_type_json)
+    BodyType.IMAGE -> stringResource(Res.string.body_type_image)
+    BodyType.RAW_TEXT -> stringResource(Res.string.body_type_text)
 }

@@ -4,37 +4,33 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.orioneee.axer.generated.resources.Res
 import io.github.orioneee.axer.generated.resources.nothing_found
 import io.github.orioneee.axer.generated.resources.see_docs
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerRadius
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import io.github.orioneee.internal.presentation.design.AxerTextButton
 import org.jetbrains.compose.resources.stringResource
 
 class EmptyScreen {
-
     @Composable
     fun Screen(
         modifier: Modifier = Modifier,
@@ -44,60 +40,43 @@ class EmptyScreen {
         actionText: String? = null,
         onActionClick: (() -> Unit)? = null
     ) {
+        val colors = AxerDesign.colors
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(AxerSpace.xl),
             contentAlignment = Alignment.Center
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                verticalArrangement = Arrangement.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(120.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                            shape = CircleShape
-                        ),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(AxerRadius.l))
+                        .background(colors.surfaceRaised),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = image,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(64.dp)
+                        tint = colors.inkMuted,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-
-                // Text content in its own column for tighter grouping
+                Spacer(Modifier.height(AxerSpace.l))
                 Column(
+                    modifier = Modifier.widthIn(max = 360.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     title()
                     description()
                 }
-
-                // Action button - only shown if actionText and onActionClick are provided
                 if (actionText != null && onActionClick != null) {
-                    FilledTonalButton(
-                        onClick = onActionClick,
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-                    ) {
-                        Text(text = actionText, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Spacer(Modifier.height(AxerSpace.m))
+                    AxerTextButton(text = actionText, onClick = onActionClick)
                 }
             }
         }
@@ -110,23 +89,23 @@ class EmptyScreen {
         description: String,
     ) {
         val uriHandler = LocalUriHandler.current
+        val colors = AxerDesign.colors
         Screen(
             image = image,
             title = {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = AxerDesign.type.heading,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = colors.ink
                 )
             },
             description = {
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = AxerDesign.type.body,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.inkMuted
                 )
             },
             actionText = stringResource(Res.string.see_docs),

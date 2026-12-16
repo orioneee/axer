@@ -1,5 +1,6 @@
 package io.github.orioneee.internal.presentation.components
 
+import io.github.orioneee.internal.presentation.design.AxerDesign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,7 +35,6 @@ internal fun LoadingDialog(
             ) {
                 Text(
                     text = stringResource(Res.string.processing_your_request),
-                    style = MaterialTheme.typography.titleLarge,
                 )
             }
         },
@@ -44,7 +44,9 @@ internal fun LoadingDialog(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    color = AxerDesign.colors.accent,
+                    trackColor = AxerDesign.colors.surfaceRaised,
                 )
 
             }

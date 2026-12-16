@@ -42,6 +42,8 @@ internal class LogViewViewModel(
     private val _firstExportPointId = MutableStateFlow<Long?>(null)
     private val _lastExportPointId = MutableStateFlow<Long?>(null)
     private val _isShowLoadingDialog = MutableStateFlow(false)
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery = _searchQuery.asStateFlow()
 
     val selectedTags = _selectedTags.asStateFlow()
     val selectedLevels = _selectedLevels.asStateFlow()
@@ -65,11 +67,14 @@ internal class LogViewViewModel(
     val filtredLogs = combine(
         logs,
         _selectedTags,
-        _selectedLevels
-    ) { logs, selectedTags, selectedLevels ->
+        _selectedLevels,
+        _searchQuery,
+    ) { logs, selectedTags, selectedLevels, query ->
         logs.filter { log ->
             (selectedTags.isEmpty() || log.tag in selectedTags) &&
-                    (selectedLevels.isEmpty() || log.level in selectedLevels)
+                    (selectedLevels.isEmpty() || log.level in selectedLevels) &&
+                    (query.isBlank() || log.message.contains(query, ignoreCase = true) ||
+                            log.tag?.contains(query, ignoreCase = true) == true)
         }
     }
     val selectedForExport = combine(
@@ -123,6 +128,16 @@ internal class LogViewViewModel(
         } else {
             _selectedLevels.value + level
         }
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun clearFilters() {
+        _selectedTags.value = listOf()
+        _selectedLevels.value = listOf()
+        _searchQuery.value = ""
     }
 
     fun clearTags() {

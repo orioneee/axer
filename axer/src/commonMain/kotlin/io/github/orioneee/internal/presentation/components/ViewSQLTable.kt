@@ -1,7 +1,5 @@
 package io.github.orioneee.internal.presentation.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,164 +7,316 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBackIosNew
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FirstPage
-import androidx.compose.material.icons.outlined.ArrowBackIosNew
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.FirstPage
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.LastPage
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import io.github.orioneee.axer.generated.resources.Res
+import io.github.orioneee.axer.generated.resources.close
+import io.github.orioneee.axer.generated.resources.copy_value
+import io.github.orioneee.axer.generated.resources.delete_row
+import io.github.orioneee.axer.generated.resources.first_page
+import io.github.orioneee.axer.generated.resources.last_page
+import io.github.orioneee.axer.generated.resources.next_page
+import io.github.orioneee.axer.generated.resources.nullable
+import io.github.orioneee.axer.generated.resources.page_range
+import io.github.orioneee.axer.generated.resources.previous_page
+import io.github.orioneee.axer.generated.resources.primary_key
+import io.github.orioneee.axer.generated.resources.save
+import io.github.orioneee.axer.generated.resources.set_null
+import io.github.orioneee.internal.domain.database.RowItem
+import io.github.orioneee.internal.domain.database.SQLiteColumnType
+import io.github.orioneee.internal.domain.database.SchemaItem
+import io.github.orioneee.internal.domain.database.SortColumn
 import io.github.orioneee.internal.extentions.formate
+import io.github.orioneee.internal.presentation.design.AxerBadge
+import io.github.orioneee.internal.presentation.design.AxerButton
+import io.github.orioneee.internal.presentation.design.AxerButtonKind
+import io.github.orioneee.internal.presentation.design.AxerCodeField
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerHairline
+import io.github.orioneee.internal.presentation.design.AxerIconButton
+import io.github.orioneee.internal.presentation.design.AxerRadius
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import io.github.orioneee.internal.presentation.design.AxerSpinner
+import io.github.orioneee.internal.presentation.design.AxerTextButton
 import io.github.orioneee.internal.presentation.screens.database.TableDetailsViewModel
+import org.jetbrains.compose.resources.stringResource
 
+private val HeaderHeight = 44.dp
+private val RowHeight = 32.dp
+private val CellPadding = 10.dp
+private val MinColumn = 72.dp
+private val MaxColumn = 320.dp
+private const val MeasureChars = 48
+
+private fun RowItem.text(column: Int): String? = cells.getOrNull(column)?.value
+
+private fun SchemaItem.isNumeric(): Boolean =
+    type == SQLiteColumnType.INTEGER || type == SQLiteColumnType.FLOAT
+
+/**
+ * Spreadsheet view of one page of rows: sticky header with column types,
+ * row numbers, numbers right-aligned, NULL set apart from text. Columns size
+ * to their content within [MinColumn]..[MaxColumn].
+ */
 @Composable
-internal fun HeaderCell(
-    text: String?,
-    backgroundColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    onClick: (() -> Unit)? = null,
-    isSortColumn: Boolean,
-    isDescending: Boolean = false
+internal fun SqlGrid(
+    schema: List<SchemaItem>,
+    rows: List<RowItem>,
+    sortColumn: SortColumn?,
+    onSort: (SchemaItem) -> Unit,
+    selectedRow: RowItem?,
+    selectedColumn: Int?,
+    onCellClick: (row: RowItem, column: Int) -> Unit,
+    firstRowNumber: Int,
+    modifier: Modifier = Modifier,
 ) {
-    if (text != null) {
-        Box(
+    val colors = AxerDesign.colors
+    val type = AxerDesign.type
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val columnWidths: List<Dp> = remember(schema, rows, type, density) {
+        schema.mapIndexed { index, item ->
+            val header = maxOf(
+                measurer.measure(item.name, type.label).size.width,
+                measurer.measure(item.type.textName, type.caption).size.width,
+            )
+            val cells = rows.maxOfOrNull { row ->
+                val text = (row.text(index) ?: "NULL").lineSequence().first().take(MeasureChars)
+                measurer.measure(text, type.code, maxLines = 1).size.width
+            } ?: 0
+            val icons = (if (item.isPrimary) 16.dp else 0.dp) + 18.dp
+            with(density) {
+                (maxOf(header, cells).toDp() + CellPadding * 2 + icons).coerceIn(MinColumn, MaxColumn)
+            }
+        }
+    }
+    val gutterWidth = remember(rows.size, firstRowNumber, type, density) {
+        val widest = measurer.measure((firstRowNumber + rows.size).toString(), type.numeric).size.width
+        with(density) { max(widest.toDp() + CellPadding * 2, 40.dp) }
+    }
+    val horizontal = rememberScrollState()
+    val vertical = rememberScrollState()
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val contentWidth = gutterWidth + columnWidths.fold(0.dp) { acc, w -> acc + w }
+        val gridWidth = max(contentWidth, maxWidth)
+        Column(
             modifier = Modifier
-                .background(color = backgroundColor)
-                .widthIn(max = 350.dp)
-                .border(width = .5.dp, color = MaterialTheme.colorScheme.outline)
-                .clickable(
-                    enabled = onClick != null
-                ) {
-                    onClick?.invoke()
-                },
-            contentAlignment = Alignment.Center
+                .fillMaxHeight()
+                .horizontalScroll(horizontal)
+                .width(gridWidth)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HeaderHeight)
+                    .background(colors.surfaceRaised)
+                    .bottomLine(colors.lineStrong),
             ) {
-                Text(
-                    text = text,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .padding(10.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val animatedRotation by animateFloatAsState(
-                    targetValue = if (isDescending) 270f else 90f,
-                    label = "SortIconRotation"
-                )
-                if (isSortColumn) {
-                    Icon(
-                        Icons.Outlined.ArrowBackIosNew,
-                        contentDescription = "Sort Icon",
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .size(16.dp)
-                            .rotate(animatedRotation)
+                Box(Modifier.width(gutterWidth).fillMaxHeight().endLine(colors.line))
+                schema.forEachIndexed { index, item ->
+                    val sorted = sortColumn?.schemaItem?.name == item.name
+                    HeaderCell(
+                        item = item,
+                        width = columnWidths[index],
+                        sorted = sorted,
+                        descending = sorted && sortColumn?.isDescending == true,
+                        onClick = { onSort(item) },
                     )
                 }
             }
-        }
-    } else {
-        Spacer(
-            Modifier
-                .background(color = backgroundColor)
-                .size(32.dp)
-        )
-    }
-}
-
-@Composable
-internal fun ContentCell(
-    text: String,
-    isClickable: Boolean,
-    alignment: Alignment = Alignment.Center,
-    backgroundColor: Color = MaterialTheme.colorScheme.surface,
-    borderColor: Color = MaterialTheme.colorScheme.outline,
-    onClick: () -> Unit = {}
-) {
-    val animatedBackgroundColor by animateColorAsState(backgroundColor)
-    val animatedBorderColor by animateColorAsState(borderColor)
-    Box(
-        modifier = Modifier
-            .background(color = animatedBackgroundColor)
-            .widthIn(max = 350.dp)
-            .border(width = 0.5.dp, color = animatedBorderColor)
-            .clickable(
-                enabled = isClickable
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(vertical)
             ) {
-                onClick()
+                rows.forEachIndexed { rowIndex, row ->
+                    val isRowSelected = selectedRow == row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(RowHeight)
+                            .background(if (isRowSelected) colors.surfaceRaised else colors.surface)
+                            .bottomLine(colors.line),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(gutterWidth)
+                                .fillMaxHeight()
+                                .endLine(colors.line)
+                                .padding(horizontal = CellPadding),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Text(
+                                text = (firstRowNumber + rowIndex).toString(),
+                                style = type.numeric,
+                                color = colors.inkFaint,
+                                maxLines = 1,
+                            )
+                        }
+                        schema.forEachIndexed { column, item ->
+                            val value = row.text(column)
+                            GridCell(
+                                text = value,
+                                width = columnWidths[column],
+                                alignEnd = item.isNumeric() && value != null,
+                                selected = isRowSelected && selectedColumn == column,
+                                onClick = { onCellClick(row, column) },
+                            )
+                        }
+                    }
+                }
             }
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier
-                .padding(10.dp)
-                .align(alignment),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            PlatformHorizontalScrollBar(horizontal)
+        }
     }
 }
 
-@Composable
-internal fun DeleteButton(
-    isClickable: Boolean,
-    backgroundColor: Color = MaterialTheme.colorScheme.surface,
-    onClick: () -> Unit = {}
-) {
-    Box(
-        modifier = Modifier
-            .background(color = backgroundColor)
-            .widthIn(max = 350.dp)
-            .border(width = .5.dp, color = MaterialTheme.colorScheme.outline),
-        contentAlignment = Alignment.Center
+private fun Modifier.bottomLine(color: androidx.compose.ui.graphics.Color) = drawBehind {
+    val y = size.height - 0.5.dp.toPx()
+    drawLine(color, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+}
 
+private fun Modifier.endLine(color: androidx.compose.ui.graphics.Color) = drawBehind {
+    val x = size.width - 0.5.dp.toPx()
+    drawLine(color, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+}
+
+@Composable
+private fun HeaderCell(
+    item: SchemaItem,
+    width: Dp,
+    sorted: Boolean,
+    descending: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = AxerDesign.colors
+    val type = AxerDesign.type
+    Row(
+        modifier = Modifier
+            .width(width)
+            .fillMaxHeight()
+            .endLine(colors.line)
+            .clickable(onClick = onClick)
+            .padding(horizontal = CellPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AxerSpace.xs),
     ) {
-        IconButton(
-            enabled = isClickable,
-            onClick = onClick
-        ) {
+        if (item.isPrimary) {
             Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = "Delete Row",
-                tint = MaterialTheme.colorScheme.error
+                imageVector = Icons.Outlined.Key,
+                contentDescription = stringResource(Res.string.primary_key),
+                tint = colors.warning,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = item.name,
+                style = type.label,
+                color = if (sorted) colors.accent else colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = item.type.textName,
+                style = type.caption,
+                color = colors.inkFaint,
+                maxLines = 1,
+            )
+        }
+        if (sorted) {
+            Icon(
+                imageVector = if (descending) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(13.dp),
             )
         }
     }
 }
 
+@Composable
+private fun GridCell(
+    text: String?,
+    width: Dp,
+    alignEnd: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = AxerDesign.colors
+    Box(
+        modifier = Modifier
+            .width(width)
+            .fillMaxHeight()
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(colors.accentSoft)
+                        .border(1.5.dp, colors.accent)
+                } else {
+                    Modifier.endLine(colors.line)
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = CellPadding),
+        contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Text(
+            text = text?.lineSequence()?.first() ?: "NULL",
+            style = AxerDesign.type.code,
+            color = if (text == null) colors.inkFaint else colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Footer: which rows are shown and page controls. */
 @Composable
 internal fun PaginationUI(
     totalItems: Int,
@@ -174,330 +324,183 @@ internal fun PaginationUI(
     currentItemsSize: Int,
     onSetPage: (Int) -> Unit
 ) {
-    val firstVisibleItemIndex = remember(page) {
-        page * TableDetailsViewModel.PAGE_SIZE
-    }
-    val lastVisibleItemIndex = remember(firstVisibleItemIndex, currentItemsSize) {
-        firstVisibleItemIndex + currentItemsSize - 1
-    }
-    val canMinusPage = remember(page) {
-        page > 0
-    }
-    val canPlusPage = remember(page, totalItems) {
-        (page + 1) * TableDetailsViewModel.PAGE_SIZE < totalItems
-    }
-//    if (totalItems > 1) {
+    val pageSize = TableDetailsViewModel.PAGE_SIZE
+    val first = page * pageSize
+    val last = first + currentItemsSize - 1
+    val canGoBack = page > 0
+    val canGoForward = (page + 1) * pageSize < totalItems
+    val lastPage = ((totalItems - 1).coerceAtLeast(0)) / pageSize
+    val animatedTotal by animateIntAsState(totalItems, label = "rowCount")
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .height(40.dp)
+            .padding(start = AxerSpace.l, end = AxerSpace.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start
     ) {
-
-        var rowCountTarget = remember { mutableStateOf(totalItems) }
-
-        val animatedRowCount = animateIntAsState(rowCountTarget.value)
-
-        LaunchedEffect(totalItems) {
-            rowCountTarget.value = totalItems
-        }
-
-        Text("${firstVisibleItemIndex + 1} - ${lastVisibleItemIndex + 1} of ${animatedRowCount.value.formate()}")
-        IconButton(
-            enabled = canMinusPage,
-            onClick = {
-                onSetPage(0)
-            }
-        ) {
-            Icon(
-                imageVector = Icons.Default.FirstPage,
-                contentDescription = "First Page",
-                modifier = Modifier
-                    .size(16.dp)
-            )
-        }
-        IconButton(
-            enabled = canMinusPage,
-            onClick = {
-                onSetPage((page - 1).coerceAtLeast(0))
-            }
-        ) {
-            Icon(
-                imageVector = Icons.Default.ArrowBackIosNew,
-                contentDescription = "First Page",
-                modifier = Modifier
-                    .size(16.dp)
-            )
-        }
-        IconButton(
-            enabled = canPlusPage,
-            onClick = {
-                onSetPage(page + 1)
-            }
-        ) {
-            Icon(
-                imageVector = Icons.Default.ArrowBackIosNew,
-                contentDescription = "First Page",
-                modifier = Modifier
-                    .rotate(180f)
-                    .size(16.dp)
-            )
-        }
-        IconButton(
-            enabled = canPlusPage,
-            onClick = {
-                val lastPage = totalItems.toFloat().div(TableDetailsViewModel.PAGE_SIZE)
-                //round to biggest integer
-                onSetPage(
-                    if (lastPage % 1 == 0f) {
-                        lastPage.toInt() - 1
-                    } else {
-                        lastPage.toInt()
-                    }
-                )
-//                    onSetPage()
-            }
-        ) {
-            Icon(
-                imageVector = Icons.Default.FirstPage,
-                contentDescription = "First Page",
-                modifier = Modifier
-                    .rotate(180f)
-                    .size(16.dp)
-            )
-        }
-
-//        }
-    }
-}
-
-@Composable
-private fun Table(
-    modifier: Modifier = Modifier,
-    rowCount: Int,
-    columnCount: Int,
-    maxCellWidthDp: Dp = Dp.Infinity,
-    maxCellHeightDp: Dp = Dp.Infinity,
-    cellContent: @Composable (rowIndex: Int, columnIndex: Int) -> Unit
-) {
-    val columnWidths = remember { mutableStateMapOf<Int, Int>() }
-    val rowHeights = remember { mutableStateMapOf<Int, Int>() }
-
-    if (columnCount != columnWidths.size || rowCount != rowHeights.size) {
-        columnWidths.clear()
-        rowHeights.clear()
-    }
-
-    val maxCellWidth = if (listOf(Dp.Infinity, Dp.Unspecified).contains(maxCellWidthDp)) {
-        Constraints.Infinity
-    } else {
-        with(LocalDensity.current) { maxCellWidthDp.toPx() }.toInt()
-    }
-    val maxCellHeight = if (listOf(Dp.Infinity, Dp.Unspecified).contains(maxCellHeightDp)) {
-        Constraints.Infinity
-    } else {
-        with(LocalDensity.current) { maxCellHeightDp.toPx() }.toInt()
-    }
-
-    // not using mutableStateListOf because the list is entirely replaced on mutations
-    var accumWidths by remember { mutableStateOf(listOf<Int>()) }
-    var accumHeights by remember { mutableStateOf(listOf<Int>()) }
-
-    @Composable
-    fun StickyCells(modifier: Modifier = Modifier, rowCount: Int, columnCount: Int) {
-        if (rowCount > 0 && columnCount > 0) {
-            Box(modifier = modifier) {
-                Layout(
-                    content = {
-                        (0 until rowCount).forEach { rowIndex ->
-                            (0 until columnCount).forEach { columnIndex ->
-                                cellContent(rowIndex, columnIndex)
-                            }
-                        }
-                    },
-                ) { measurables, constraints ->
-                    val placeables = measurables.mapIndexed { index, it ->
-                        val columnIndex = index % columnCount
-                        val rowIndex = index / columnCount
-                        it.measure(
-                            Constraints(
-                                minWidth = columnWidths[columnIndex] ?: 0,
-                                minHeight = rowHeights[rowIndex] ?: 0,
-                                maxWidth = columnWidths[columnIndex] ?: 0,
-                                maxHeight = rowHeights[rowIndex] ?: 0
-                            )
-                        )
-                    }
-
-                    val totalWidth = accumWidths[columnCount]
-                    val totalHeight = accumHeights[rowCount]
-
-                    layout(width = totalWidth, height = totalHeight) {
-                        placeables.forEachIndexed { index, placeable ->
-                            val columnIndex = index % columnCount
-                            val rowIndex = index / columnCount
-
-                            placeable.placeRelative(
-                                accumWidths[columnIndex],
-                                accumHeights[rowIndex]
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Box(modifier = modifier) {
-        Box(
-        ) {
-            Layout(
-                content = {
-                    (0 until rowCount).forEach { rowIndex ->
-                        (0 until columnCount).forEach { columnIndex ->
-                            cellContent(rowIndex, columnIndex)
-                        }
-                    }
-                },
-            ) { measurables, constraints ->
-                val placeables = measurables.mapIndexed { index, it ->
-                    val columnIndex = index % columnCount
-                    val rowIndex = index / columnCount
-                    it.measure(
-                        Constraints(
-                            minWidth = columnWidths[columnIndex] ?: 0,
-                            minHeight = rowHeights[rowIndex] ?: 0,
-                            maxWidth = maxCellWidth,
-                            maxHeight = maxCellHeight
-                        )
-                    )
-                }
-
-                placeables.forEachIndexed { index, placeable ->
-                    val columnIndex = index % columnCount
-                    val rowIndex = index / columnCount
-
-                    val existingWidth = columnWidths[columnIndex] ?: 0
-                    val maxWidth = maxOf(existingWidth, placeable.width)
-                    if (maxWidth > existingWidth || (existingWidth == 0 && maxWidth == existingWidth)) {
-                        columnWidths[columnIndex] = maxWidth
-                    }
-
-                    val existingHeight = rowHeights[rowIndex] ?: 0
-                    val maxHeight = maxOf(existingHeight, placeable.height)
-                    if (maxHeight > existingHeight || (existingHeight == 0 && maxHeight == existingHeight)) {
-                        rowHeights[rowIndex] = maxHeight
-                    }
-                }
-
-                accumWidths = mutableListOf(0).apply {
-                    (1..columnWidths.size).forEach { i ->
-                        this += this.last() + columnWidths[i - 1]!!
-                    }
-                }
-                accumHeights = mutableListOf(0).apply {
-                    (1..rowHeights.size).forEach { i ->
-                        this += this.last() + rowHeights[i - 1]!!
-                    }
-                }
-
-                val totalWidth = accumWidths.last()
-                val totalHeight = accumHeights.last()
-
-                layout(width = totalWidth, height = totalHeight) {
-                    placeables.forEachIndexed { index, placeable ->
-                        val columnIndex = index % columnCount
-                        val rowIndex = index / columnCount
-
-                        placeable.placeRelative(accumWidths[columnIndex], accumHeights[rowIndex])
-                    }
-                }
-            }
-        }
-
-        if (columnWidths.isEmpty() || rowHeights.isEmpty()) {
-            return@Box
-        }
-
-        StickyCells(
-            rowCount = 0,
-            columnCount = columnCount
-        )
-
-        StickyCells(
-            rowCount = rowCount,
-            columnCount = 0
-        )
-
-        StickyCells(
-            rowCount = 0,
-            columnCount = 0
-        )
-    }
-}
-
-@Composable
-internal fun <T, R> ViewTable(
-    headers: List<T>,
-    rows: List<R>,
-    withDeleteButton: Boolean,
-    headerUI: @Composable (T, Int, Int) -> Unit,
-    cellUI: @Composable (R, T, Int, Int) -> Unit,
-    deleteButtonUI: (@Composable (R, Int) -> Unit)? = null,
-    deleteButtonHeaderUI: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
-        .padding(bottom = 8.dp)
-        .clip(RoundedCornerShape(8.dp))
-        .border(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outline,
-            shape = RoundedCornerShape(8.dp)
-        ),
-) {
-    Column {
-        val horizontalScroll = rememberScrollState()
-        PlatformHorizontalScrollBar(horizontalScroll)
-        Table(
-            modifier = modifier
-                .horizontalScroll(horizontalScroll),
-            rowCount = rows.size + 1,
-            columnCount = headers.size.let {
-                if (withDeleteButton) {
-                    it + 1
-                } else {
-                    it
-                }
-            },
-        ) { rowIndex, columnIndex ->
-            if (rowIndex == 0 && columnIndex < headers.size) {
-                headerUI.invoke(
-                    headers[columnIndex],
-                    rowIndex,
-                    columnIndex
-                )
-            } else if (rowIndex == 0 && columnIndex == headers.size && withDeleteButton) {
-                deleteButtonHeaderUI?.invoke()
-            } else if (rowIndex > 0 && columnIndex < headers.size) {
-                cellUI.invoke(
-                    rows[rowIndex - 1],
-                    headers[columnIndex],
-                    rowIndex,
-                    columnIndex
-                )
+        Text(
+            text = if (currentItemsSize == 0) {
+                animatedTotal.formate()
             } else {
-                if (withDeleteButton) {
-                    deleteButtonUI?.invoke(
-                        rows[rowIndex - 1],
-                        rowIndex - 1
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .background(color = MaterialTheme.colorScheme.surface)
-                            .padding(8.dp)
+                stringResource(
+                    Res.string.page_range,
+                    (first + 1).formate(),
+                    (last + 1).formate(),
+                    animatedTotal.formate(),
+                )
+            },
+            style = AxerDesign.type.numeric,
+            color = AxerDesign.colors.inkMuted,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        AxerIconButton(
+            icon = Icons.Outlined.FirstPage,
+            label = stringResource(Res.string.first_page),
+            onClick = { onSetPage(0) },
+            enabled = canGoBack,
+        )
+        AxerIconButton(
+            icon = Icons.Outlined.ChevronLeft,
+            label = stringResource(Res.string.previous_page),
+            onClick = { onSetPage((page - 1).coerceAtLeast(0)) },
+            enabled = canGoBack,
+        )
+        AxerIconButton(
+            icon = Icons.Outlined.ChevronRight,
+            label = stringResource(Res.string.next_page),
+            onClick = { onSetPage(page + 1) },
+            enabled = canGoForward,
+        )
+        AxerIconButton(
+            icon = Icons.Outlined.LastPage,
+            label = stringResource(Res.string.last_page),
+            onClick = { onSetPage(lastPage) },
+            enabled = canGoForward,
+        )
+    }
+}
+
+/**
+ * Docked panel for the selected cell: full value, column facts, and what can
+ * be done with it. Read-only when [editable] is false (query results, keys).
+ */
+@Composable
+internal fun CellInspector(
+    column: SchemaItem,
+    value: String?,
+    editable: Boolean,
+    busy: Boolean,
+    onValueChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onSetNull: () -> Unit,
+    onDeleteRow: (() -> Unit)?,
+    onClose: () -> Unit,
+) {
+    val colors = AxerDesign.colors
+    val type = AxerDesign.type
+    val clipboard = LocalClipboardManager.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surface)
+    ) {
+        AxerHairline(color = colors.lineStrong)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .padding(start = AxerSpace.l, end = AxerSpace.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AxerSpace.s),
+        ) {
+            Text(
+                text = column.name,
+                style = type.protocol,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            AxerBadge(text = column.type.textName, color = colors.inkMuted)
+            if (column.isPrimary) {
+                AxerBadge(text = stringResource(Res.string.primary_key), color = colors.warning)
+            }
+            if (column.isNullable) {
+                AxerBadge(text = stringResource(Res.string.nullable), color = colors.inkFaint)
+            }
+            Spacer(Modifier.weight(1f))
+            if (busy) AxerSpinner(size = 14)
+            AxerIconButton(
+                icon = Icons.Outlined.ContentCopy,
+                label = stringResource(Res.string.copy_value),
+                onClick = { clipboard.setText(AnnotatedString(value ?: "NULL")) },
+            )
+            AxerIconButton(
+                icon = Icons.Outlined.Close,
+                label = stringResource(Res.string.close),
+                onClick = onClose,
+            )
+        }
+        if (editable) {
+            AxerCodeField(
+                value = value.orEmpty(),
+                onValueChange = onValueChange,
+                placeholder = "NULL",
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp, max = 160.dp)
+                    .padding(horizontal = AxerSpace.l),
+            )
+        } else {
+            val shape = RoundedCornerShape(AxerRadius.m)
+            SelectionContainer(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AxerSpace.l)
+                    .clip(shape)
+                    .background(colors.surfaceRaised)
+                    .heightIn(max = 160.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = value ?: "NULL",
+                    style = type.code,
+                    color = if (value == null) colors.inkFaint else colors.ink,
+                    modifier = Modifier.padding(horizontal = AxerSpace.m, vertical = 10.dp),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AxerSpace.l, vertical = AxerSpace.s),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AxerSpace.s),
+        ) {
+            if (onDeleteRow != null) {
+                AxerTextButton(
+                    text = stringResource(Res.string.delete_row),
+                    onClick = onDeleteRow,
+                    color = colors.danger,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (editable) {
+                if (column.isNullable) {
+                    AxerButton(
+                        text = stringResource(Res.string.set_null),
+                        onClick = onSetNull,
+                        enabled = !busy,
                     )
                 }
+                AxerButton(
+                    text = stringResource(Res.string.save),
+                    onClick = onSave,
+                    kind = AxerButtonKind.Primary,
+                    enabled = !busy,
+                )
             }
         }
     }

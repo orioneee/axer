@@ -1,5 +1,11 @@
 package io.github.orioneee.internal.presentation.screens.requests.details
 
+import io.github.orioneee.internal.presentation.design.AxerBadge
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerHairline
+import io.github.orioneee.internal.presentation.design.AxerIconButton
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import io.github.orioneee.internal.presentation.screens.requests.list.statusColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,33 +65,27 @@ internal fun InspectorPage(
         status == null -> "Pending"
         else -> "$status ${HttpStatusCode.fromValue(status).description}"
     }
-    val colors = MaterialTheme.colorScheme
+    val palette = AxerDesign.colors
+    val type = AxerDesign.type
     var section by rememberSaveable { mutableIntStateOf(if (response) 0 else 2) }
     val tabs = listOf("Body", "Headers", "Details", "Cookies")
-    val dark = colors.surface.luminance() < .5f
-    val accent = if (dark) Color(0xFFFF906E) else Color(0xFFE95224)
-    val green = if (dark) Color(0xFF80E4A1) else Color(0xFF087D3D)
-    Column(Modifier.fillMaxSize().background(colors.surface)) {
+    Column(Modifier.fillMaxSize().background(palette.surface)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val inline = maxWidth >= if (cookies.isEmpty()) 540.dp else 640.dp
             val metrics: @Composable () -> Unit = {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Row(Modifier.padding(horizontal = AxerSpace.m, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AxerSpace.m),
                     verticalAlignment = Alignment.CenterVertically) {
                     val tint = when {
-                        error != null || status != null && status >= 400 -> colors.error
-                        status != null && status in 200..299 -> green
-                        else -> colors.primary
+                        error != null -> palette.danger
+                        status != null -> palette.statusColor(status)
+                        else -> palette.inkMuted
                     }
-                    Text(statusText, Modifier.background(tint.copy(alpha = .09f), MaterialTheme.shapes.extraSmall)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelMedium, color = tint)
+                    AxerBadge(statusText, tint, style = type.protocol.copy(fontSize = 11.sp, lineHeight = 14.sp))
                     if (request.responseTime != null) {
-                        Metric("·")
                         val ms = request.totalTime
                         Metric(if (ms < 1000) "$ms ms" else "${ms / 1000}.${((ms % 1000) / 10).toString().padStart(2, '0')} s")
                     }
-                    Metric("·")
                     Metric(displaySize(bytes?.size ?: 0))
                 }
             }
@@ -107,13 +107,17 @@ internal fun InspectorPage(
                         val tab = if (inline) Modifier.padding(horizontal = 12.dp) else Modifier.weight(1f)
                         Column(tab.width(IntrinsicSize.Max).clickable { section = index },
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(tabs[index], maxLines = 1, fontSize = 12.sp, letterSpacing = 0.sp,
-                                    color = if (selected) colors.onSurface else colors.onSurfaceVariant)
-                                if (count != null) Text(" ($count)", color = green, fontSize = 12.sp, letterSpacing = 0.sp)
+                            Row(
+                                Modifier.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(tabs[index], maxLines = 1, style = type.label,
+                                    color = if (selected) palette.ink else palette.inkMuted)
+                                if (count != null) Text("$count", style = type.numeric, color = palette.inkFaint)
                             }
-                            Spacer(Modifier.fillMaxWidth().height(1.dp)
-                                .background(if (selected) accent else Color.Transparent))
+                            Spacer(Modifier.fillMaxWidth().height(2.dp)
+                                .background(if (selected) palette.accent else Color.Transparent))
                         }
                     }
                     if (inline && response) {
@@ -123,7 +127,7 @@ internal fun InspectorPage(
                 }
             }
         }
-        HorizontalDivider(color = colors.outline.copy(alpha = .2f))
+        AxerHairline()
         rememberSaveableStateHolder().SaveableStateProvider(section) {
             when (section) {
                 1 -> HeaderTable(fields)
@@ -151,8 +155,7 @@ internal fun InspectorPage(
 
 @Composable
 private fun Metric(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, style = AxerDesign.type.numeric, color = AxerDesign.colors.inkMuted)
 }
 
 @Composable
@@ -206,7 +209,7 @@ private fun Details(
 @Composable
 private fun EmptyPanel(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = AxerDesign.type.body, color = AxerDesign.colors.inkFaint)
     }
 }
 
@@ -216,13 +219,18 @@ private fun ImageInspector(bytes: ByteArray, mime: String) {
     var failed by remember(bytes) { mutableStateOf(false) }
     var dimensions by remember(bytes) { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(mime.ifBlank { "Image" }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        Row(
+            Modifier.height(44.dp).padding(start = AxerSpace.l, end = AxerSpace.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AxerSpace.s)
+        ) {
+            Text(mime.ifBlank { "Image" }, Modifier.weight(1f), style = AxerDesign.type.label,
+                color = AxerDesign.colors.inkMuted)
             Metric(dimensions)
-            IconButton(onClick = { scope.launch { copyImageToClipboard(bytes) } }, enabled = !failed) {
-                Icon(Icons.Outlined.ContentCopy, "Copy image", Modifier.size(18.dp))
-            }
+            AxerIconButton(Icons.Outlined.ContentCopy, "Copy image", enabled = !failed,
+                onClick = { scope.launch { copyImageToClipboard(bytes) } })
         }
+        AxerHairline()
         if (failed) EmptyPanel("Image preview unavailable")
         else AsyncImage(
             bytes, "Captured image", Modifier.fillMaxSize().padding(12.dp),
@@ -267,10 +275,10 @@ private fun KeyValueTable(
     url: String? = null,
 ) {
     val clipboard = LocalClipboardManager.current
-    val colors = MaterialTheme.colorScheme
+    val palette = AxerDesign.colors
     var raw by rememberSaveable { mutableStateOf(false) }
-    val divider = colors.onSurface.copy(alpha = .11f)
-    val label = MaterialTheme.typography.labelMedium.copy(color = colors.onSurfaceVariant)
+    val divider = palette.line
+    val label = AxerDesign.type.label.copy(color = palette.inkMuted)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
         // Details shares scrolling and selection across both tables.
         val standalone = constraints.hasBoundedHeight
@@ -282,7 +290,7 @@ private fun KeyValueTable(
         Column(Modifier.fillMaxWidth()) {
             DisableSelection {
                 Row(
-                    Modifier.fillMaxWidth().height(36.dp).border(1.dp, divider),
+                    Modifier.fillMaxWidth().height(36.dp).background(palette.surfaceRaised).border(1.dp, divider),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!raw) {
@@ -291,27 +299,22 @@ private fun KeyValueTable(
                     }
                     Text(if (raw) "Raw" else "Value", Modifier.weight(1f).padding(start = 10.dp), style = label)
                     if (url != null) {
-                        IconButton(modifier = Modifier.size(34.dp), onClick = { clipboard.setText(AnnotatedString(url)) }) {
-                            Icon(Icons.Outlined.Link, "Copy URL", Modifier.size(17.dp))
-                        }
+                        AxerIconButton(Icons.Outlined.Link, "Copy URL", onClick = { clipboard.setText(AnnotatedString(url)) })
                     }
                     if (allowRaw) {
-                        IconButton(modifier = Modifier.size(34.dp), onClick = { raw = !raw }) {
-                            if (raw) Icon(Icons.Outlined.TableChart, "Table", Modifier.size(17.dp))
-                            else Icon(Icons.Outlined.Code, "Raw", Modifier.size(17.dp))
-                        }
+                        AxerIconButton(
+                            if (raw) Icons.Outlined.TableChart else Icons.Outlined.Code,
+                            if (raw) "Show as table" else "Show raw",
+                            onClick = { raw = !raw }
+                        )
                     }
-                    IconButton(modifier = Modifier.size(34.dp), onClick = { clipboard.setText(AnnotatedString(text)) }) {
-                        Icon(Icons.Outlined.ContentCopy, "Copy all", Modifier.size(16.dp))
-                    }
+                    AxerIconButton(Icons.Outlined.ContentCopy, "Copy all", onClick = { clipboard.setText(AnnotatedString(text)) })
                 }
             }
             if (raw) {
                 BasicTextField(
                     value = text, onValueChange = {}, readOnly = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace, color = colors.onSurface
-                    ),
+                    textStyle = AxerDesign.type.code.copy(color = palette.ink),
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)
                 )
             } else if (standalone) {
@@ -345,6 +348,7 @@ private fun TableCell(value: String, modifier: Modifier) {
     Text(
         text = value,
         modifier = modifier.padding(9.dp),
-        style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp, lineHeight = 18.sp)
+        style = AxerDesign.type.body,
+        color = AxerDesign.colors.ink
     )
 }

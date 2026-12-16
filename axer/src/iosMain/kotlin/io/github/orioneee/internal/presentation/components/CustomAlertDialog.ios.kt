@@ -1,5 +1,8 @@
 package io.github.orioneee.internal.presentation.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerRadius
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.AlertDialog
@@ -64,6 +67,11 @@ actual fun MultiplatformAlertDialog(
                     this.alpha = alpha.value
                 },
             onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(AxerRadius.l),
+            containerColor = AxerDesign.colors.surface,
+            titleContentColor = AxerDesign.colors.ink,
+            textContentColor = AxerDesign.colors.inkMuted,
+            tonalElevation = 0.dp,
             title = title,
             text = content,
             dismissButton = cancelButton,

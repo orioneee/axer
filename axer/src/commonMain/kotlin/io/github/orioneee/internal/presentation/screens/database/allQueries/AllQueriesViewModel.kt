@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.orioneee.internal.AxerDataProvider
 import io.github.orioneee.internal.extentions.successData
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
@@ -15,18 +16,24 @@ internal class AllQueriesViewModel(
     provider: AxerDataProvider
 ) : ViewModel() {
     val allQueryFlow = MutableStateFlow<List<String>>(listOf())
+    private val _isPaused = MutableStateFlow(false)
+
+    /** While paused, new queries are dropped so the list holds still for reading. */
+    val isPaused = _isPaused.asStateFlow()
+
+    fun togglePause() {
+        _isPaused.value = !_isPaused.value
+    }
 
 
     init {
         provider.getAllQueries()
             .successData()
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = null
-            )
+            // Collected directly: a StateFlow would drop queries that arrive in a burst
+            // and repeats of the same statement.
             .filterNotNull()
             .onEach {
+                if (_isPaused.value) return@onEach
                 val currentQueries = allQueryFlow.value
                 val newQueries = listOf(it) + currentQueries.take(MAX_QUERIES - 1)
                 allQueryFlow.value = newQueries

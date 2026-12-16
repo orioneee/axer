@@ -1,5 +1,18 @@
 package io.github.orioneee.internal.presentation.components
 
+import androidx.compose.material.icons.outlined.BugReport
+import io.github.orioneee.axer.generated.resources.about_axer
+import io.github.orioneee.axer.generated.resources.appearance
+import io.github.orioneee.axer.generated.resources.remote_debugger
+import io.github.orioneee.axer.generated.resources.theme_dark
+import io.github.orioneee.axer.generated.resources.theme_light
+import io.github.orioneee.axer.generated.resources.theme_system
+import io.github.orioneee.internal.presentation.design.AxerButton
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerIconButton
+import io.github.orioneee.internal.presentation.design.AxerRadius
+import io.github.orioneee.internal.presentation.design.AxerSegmented
+import io.github.orioneee.internal.presentation.design.AxerSpace
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -99,173 +112,76 @@ fun AxerLogoDialog() {
     val currentTheme by AxerSettings.themeFlow.collectAsState(AxerSettings.theme.get())
     val isShowInfoDialog = remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
-
-    IconButton(
-        onClick = { isShowInfoDialog.value = true }
+    val colors = AxerDesign.colors
+    val themes = listOf(Theme.FOLLOW_SYSTEM, Theme.LIGHT, Theme.DARK)
+    AxerIconButton(
+        label = stringResource(Res.string.about_axer),
+        onClick = { isShowInfoDialog.value = true },
     ) {
-        AxerLogo()
+        AxerLogo(Modifier.size(22.dp))
     }
-
     MultiplatformAlertDialog(
         state = isShowInfoDialog,
         title = {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AxerSpace.m),
             ) {
-                Icon(
-                    painterResource(Res.drawable.ic_logo),
-                    contentDescription = stringResource(Res.string.logo_description),
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(80.dp)
-                )
+                AxerLogo(Modifier.size(40.dp))
+                Column {
+                    Text("Axer", style = AxerDesign.type.heading, color = colors.ink)
+                    Text(
+                        text = stringResource(Res.string.version_format, BuildKonfig.VERSION_NAME),
+                        style = AxerDesign.type.numeric,
+                        color = colors.inkFaint,
+                    )
+                }
             }
         },
         content = {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(AxerSpace.l)
             ) {
-                // Description
                 Text(
                     text = stringResource(Res.string.axer_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
+                    style = AxerDesign.type.body,
+                    color = colors.inkMuted,
                 )
-
-                // Theme chooser
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(
-                            8.dp,
-                            Alignment.CenterHorizontally
+                Column(verticalArrangement = Arrangement.spacedBy(AxerSpace.s)) {
+                    Text(
+                        text = stringResource(Res.string.appearance),
+                        style = AxerDesign.type.label,
+                        color = colors.ink,
+                    )
+                    AxerSegmented(
+                        options = listOf(
+                            stringResource(Res.string.theme_system),
+                            stringResource(Res.string.theme_light),
+                            stringResource(Res.string.theme_dark),
                         ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        listOf(
-                            Theme.FOLLOW_SYSTEM to Icons.Outlined.DarkLightTheme,
-                            Theme.LIGHT to Icons.Outlined.LightMode,
-                            Theme.DARK to Icons.Outlined.DarkMode
-                        ).forEach { (mode, icon) ->
-                            ThemeOption(
-                                mode = mode,
-                                icon = icon,
-                                selected = currentTheme == mode,
-                                onClick = {
-                                    AxerSettings.theme.set(mode)
-                                }
-                            )
-                        }
-                    }
+                        selectedIndex = themes.indexOf(currentTheme).coerceAtLeast(0),
+                        onSelect = { AxerSettings.theme.set(themes[it]) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-
-                HorizontalDivider(Modifier.padding(top = 4.dp))
-
-                // Links & buttons
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(
-                        8.dp,
-                        Alignment.CenterHorizontally
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                uriHandler.openUri("https://github.com/orioneee/Axer")
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            painterResource(Res.drawable.ic_github),
-                            contentDescription = stringResource(Res.string.github_icon_description),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Text(
-                            text = stringResource(Res.string.github),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-
-                    Button(
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.height(48.dp),
-                        onClick = {
-                            uriHandler.openUri("https://github.com/orioneee/Axer/issues")
-                        }
-                    ) {
-                        Icon(Icons.Default.BugReport, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(Res.string.report_bug))
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(AxerSpace.s)) {
+                    AxerButton(
+                        text = stringResource(Res.string.github),
+                        onClick = { uriHandler.openUri("https://github.com/orioneee/Axer") },
+                    )
+                    AxerButton(
+                        text = stringResource(Res.string.report_bug),
+                        icon = Icons.Outlined.BugReport,
+                        onClick = { uriHandler.openUri("https://github.com/orioneee/Axer/issues") },
+                    )
                 }
-
-                // Version
-                Text(
-                    text = stringResource(
-                        Res.string.version_format,
-                        BuildKonfig.VERSION_NAME
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     )
 }
-
-@Composable
-private fun ThemeOption(
-    mode: Theme,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val ownColorScheme = when (mode) {
-        Theme.FOLLOW_SYSTEM -> AxerTheme.systemColorScheme
-        Theme.LIGHT -> AxerTheme.light
-        Theme.DARK -> AxerTheme.dark
-    }
-    val backgroundColor by animateColorAsState(
-        targetValue = if (selected) ownColorScheme.primaryContainer
-        else ownColorScheme.background,
-        label = ""
-    )
-    val contentColor = if (selected) ownColorScheme.onPrimaryContainer
-    else ownColorScheme.onBackground
-
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(backgroundColor)
-            .clickable { onClick() }
-            .padding(16.dp)
-            .size(30.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = mode.name,
-            tint = contentColor,
-            modifier = Modifier.size(24.dp)
-        )
-    }
-}
-
 
 internal expect fun getServerIp(): String?
 internal expect fun startServerIfCan()
@@ -390,8 +306,8 @@ internal fun ServerStatusDialog(
 
 
                 Button(
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(AxerRadius.m),
+                    modifier = Modifier.height(36.dp),
                     onClick = {
                         if (serverStatus is AxerServerStatus.Started) {
                             stopServerIfCan()
@@ -447,8 +363,8 @@ internal fun ServerStatusDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(24.dp)
+                        color = AxerDesign.colors.surfaceRaised,
+                        shape = RoundedCornerShape(AxerRadius.l)
                     )
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
@@ -514,7 +430,8 @@ internal fun ServerStatusDialog(
                 when (serverStatus) {
                     AxerServerStatus.NotSupported -> Text(
                         "Server not supported",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.error),
+                        style = AxerDesign.type.body,
+                        color = AxerDesign.colors.danger,
                         textAlign = TextAlign.Center
                     )
 
@@ -523,7 +440,8 @@ internal fun ServerStatusDialog(
                             Res.string.server_started,
                             "${getServerIp()}:${serverStatus.port}"
                         ),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        style = AxerDesign.type.bodyStrong,
+                        color = AxerDesign.colors.ink,
                         textAlign = TextAlign.Center
                     )
 
@@ -532,7 +450,8 @@ internal fun ServerStatusDialog(
                             Res.string.server_stopped_on,
                             "${getServerIp()}:XXXXX"
                         ),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        style = AxerDesign.type.bodyStrong,
+                        color = AxerDesign.colors.ink,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -585,15 +504,16 @@ internal fun ServerRunStatus(
     if (status.value != AxerServerStatus.NotSupported) {
         val isShowServerStatusDialog = remember { mutableStateOf(false) }
         val color =
-            animateColorAsState(if (status.value is AxerServerStatus.Started) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-        IconButton(
+            animateColorAsState(if (status.value is AxerServerStatus.Started) AxerDesign.colors.accent else AxerDesign.colors.inkFaint)
+        AxerIconButton(
+            label = stringResource(Res.string.remote_debugger),
             onClick = { isShowServerStatusDialog.value = true },
-            modifier = Modifier
         ) {
             Icon(
                 painterResource(Res.drawable.ic_nest_remote),
                 contentDescription = null,
                 tint = color.value,
+                modifier = Modifier.size(18.dp),
             )
         }
 

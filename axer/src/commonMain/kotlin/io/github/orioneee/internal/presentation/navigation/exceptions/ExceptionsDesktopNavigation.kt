@@ -5,6 +5,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
+import io.github.orioneee.axer.generated.resources.Res
+import io.github.orioneee.axer.generated.resources.select_exception_hint
+import io.github.orioneee.internal.presentation.design.AxerPanePlaceholder
+import org.jetbrains.compose.resources.stringResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.savedstate.read
@@ -27,6 +31,7 @@ internal class ExceptionsDesktopNavigation {
             composable(
                 Routes.EXCEPTIONS_LIST.route
             ) {
+                AxerPanePlaceholder(stringResource(Res.string.select_exception_hint))
             }
             composable(
                 Routes.EXCEPTION_DETAIL.route + "/{exceptionsID}"

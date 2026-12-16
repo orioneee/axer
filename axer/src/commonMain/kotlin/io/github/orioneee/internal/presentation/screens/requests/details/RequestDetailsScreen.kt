@@ -1,5 +1,15 @@
 package io.github.orioneee.internal.presentation.screens.requests.details
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.outlined.FileDownload
+import io.github.orioneee.axer.generated.resources.export_har
+import io.github.orioneee.internal.presentation.design.AxerBackButton
+import io.github.orioneee.internal.presentation.design.AxerDesign
+import io.github.orioneee.internal.presentation.design.AxerIconButton
+import io.github.orioneee.internal.presentation.design.AxerRadius
+import io.github.orioneee.internal.presentation.design.AxerSegmented
+import io.github.orioneee.internal.presentation.design.AxerSpace
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,10 +62,8 @@ import io.github.orioneee.axer.generated.resources.what_is_important
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
-import io.github.orioneee.internal.presentation.components.BodySection
 import io.github.orioneee.internal.presentation.components.MultiplatformAlertDialog
 import io.github.orioneee.internal.presentation.components.ScreenLayout
-import io.github.orioneee.internal.presentation.components.buildStringSection
 import io.github.orioneee.internal.presentation.components.canSwipePage
 import io.github.orioneee.internal.utils.DataExporter
 import io.github.orioneee.internal.utils.toHarFile
@@ -153,49 +161,40 @@ internal class RequestDetailsScreen {
         data: List<String>
     ) {
         var isVisibleInfoDialog by remember { mutableStateOf(false) }
-
-        BodySection(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-            titleContent = {
-                Row(
-                    verticalAlignment = Alignment.Companion.CenterVertically,
-                ) {
-                    Text(
-                        buildStringSection(
-                            title = stringResource(Res.string.important),
-                            content = "",
-                            separator = ""
-                        )
-                    )
-                    IconButton(
-                        onClick = {
-                            isVisibleInfoDialog = true
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                        )
-                    }
-                }
-            }
+        val colors = AxerDesign.colors
+        val type = AxerDesign.type
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AxerSpace.s, vertical = AxerSpace.xs)
+                .clip(RoundedCornerShape(AxerRadius.m))
+                .background(colors.accentSoft)
+                .padding(start = AxerSpace.m, end = AxerSpace.xs, bottom = 10.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(36.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(Res.string.important),
+                    style = type.label,
+                    color = colors.accent,
+                    modifier = Modifier.weight(1f),
+                )
+                AxerIconButton(
+                    icon = Icons.Outlined.Info,
+                    label = stringResource(Res.string.what_is_important),
+                    onClick = { isVisibleInfoDialog = true },
+                )
+            }
             SelectionContainer {
-                Column(
-                    modifier = Modifier.Companion
-                        .padding(8.dp)
-                        .fillMaxWidth(),
-                    horizontalAlignment = Alignment.Companion.Start,
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     data.forEach {
-                        Text(it)
+                        Text(it, style = type.body, color = colors.ink)
                     }
                 }
             }
         }
-
         MultiplatformAlertDialog(
             isShowDialog = isVisibleInfoDialog,
             onDismiss = {
@@ -205,12 +204,11 @@ internal class RequestDetailsScreen {
                 Text(stringResource(Res.string.what_is_important))
             },
             content = {
-                Text(stringResource(Res.string.developer_mark_this_as_important))
+                Text(stringResource(Res.string.developer_mark_this_as_important), style = AxerDesign.type.body)
             }
         )
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun Screen(
         navController: NavHostController,
@@ -224,12 +222,16 @@ internal class RequestDetailsScreen {
         val clipboardManager = LocalClipboardManager.current
         val request by viewModel.requestByID.collectAsState(initial = null)
         val state by viewModel.requestByIDState.collectAsStateWithLifecycle(DataState.Loading())
+        val pager = rememberPagerState(
+            initialPage = 1,
+            pageCount = { 2 }
+        )
         LaunchedEffect(request) {
             if (request != null && request?.isViewed != true) {
                 viewModel.onViewed(request!!)
             }
         }
-        val title = request?.let { "${it.method} ${it.host}${it.path}" }.orEmpty()
+        val title = request?.let { "${it.method} ${it.path.substringBefore('?')}" }.orEmpty()
         ScreenLayout(
             state = state,
             isEmpty = {
@@ -237,107 +239,66 @@ internal class RequestDetailsScreen {
             },
             topAppBarTitle = title,
             emptyContent = {
-                Text(stringResource(Res.string.no_request_found_with_id, requestId))
+                Text(
+                    text = stringResource(Res.string.no_request_found_with_id, requestId),
+                    style = AxerDesign.type.body,
+                    color = AxerDesign.colors.inkMuted,
+                )
             },
             navigationIcon = {
-                IconButton(
-                    onClick = {
-                        navController.popBackStack()
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowBackIosNew,
-                        contentDescription = "Back"
-                    )
-                }
+                AxerBackButton(onClick = { navController.popBackStack() })
             },
             actions = {
                 if (request?.isInProgress() == false) {
-                    IconButton(
+                    AxerIconButton(
+                        icon = Icons.Outlined.ContentCopy,
+                        label = stringResource(Res.string.share),
                         onClick = {
-                            val snapshot = request ?: return@IconButton
+                            val snapshot = request ?: return@AxerIconButton
                             scope.launch {
                                 val text = kotlinx.coroutines.withContext(Dispatchers.Default) {
                                     formatShareText(snapshot)
                                 }
                                 clipboardManager.setText(AnnotatedString(text))
                             }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(Res.string.share)
-                        )
-                    }
-                    TextButton(
+                        },
+                    )
+                    AxerIconButton(
+                        icon = Icons.Outlined.FileDownload,
+                        label = stringResource(Res.string.export_har),
                         onClick = {
                             scope.launch(Dispatchers.IO) {
                                 val har = listOfNotNull(request).toHarFile()
                                 DataExporter.exportHar(har)
                             }
-                        }
-                    ) {
-                        Text(stringResource(Res.string.har))
-                    }
+                        },
+                    )
+                }
+            },
+            subheader = {
+                if (request != null) {
+                    AxerSegmented(
+                        options = listOf(
+                            stringResource(Res.string.request_tab),
+                            stringResource(Res.string.response_tab),
+                        ),
+                        selectedIndex = pager.currentPage,
+                        onSelect = { scope.launch { pager.animateScrollToPage(it) } },
+                        modifier = Modifier
+                            .padding(horizontal = AxerSpace.m)
+                            .padding(bottom = AxerSpace.s),
+                    )
                 }
             }
         ) { request ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top
-            ) {
-                val scope = rememberCoroutineScope()
-                val pager = rememberPagerState(
-                    initialPage = 1,
-                    pageCount = {
-                        2
-                    }
-                )
-                TabRow(
-                    selectedTabIndex = pager.currentPage,
-                    modifier = Modifier.fillMaxWidth()
+            if (request != null) {
+                HorizontalPager(
+                    userScrollEnabled = canSwipePage,
+                    state = pager,
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Tab(
-                        modifier = Modifier.clip(
-                            RoundedCornerShape(
-                                topStart = 16.dp,
-                                topEnd = 16.dp
-                            )
-                        ),
-                        selected = pager.currentPage == 0,
-                        onClick = {
-                            scope.launch {
-                                pager.animateScrollToPage(0)
-                            }
-                        },
-                        text = { Text(stringResource(Res.string.request_tab)) }
-                    )
-                    Tab(
-                        modifier = Modifier.clip(
-                            RoundedCornerShape(
-                                topStart = 16.dp,
-                                topEnd = 16.dp
-                            )
-                        ),
-                        selected = pager.currentPage == 1,
-                        onClick = {
-                            scope.launch {
-                                pager.animateScrollToPage(1)
-                            }
-                        },
-                        text = { Text(stringResource(Res.string.response_tab)) }
-                    )
-                }
-                if (request != null) {
-                    HorizontalPager(
-                        userScrollEnabled = canSwipePage,
-                        state = pager
-                    ) {
-                        InspectorPage(request, response = it == 1) {
-                            DisplayImportantSection(it)
-                        }
+                    InspectorPage(request, response = it == 1) {
+                        DisplayImportantSection(it)
                     }
                 }
             }
