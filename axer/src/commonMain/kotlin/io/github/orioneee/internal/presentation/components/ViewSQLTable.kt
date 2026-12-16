@@ -120,7 +120,7 @@ internal fun SqlGrid(
         schema.mapIndexed { index, item ->
             val header = maxOf(
                 measurer.measure(item.name, type.label).size.width,
-                measurer.measure(item.type.textName, type.caption).size.width,
+                measurer.measure(item.displayType, type.caption).size.width,
             )
             val cells = rows.maxOfOrNull { row ->
                 val text = (row.text(index) ?: "NULL").lineSequence().first().take(MeasureChars)
@@ -263,7 +263,7 @@ private fun HeaderCell(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = item.type.textName,
+                text = item.displayType,
                 style = type.caption,
                 color = colors.inkFaint,
                 maxLines = 1,
@@ -422,7 +422,7 @@ internal fun CellInspector(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            AxerBadge(text = column.type.textName, color = colors.inkMuted)
+            AxerBadge(text = column.displayType, color = colors.inkMuted)
             if (column.isPrimary) {
                 AxerBadge(text = stringResource(Res.string.primary_key), color = colors.warning)
             }

@@ -117,7 +117,12 @@ class AxerOkhttpInterceptor private constructor(
         )
     }
 
-    private class Recording(val transaction: TransactionFull, val handle: RecordHandle)
+    private class Recording(
+        val transaction: TransactionFull,
+        val handle: RecordHandle,
+        /** Header names the app set itself, before reducers: anything else in the sent request was added by OkHttp. */
+        val appHeaderNames: Set<String>,
+    )
 
     /**
      * Axer must never change or break the host's call: every capture step is
@@ -199,7 +204,7 @@ class AxerOkhttpInterceptor private constructor(
             sendTime = reducedRequest.sendTime
         )
         val handle = RequestProcessor.onSend(transaction, requestMaxAgeInSeconds, retentionSizeInBytes)
-        return Recording(transaction, handle)
+        return Recording(transaction, handle, request.headers.names().mapTo(HashSet()) { it.lowercase() })
     }
 
     /** Never consumes one-shot/duplex bodies and never holds more than [maxBodySize] bytes. */
@@ -217,6 +222,7 @@ class AxerOkhttpInterceptor private constructor(
 
     private fun captureResponse(recording: Recording, response: Response, responseTime: Long): Response {
         val headers = response.headers.toCaptured()
+        val addedByOkHttp = headersAddedByOkHttp(recording, response)
         val body = response.body
         val contentType = body.contentType()
         val contentLength = body.contentLength()
@@ -228,7 +234,7 @@ class AxerOkhttpInterceptor private constructor(
                 bytes.isValidImage() -> BodyType.IMAGE
                 else -> contentType.toBodyType()
             }
-            finishRecording(recording, response.code, responseTime, headers, stored, type)
+            finishRecording(recording, response.code, responseTime, headers, stored, type, addedByOkHttp)
         }
 
         val hasNoBody = response.request.method == "HEAD" ||
@@ -258,9 +264,11 @@ class AxerOkhttpInterceptor private constructor(
         headers: Map<String, String>,
         body: ByteArray,
         bodyType: BodyType,
+        addedRequestHeaders: Map<String, String>,
     ) {
         try {
-            val finished = recording.transaction.updateToFinished(
+            val sent = recording.transaction.let { it.copy(requestHeaders = it.requestHeaders + addedRequestHeaders) }
+            val finished = sent.updateToFinished(
                 responseBody = body,
                 responseTime = responseTime,
                 responseHeaders = headers,
@@ -287,6 +295,18 @@ class AxerOkhttpInterceptor private constructor(
         } catch (e: Throwable) {
             println("Axer: failed to record response: $e")
         }
+    }
+
+    /**
+     * An application interceptor runs before OkHttp adds Host, User-Agent, Accept-Encoding and cookies.
+     * The network request has them: record those too, through the same request reducer.
+     */
+    private fun headersAddedByOkHttp(recording: Recording, response: Response): Map<String, String> {
+        val sent = response.networkResponse?.request?.headers?.toCaptured() ?: return emptyMap()
+        val added = sent.filterKeys { it.lowercase() !in recording.appHeaderNames }
+        if (added.isEmpty()) return emptyMap()
+        return runCatching { requestReducer(recording.transaction.asRequest().copy(headers = added)).headers }
+            .getOrDefault(emptyMap())
     }
 
     private fun tooLarge(size: Long): ByteArray =

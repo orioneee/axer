@@ -14,6 +14,7 @@ import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import io.github.orioneee.Axer
 import io.github.orioneee.installErrorHandler
+import io.github.orioneee.runMcpServerIfNotRunning
 import io.github.orioneee.runServerIfNotRunning
 
 class MainActivity : ComponentActivity() {
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
         Axer.installErrorHandler()
         enableEdgeToEdge()
         Axer.runServerIfNotRunning(lifecycleScope)
+        Axer.runMcpServerIfNotRunning(lifecycleScope)
         setContent {
             MaterialTheme{
                 val notificationPermissionState =

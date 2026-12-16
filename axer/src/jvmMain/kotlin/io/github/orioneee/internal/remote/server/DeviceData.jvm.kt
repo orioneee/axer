@@ -36,7 +36,7 @@ fun getFallbackDeviceData(isReadOnly: Boolean): DeviceData {
         deviceManufacturer = System.getProperty("java.vendor") ?: "Unknown Manufacturer",
         deviceName = System.getProperty("user.name") ?: "Unknown Device",
         axerVersion = BuildKonfig.VERSION_NAME,
-        baseAppName = null,
+        baseAppName = desktopAppName(),
         isReadOnly = isReadOnly,
     )
 }
@@ -52,7 +52,7 @@ fun getLinuxDeviceData(isReadOnly: Boolean): DeviceData {
         deviceManufacturer = manufacturer ?: "Unknown Manufacturer",
         deviceName = runCommand("hostname")?.trim() ?: "Unknown",
         axerVersion = BuildKonfig.VERSION_NAME,
-        baseAppName = null,
+        baseAppName = desktopAppName(),
         isReadOnly = isReadOnly,
     )
 }
@@ -67,7 +67,7 @@ fun getWindowsDeviceData(isReadOnly: Boolean): DeviceData {
             ?.getOrNull(1)?.trim() ?: "Unknown Manufacturer",
         deviceName = runCommand("hostname")?.trim() ?: "Unknown",
         axerVersion = BuildKonfig.VERSION_NAME,
-        baseAppName = null,
+        baseAppName = desktopAppName(),
         isReadOnly = isReadOnly,
     )
 }
@@ -80,7 +80,17 @@ fun getMacDeviceData(isReadOnly: Boolean): DeviceData {
         deviceManufacturer = "Apple Inc.",
         deviceName = runCommand("scutil --get ComputerName")?.trim() ?: "Unknown",
         axerVersion = BuildKonfig.VERSION_NAME,
-        baseAppName = null,
+        baseAppName = desktopAppName(),
         isReadOnly = isReadOnly,
     )
+}
+
+/** [io.github.orioneee.AxerConfig.appName], else the launcher name of a jpackage-built app, else the jar name. */
+internal fun desktopAppName(): String? {
+    io.github.orioneee.Axer.getConfig().appName?.takeIf { it.isNotBlank() }?.let { return it }
+    System.getProperty("jpackage.app-path")?.let { java.io.File(it).nameWithoutExtension }
+        ?.takeIf { it.isNotBlank() }?.let { return it }
+    return System.getProperty("sun.java.command")?.substringBefore(' ')
+        ?.takeIf { it.endsWith(".jar") }
+        ?.let { java.io.File(it).nameWithoutExtension }
 }

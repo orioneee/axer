@@ -1,0 +1,734 @@
+package io.github.orioneee.internal.mcp
+
+import io.github.aakira.napier.LogLevel
+import io.github.orioneee.internal.LocalAxerDataProvider
+import io.github.orioneee.internal.domain.database.QueryResponse
+import io.github.orioneee.internal.domain.exceptions.SessionEvent
+import io.github.orioneee.internal.domain.other.DataState
+import io.github.orioneee.internal.domain.requests.ResponseShort
+import io.github.orioneee.internal.domain.requests.data.TransactionShort
+import io.github.orioneee.internal.domain.requests.formatters.BodyType
+import io.github.orioneee.internal.koin.IsolatedContext
+import io.github.orioneee.internal.logger.formateAsDate
+import io.github.orioneee.internal.logger.formateAsPreciseTime
+import io.github.orioneee.internal.processors.RoomReader
+import io.github.orioneee.internal.remote.server.getDeviceData
+import io.github.orioneee.internal.room.AxerDatabase
+import io.github.orioneee.internal.storage.AxerSettings
+import io.github.orioneee.internal.utils.HarFile
+import io.github.orioneee.internal.utils.toHarFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/** A tool failed in a way the agent can fix: reported as a tool result with isError = true. */
+internal class ToolFailure(message: String) : Exception(message)
+
+/** The tool name itself is unknown: reported as a JSON-RPC error. */
+internal class UnknownTool(name: String) : Exception("Unknown tool: $name")
+
+/**
+ * The tools Axer offers over MCP. Everything the in-app UI shows is reachable here:
+ * HTTP traffic, crashes, logs, databases, the live SQL journal and HAR export.
+ * With [readOnly], destructive tools are not offered and SQL runs on a read-only connection.
+ */
+internal class McpTools(
+    private val readOnly: Boolean,
+    scope: CoroutineScope,
+) {
+    private val provider = LocalAxerDataProvider(IsolatedContext.koin.get<AxerDatabase>())
+    private val reader = RoomReader()
+
+    private val journal = ArrayDeque<Pair<Long, String>>()
+
+    init {
+        scope.launch {
+            provider.getAllQueries().collect { state ->
+                if (state is DataState.Success) synchronized(journal) {
+                    journal.addLast(System.currentTimeMillis() to state.data)
+                    while (journal.size > MAX_JOURNAL) journal.removeFirst()
+                }
+            }
+        }
+    }
+
+    fun release() {
+        provider.release()
+        reader.release()
+    }
+
+    private val tools: List<Tool> = buildList {
+        add(Tool("get_app_info", "App info",
+            "Device, app, Axer version, which monitors are on, access mode and how many records each section holds. Call this first.",
+            emptyList()) { appInfo() })
+
+        // Requests
+        add(Tool("list_requests", "List HTTP requests",
+            "Captured HTTP requests, newest first: id, method, status, duration, time and URL. Use get_request(id) for headers and bodies.",
+            listOf(
+                Param("query", "string", "Case-insensitive text to find in the method, host, path or status."),
+                Param("method", "string", "Only this HTTP method, e.g. GET."),
+                Param("status", "string", "2xx, 3xx, 4xx, 5xx, error (4xx/5xx or network failure), failed (network failure only), pending, or an exact code."),
+                Param("host", "string", "Only hosts containing this text."),
+                Param("limit", "integer", "Max rows, default 50, up to 500."),
+                Param("offset", "integer", "Rows to skip, for paging."),
+            )) { listRequests(it) })
+        add(Tool("get_request", "Get a request",
+            "One request with headers and bodies. Bodies are cut at max_body_chars (default 4000); continue with body_offset or pass full_body=true for everything. Image bodies are attached as images when full_body=true. Auth and cookie headers are hidden unless show_secrets=true.",
+            listOf(
+                Param("id", "integer", "Request id from list_requests.", required = true),
+                Param("part", "string", "Which side to return.", enum = listOf("all", "request", "response")),
+                Param("max_body_chars", "integer", "Body characters per call, default 4000."),
+                Param("body_offset", "integer", "Start the bodies at this character, to read the next slice."),
+                Param("full_body", "boolean", "Return the whole body, however large."),
+                Param("pretty_json", "boolean", "Re-indent JSON bodies before slicing."),
+                Param("show_secrets", "boolean", "Show Authorization, Cookie and API key headers."),
+            )) { getRequest(it) })
+        add(Tool("wait_for_request", "Wait for a request",
+            "Blocks until a new request matching the filters finishes (or fails), then returns it. Use after triggering an action in the app.",
+            listOf(
+                Param("url_contains", "string", "Text the URL must contain."),
+                Param("method", "string", "HTTP method to match."),
+                Param("timeout_seconds", "integer", "How long to wait, default 30, up to 300."),
+            )) { waitForRequest(it) })
+        add(Tool("export_har", "Export HAR",
+            "Captured requests as a HAR 1.2 JSON document, sliced like bodies.",
+            listOf(
+                Param("ids", "array", "Only these request ids. Default: all.", itemsType = "integer"),
+                Param("max_chars", "integer", "Characters per call, default 20000."),
+                Param("offset", "integer", "Start at this character."),
+                Param("full", "boolean", "Return the whole document."),
+            )) { exportHar(it) })
+
+        // Exceptions
+        add(Tool("list_exceptions", "List exceptions",
+            "Recorded crashes and caught exceptions, newest first.",
+            listOf(
+                Param("query", "string", "Text to find in the exception name or message."),
+                Param("fatal_only", "boolean", "Only crashes."),
+                Param("limit", "integer", "Max rows, default 50."),
+            )) { listExceptions(it) })
+        add(Tool("get_exception", "Get an exception",
+            "Full stack trace plus the requests, logs and exceptions that happened before it.",
+            listOf(
+                Param("id", "integer", "Exception id from list_exceptions.", required = true),
+                Param("events_before", "integer", "How many earlier events to include, default 30."),
+            )) { getException(it) })
+
+        // Logs
+        add(Tool("get_logs", "Get logs",
+            "Log lines, oldest to newest, ending with the most recent match.",
+            listOf(
+                Param("min_level", "string", "Lowest level to include.", enum = listOf("V", "D", "I", "W", "E", "A")),
+                Param("tag", "string", "Only tags containing this text."),
+                Param("query", "string", "Text to find in the message or tag."),
+                Param("since_ms", "integer", "Only lines at or after this epoch time in ms."),
+                Param("limit", "integer", "Max lines, default 200, up to 5000."),
+            )) { getLogs(it) })
+
+        // Databases
+        add(Tool("list_databases", "List databases",
+            "Room/SQLite databases of the app with their tables, row and column counts.",
+            emptyList()) { listDatabases() })
+        add(Tool("describe_table", "Describe a table",
+            "Columns with types, primary key and nullability, the row count and the CREATE statements of the table and its indexes.",
+            listOf(
+                Param("database", "string", "Database name from list_databases.", required = true),
+                Param("table", "string", "Table name.", required = true),
+            )) { describeTable(it) })
+        add(Tool("read_table", "Read table rows",
+            "Rows of a table, optionally sorted.",
+            listOf(
+                Param("database", "string", "Database name from list_databases.", required = true),
+                Param("table", "string", "Table name.", required = true),
+                Param("limit", "integer", "Max rows, default 50, up to 1000."),
+                Param("offset", "integer", "Rows to skip."),
+                Param("order_by", "string", "Column to sort by."),
+                Param("descending", "boolean", "Sort descending."),
+                Param("max_cell_chars", "integer", "Cut longer values, default 200."),
+            )) { readTable(it) })
+        add(Tool("query_sql", "Run SQL",
+            if (readOnly) "Runs SQLite statements on a read-only connection. Several statements may be separated by ';'; the last result is returned."
+            else "Runs SQLite statements, including INSERT, UPDATE and DELETE (use these to edit cells or delete rows). Several statements may be separated by ';'; the last result is returned. The app sees changes immediately.",
+            listOf(
+                Param("database", "string", "Database name from list_databases.", required = true),
+                Param("sql", "string", "SQL to run.", required = true),
+                Param("max_rows", "integer", "Max rows to return, default 200."),
+                Param("max_cell_chars", "integer", "Cut longer values, default 500."),
+            ), readOnly = readOnly, destructive = !readOnly) { querySql(it) })
+        add(Tool("recent_sql", "Recent SQL",
+            "SQL the app ran against its databases since the MCP server started (the live journal), newest last.",
+            listOf(
+                Param("query", "string", "Text to find in the statement."),
+                Param("limit", "integer", "Max statements, default 50."),
+            )) { recentSql(it) })
+
+        if (!readOnly) {
+            add(Tool("clear_requests", "Clear requests", "Deletes every captured request.", emptyList(),
+                readOnly = false, destructive = true) { provider.deleteAllRequests().getOrThrow(); done("Requests cleared.") })
+            add(Tool("clear_exceptions", "Clear exceptions", "Deletes every recorded exception.", emptyList(),
+                readOnly = false, destructive = true) { provider.deleteAllExceptions().getOrThrow(); done("Exceptions cleared.") })
+            add(Tool("clear_logs", "Clear logs", "Deletes every log line.", emptyList(),
+                readOnly = false, destructive = true) { provider.deleteAllLogs().getOrThrow(); done("Logs cleared.") })
+            add(Tool("clear_table", "Clear a table", "Deletes every row of an app table.",
+                listOf(
+                    Param("database", "string", "Database name.", required = true),
+                    Param("table", "string", "Table name.", required = true),
+                ), readOnly = false, destructive = true) {
+                val db = it.requireString("database")
+                val table = it.requireString("table")
+                reader.clearTable(db, table)
+                done("Table $table cleared.")
+            })
+        }
+    }.also { list -> check(list.map { it.name }.toSet().size == list.size) }
+
+    private val byName = tools.associateBy { it.name }
+
+    fun definitions(): JsonArray = buildJsonArray {
+        tools.forEach { tool ->
+            add(buildJsonObject {
+                put("name", tool.name)
+                put("title", tool.title)
+                put("description", tool.description)
+                put("inputSchema", schemaOf(tool.params))
+                putJsonObject("annotations") {
+                    put("title", tool.title)
+                    put("readOnlyHint", tool.readOnly)
+                    put("destructiveHint", tool.destructive)
+                    put("openWorldHint", false)
+                }
+            })
+        }
+    }
+
+    suspend fun call(params: JsonObject): JsonObject {
+        val name = (params["name"] as? JsonPrimitive)?.contentOrNull ?: throw UnknownTool("(missing)")
+        val tool = byName[name] ?: throw UnknownTool(name)
+        val args = McpArgs(params["arguments"] as? JsonObject ?: JsonObject(emptyMap()))
+        val (content, isError) = try {
+            tool.run(args) to false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ToolFailure) {
+            listOf(text(e.message.orEmpty())) to true
+        } catch (e: Throwable) {
+            listOf(text("${e::class.simpleName}: ${e.message}")) to true
+        }
+        return buildJsonObject {
+            put("content", JsonArray(content))
+            put("isError", isError)
+        }
+    }
+
+    // region App
+
+    private suspend fun appInfo(): List<JsonObject> {
+        val device = getDeviceData(readOnly)
+        fun on(value: Boolean) = if (value) "on" else "off"
+        return done(buildString {
+            appendLine("App: ${device.baseAppName ?: "unknown (the app can set Axer.configure { appName = ... })"}")
+            appendLine("Device: ${device.readableDeviceName}, ${device.osName} ${device.osVersion}")
+            appendLine("Axer: ${device.axerVersion}")
+            appendLine(
+                "Monitors: requests ${on(AxerSettings.enableRequestMonitor.get())}, " +
+                    "exceptions ${on(AxerSettings.enableExceptionMonitor.get())}, " +
+                    "logs ${on(AxerSettings.enableLogMonitor.get())}, " +
+                    "database ${on(AxerSettings.enableDatabaseMonitor.get())}"
+            )
+            appendLine("Access: ${if (readOnly) "read-only" else "read and write"}")
+            append(
+                "Stored: ${provider.getAllRequests().awaitData().size} requests, " +
+                    "${provider.getAllExceptions().awaitData().size} exceptions, " +
+                    "${provider.getAllLogs().awaitData().size} log lines"
+            )
+        })
+    }
+
+    // endregion
+
+    // region Requests
+
+    private suspend fun requests() = provider.getAllRequests().awaitData().sortedByDescending { it.id }
+
+    private suspend fun listRequests(args: McpArgs): List<JsonObject> {
+        val query = args.string("query")?.lowercase()
+        val method = args.string("method")
+        val status = args.string("status")
+        val host = args.string("host")?.lowercase()
+        val limit = args.int("limit", 50, 1, 500)
+        val offset = args.int("offset", 0, 0)
+        if (status != null && status.lowercase() !in STATUS_GROUPS && status.toIntOrNull() == null) {
+            throw ToolFailure("status must be 2xx, 3xx, 4xx, 5xx, error, failed, pending or a status code")
+        }
+        val all = requests()
+        val matched = all.filter { t ->
+            (method == null || t.method.equals(method, ignoreCase = true)) &&
+                (host == null || t.host.lowercase().contains(host)) &&
+                (status == null || t.matchesStatus(status)) &&
+                (query == null || "${t.method} ${t.host}${t.path} ${t.statusLabel()}".lowercase().contains(query))
+        }
+        val page = matched.drop(offset).take(limit)
+        return done(buildString {
+            append("${matched.size} of ${all.size} requests match")
+            if (page.isNotEmpty()) append(", showing ${offset + 1}–${offset + page.size}")
+            appendLine(". Columns: id, method, status, duration, time, URL.")
+            page.forEach { appendLine(it.line()) }
+        }.trimEnd())
+    }
+
+    private fun TransactionShort.statusLabel(): String {
+        val e = error
+        return when {
+            e != null -> "ERR ${e.name}"
+            responseStatus != null -> responseStatus.toString()
+            else -> "pending"
+        }
+    }
+
+    private fun TransactionShort.matchesStatus(filter: String): Boolean {
+        val code = responseStatus
+        return when (filter.lowercase()) {
+            "2xx" -> code in 200..299
+            "3xx" -> code in 300..399
+            "4xx" -> code in 400..499
+            "5xx" -> code in 500..599
+            "error" -> error != null || (code != null && code >= 400)
+            "failed" -> error != null
+            "pending" -> isInProgress()
+            else -> code == filter.toIntOrNull()
+        }
+    }
+
+    private fun TransactionShort.line(): String {
+        val duration = responseTime?.let { "${it - sendTime} ms" } ?: "-"
+        return "#$id  ${method.padEnd(6)} ${statusLabel().padEnd(6)} ${duration.padStart(8)}  " +
+            "${sendTime.formateAsPreciseTime()}  $host$path"
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private suspend fun getRequest(args: McpArgs): List<JsonObject> {
+        val id = args.requireLong("id")
+        val part = args.string("part") ?: "all"
+        if (part !in setOf("all", "request", "response")) throw ToolFailure("part must be all, request or response")
+        val slice = Slice(
+            offset = args.int("body_offset", 0, 0),
+            max = args.int("max_body_chars", 4000, 1),
+            full = args.bool("full_body", false),
+            nextHint = "get_request with body_offset=%d, or full_body=true for the rest",
+        )
+        val pretty = args.bool("pretty_json", false)
+        val showSecrets = args.bool("show_secrets", false)
+        val t = provider.getRequestById(id).awaitData() ?: throw ToolFailure("No request with id $id")
+        val images = mutableListOf<JsonObject>()
+
+        fun StringBuilder.headers(title: String, headers: Map<String, String>) {
+            appendLine()
+            appendLine("== $title (${headers.size}) ==")
+            headers.forEach { (key, value) ->
+                val shown = if (!showSecrets && key.lowercase() in SECRET_HEADERS) "<hidden, ${value.length} chars; pass show_secrets=true>" else value
+                appendLine("$key: $shown")
+            }
+        }
+
+        fun StringBuilder.body(title: String, bytes: ByteArray?, headers: Map<String, String>, type: BodyType?) {
+            appendLine()
+            val contentType = headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value
+            if (bytes == null || bytes.isEmpty()) {
+                appendLine("== $title: empty ==")
+                return
+            }
+            if (type == BodyType.IMAGE || contentType?.startsWith("image/") == true) {
+                val mime = contentType?.substringBefore(';')?.trim() ?: "image/png"
+                if (slice.full) {
+                    images += buildJsonObject {
+                        put("type", "image")
+                        put("data", Base64.encode(bytes))
+                        put("mimeType", mime)
+                    }
+                    appendLine("== $title: $mime, ${bytes.size} bytes, attached as an image ==")
+                } else {
+                    appendLine("== $title: $mime, ${bytes.size} bytes. Pass full_body=true to receive the image. ==")
+                }
+                return
+            }
+            var text = bytes.decodeToString()
+            val isJson = type == BodyType.JSON || contentType?.contains("json") == true
+            if (pretty && isJson) {
+                text = runCatching { PRETTY.encodeToString(JsonElement.serializer(), PRETTY.parseToJsonElement(text)) }
+                    .getOrDefault(text)
+            }
+            val label = contentType ?: if (isJson) "JSON" else "text"
+            append(slice.render(title, label, text))
+        }
+
+        return buildString {
+            appendLine("${t.method} ${t.fullUrl}")
+            val e = t.error
+            append("Status: ${t.responseStatus ?: if (e != null) "failed" else "pending"}")
+            t.responseTime?.let { append("   Duration: ${it - t.sendTime} ms") }
+            append("   Sent: ${t.sendTime.formateAsDate()}")
+            if (t.size > 0) append("   Size: ${t.size} bytes")
+            appendLine()
+            if (e != null) {
+                appendLine("Error: ${e.name}: ${e.message}")
+                appendLine(e.stackTrace.lineSequence().take(15).joinToString("\n"))
+            }
+            val important = t.importantInRequest + t.importantInResponse
+            if (important.isNotEmpty()) appendLine("Flagged by the app: ${important.joinToString("; ")}")
+            if (part != "response") {
+                headers("Request headers", t.requestHeaders)
+                body("Request body", t.requestBody, t.requestHeaders, null)
+            }
+            if (part != "request") {
+                headers("Response headers", t.responseHeaders)
+                body("Response body", t.responseBody, t.responseHeaders, t.responseDefaultType)
+            }
+        }.trimEnd().let { listOf(text(it)) + images }
+    }
+
+    private suspend fun waitForRequest(args: McpArgs): List<JsonObject> {
+        val urlPart = args.string("url_contains")?.lowercase()
+        val method = args.string("method")
+        val timeout = args.int("timeout_seconds", 30, 1, 300)
+        fun TransactionShort.matches() =
+            (method == null || this.method.equals(method, ignoreCase = true)) &&
+                (urlPart == null || "$host$path".lowercase().contains(urlPart))
+        val doneBefore = requests().filter { !it.isInProgress() }.map { it.id }.toSet()
+        val found = withTimeoutOrNull(timeout * 1000L) {
+            provider.getAllRequests()
+                .mapNotNull { (it as? DataState.Success)?.data }
+                .mapNotNull { list -> list.filter { it.id !in doneBefore && !it.isInProgress() && it.matches() }.minByOrNull { it.id } }
+                .first()
+        } ?: throw ToolFailure("No matching request finished within $timeout s.")
+        return done("${found.line()}\nUse get_request(id=${found.id}) for headers and bodies.")
+    }
+
+    private suspend fun exportHar(args: McpArgs): List<JsonObject> {
+        val ids = args.longList("ids")?.toSet()
+        val slice = Slice(
+            offset = args.int("offset", 0, 0),
+            max = args.int("max_chars", 20_000, 1),
+            full = args.bool("full", false),
+            nextHint = "export_har with offset=%d, or full=true for the rest",
+        )
+        val all = provider.getDataForExportAsHar().getOrThrow()
+        val selected = if (ids == null) all else all.filter { it.id in ids }
+        val json = PRETTY.encodeToString(HarFile.serializer(), selected.toHarFile())
+        return done(slice.render("HAR", "${selected.size} entries", json).trimEnd())
+    }
+
+    // endregion
+
+    // region Exceptions
+
+    private suspend fun listExceptions(args: McpArgs): List<JsonObject> {
+        val query = args.string("query")?.lowercase()
+        val fatalOnly = args.bool("fatal_only", false)
+        val limit = args.int("limit", 50, 1, 500)
+        val all = provider.getAllExceptions().awaitData().sortedByDescending { it.time }
+        val matched = all.filter {
+            (!fatalOnly || it.isFatal) &&
+                (query == null || "${it.error.name} ${it.error.message}".lowercase().contains(query))
+        }
+        return done(buildString {
+            appendLine("${matched.size} of ${all.size} exceptions match. Columns: id, time, kind, exception.")
+            matched.take(limit).forEach {
+                appendLine("#${it.id}  ${it.time.formateAsDate()}  ${if (it.isFatal) "crash " else "caught"}  ${it.error.name}: ${it.error.message.firstLine()}")
+            }
+        }.trimEnd())
+    }
+
+    private suspend fun getException(args: McpArgs): List<JsonObject> {
+        val id = args.requireLong("id")
+        val count = args.int("events_before", 30, 0, 500)
+        val session = provider.getSessionEventsByException(id).getOrElse { throw ToolFailure(it.message ?: "No exception with id $id") }
+        val ex = session.exception
+        return done(buildString {
+            appendLine("${ex.error.name}${if (ex.isFatal) " (crash)" else ""}")
+            appendLine("Message: ${ex.error.message}")
+            appendLine("Time: ${ex.time.formateAsDate()}")
+            appendLine()
+            appendLine("== Stack trace ==")
+            appendLine(ex.error.stackTrace.trimEnd())
+            val events = session.events
+                .filter { it.eventTime <= ex.time && !(it is SessionEvent.Exception && it.exception.id == ex.id) }
+                .sortedBy { it.eventTime }
+                .takeLast(count)
+            if (count > 0) {
+                appendLine()
+                appendLine("== ${events.size} events before it, oldest first ==")
+                events.forEach { appendLine("${it.eventTime.formateAsPreciseTime()}  ${it.describe()}") }
+            }
+        }.trimEnd())
+    }
+
+    private fun SessionEvent.describe(): String = when (this) {
+        is SessionEvent.Request -> "request    ${request.method} ${request.path}"
+        is SessionEvent.Response -> when (val r = response) {
+            is ResponseShort.Success -> "response   ${r.status} ${r.method} ${r.path}"
+            is ResponseShort.Error -> "failed     ${r.name} ${r.method} ${r.path}"
+        }
+        is SessionEvent.Exception -> "exception  ${exception.error.name}: ${exception.error.message.firstLine()}"
+        is SessionEvent.Log -> "log        ${logLine.level.name.first()}/${logLine.tag ?: "-"}: ${logLine.message.firstLine()}"
+    }
+
+    // endregion
+
+    // region Logs
+
+    private suspend fun getLogs(args: McpArgs): List<JsonObject> {
+        val minLevel = args.string("min_level")?.let { value ->
+            LogLevel.entries.firstOrNull { it.name.startsWith(value.uppercase()) }
+                ?: throw ToolFailure("min_level must be one of V, D, I, W, E, A")
+        }
+        val tag = args.string("tag")?.lowercase()
+        val query = args.string("query")?.lowercase()
+        val since = args.long("since_ms")
+        val limit = args.int("limit", 200, 1, 5000)
+        val all = provider.getAllLogs().awaitData()
+        val matched = all.filter {
+            (minLevel == null || it.level.ordinal >= minLevel.ordinal) &&
+                (tag == null || it.tag.orEmpty().lowercase().contains(tag)) &&
+                (since == null || it.time >= since) &&
+                (query == null || "${it.tag} ${it.message}".lowercase().contains(query))
+        }.sortedBy { it.time }
+        val shown = matched.takeLast(limit)
+        return done(buildString {
+            append("${matched.size} of ${all.size} lines match")
+            if (shown.size < matched.size) append(", showing the last ${shown.size}")
+            appendLine(".")
+            shown.forEach { line ->
+                val prefix = "${line.time.formateAsPreciseTime()} ${line.level.name.first()} ${line.tag ?: "-"}: "
+                appendLine(prefix + line.message.replace("\n", "\n" + " ".repeat(prefix.length)))
+            }
+        }.trimEnd())
+    }
+
+    // endregion
+
+    // region Databases
+
+    private suspend fun listDatabases(): List<JsonObject> {
+        val databases = reader.getTablesFromAllDatabase()
+        if (databases.isEmpty()) return done("No databases. Room databases appear once the app opens them with Axer's SQLite driver.")
+        return done(buildString {
+            databases.forEach { db ->
+                appendLine("${db.name}: ${db.tables.size} tables")
+                db.tables.forEach { appendLine("  ${it.name}  ${it.rowCount} rows, ${it.columnCount} columns") }
+            }
+        }.trimEnd())
+    }
+
+    private suspend fun describeTable(args: McpArgs): List<JsonObject> {
+        val db = args.requireString("database")
+        val table = args.requireString("table")
+        val schema = reader.getTableSchema(db, table)
+        if (schema.isEmpty()) throw ToolFailure("Table $table not found in $db")
+        val rows = reader.getTableSize(db, table)
+        val ddl = reader.executeRawQuery(
+            db,
+            "SELECT sql FROM sqlite_master WHERE tbl_name = '${table.replace("'", "''")}' AND sql IS NOT NULL",
+            readOnly = true,
+        ).response.rows.mapNotNull { it.cells.firstOrNull()?.value }
+        return done(buildString {
+            appendLine("$table: $rows rows")
+            schema.forEach {
+                val flags = listOfNotNull("primary key".takeIf { _ -> it.isPrimary }, "not null".takeIf { _ -> !it.isNullable })
+                appendLine("  ${it.name}  ${it.displayType}${if (flags.isEmpty()) "" else "  " + flags.joinToString(", ")}")
+            }
+            if (ddl.isNotEmpty()) {
+                appendLine()
+                ddl.forEach { appendLine("$it;") }
+            }
+        }.trimEnd())
+    }
+
+    private suspend fun readTable(args: McpArgs): List<JsonObject> {
+        val db = args.requireString("database")
+        val table = args.requireString("table")
+        val limit = args.int("limit", 50, 1, 1000)
+        val offset = args.int("offset", 0, 0)
+        val orderBy = args.string("order_by")
+        val maxCell = args.int("max_cell_chars", 200, 8)
+        val schema = reader.getTableSchema(db, table)
+        if (schema.isEmpty()) throw ToolFailure("Table $table not found in $db")
+        if (orderBy != null && schema.none { it.name == orderBy }) {
+            throw ToolFailure("No column $orderBy in $table. Columns: ${schema.joinToString { it.name }}")
+        }
+        val order = orderBy?.let { " ORDER BY ${quote(it)} ${if (args.bool("descending", false)) "DESC" else "ASC"}" }.orEmpty()
+        val total = reader.getTableSize(db, table)
+        val result = reader.executeRawQuery(db, "SELECT * FROM ${quote(table)}$order LIMIT $limit OFFSET $offset", readOnly = true)
+        val count = result.response.rows.size
+        val header = if (count == 0) "$table: $total rows, none at offset $offset."
+        else "$table: rows ${offset + 1}–${offset + count} of $total."
+        return done(header + "\n" + render(result.response, maxCell, Int.MAX_VALUE))
+    }
+
+    private suspend fun querySql(args: McpArgs): List<JsonObject> {
+        val db = args.requireString("database")
+        val sql = args.requireString("sql")
+        val maxRows = args.int("max_rows", 200, 1, 5000)
+        val maxCell = args.int("max_cell_chars", 500, 8)
+        val result = try {
+            reader.executeRawQuery(db, sql, readOnly = readOnly)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val hint = if (readOnly && e.message.orEmpty().contains("readonly", ignoreCase = true)) {
+                " This MCP server is read-only: start it with readOnly = false to change data."
+            } else ""
+            throw ToolFailure("SQL failed: ${e.message}$hint")
+        }
+        val response = result.response
+        if (response.schema.isEmpty()) {
+            return done(if (result.isReadOnly) "Done. No rows returned." else "Done. The database was changed.")
+        }
+        val rows = response.rows.size
+        val header = if (rows > maxRows) "$rows rows, showing the first $maxRows." else "$rows rows."
+        return done(header + "\n" + render(response, maxCell, maxRows))
+    }
+
+    private fun recentSql(args: McpArgs): List<JsonObject> {
+        val query = args.string("query")?.lowercase()
+        val limit = args.int("limit", 50, 1, MAX_JOURNAL)
+        val entries = synchronized(journal) { journal.toList() }
+        val matched = entries.filter { query == null || it.second.lowercase().contains(query) }.takeLast(limit)
+        if (matched.isEmpty()) return done("No SQL recorded yet. The journal starts when the MCP server starts.")
+        return done(matched.joinToString("\n") { (time, sql) -> "${time.formateAsPreciseTime()}  ${sql.trim()}" })
+    }
+
+    private fun render(response: QueryResponse, maxCell: Int, maxRows: Int): String = buildString {
+        appendLine(response.schema.joinToString(" | ") { it.name })
+        response.rows.take(maxRows).forEach { row ->
+            appendLine(row.cells.joinToString(" | ") { cell ->
+                val value = cell?.value ?: return@joinToString "NULL"
+                val flat = value.replace("\n", "\\n")
+                if (flat.length > maxCell) flat.take(maxCell) + "…(+${flat.length - maxCell})" else flat
+            })
+        }
+    }.trimEnd()
+
+    // endregion
+
+    companion object {
+        private const val MAX_JOURNAL = 1000
+        private val STATUS_GROUPS = setOf("2xx", "3xx", "4xx", "5xx", "error", "failed", "pending")
+        private val PRETTY = Json { prettyPrint = true }
+        private val SECRET_HEADERS = setOf(
+            "authorization", "proxy-authorization", "cookie", "set-cookie",
+            "x-api-key", "api-key", "x-auth-token", "x-access-token",
+        )
+    }
+}
+
+private class Param(
+    val name: String,
+    val type: String,
+    val description: String,
+    val required: Boolean = false,
+    val enum: List<String>? = null,
+    val itemsType: String? = null,
+)
+
+private class Tool(
+    val name: String,
+    val title: String,
+    val description: String,
+    val params: List<Param>,
+    val readOnly: Boolean = true,
+    val destructive: Boolean = false,
+    val run: suspend (McpArgs) -> List<JsonObject>,
+)
+
+/** Cuts long text into slices and tells the agent how to fetch the next one. */
+private class Slice(val offset: Int, val max: Int, val full: Boolean, val nextHint: String) {
+    fun render(title: String, label: String, text: String): String = buildString {
+        val from = offset.coerceAtMost(text.length)
+        val to = if (full) text.length else minOf(text.length, from + max)
+        append("== $title ($label, ${text.length} chars")
+        if (from > 0 || to < text.length) append(", showing $from–$to")
+        appendLine(") ==")
+        appendLine(text.substring(from, to))
+        if (to < text.length) {
+            appendLine("[${text.length - to} more chars. Call ${nextHint.format(to)}.]")
+        }
+    }
+}
+
+internal class McpArgs(private val obj: JsonObject) {
+    private fun primitive(name: String): JsonPrimitive? =
+        (obj[name] as? JsonPrimitive)?.takeUnless { it is JsonNull }
+
+    fun string(name: String): String? = primitive(name)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    fun requireString(name: String): String = string(name) ?: throw ToolFailure("Missing argument: $name")
+
+    fun long(name: String): Long? = primitive(name)?.let {
+        it.longOrNull ?: it.content.toDoubleOrNull()?.toLong() ?: throw ToolFailure("$name must be a number")
+    }
+
+    fun requireLong(name: String): Long = long(name) ?: throw ToolFailure("Missing argument: $name")
+
+    fun int(name: String, default: Int, min: Int = Int.MIN_VALUE, max: Int = Int.MAX_VALUE): Int =
+        (long(name)?.coerceIn(min.toLong(), max.toLong())?.toInt() ?: default).coerceIn(min, max)
+
+    fun bool(name: String, default: Boolean): Boolean =
+        primitive(name)?.let { it.booleanOrNull ?: it.content.toBooleanStrictOrNull() } ?: default
+
+    fun longList(name: String): List<Long>? = (obj[name] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }
+}
+
+private fun schemaOf(params: List<Param>): JsonObject = buildJsonObject {
+    put("type", "object")
+    putJsonObject("properties") {
+        params.forEach { p ->
+            putJsonObject(p.name) {
+                put("type", p.type)
+                put("description", p.description)
+                p.enum?.let { values -> putJsonArray("enum") { values.forEach { add(JsonPrimitive(it)) } } }
+                p.itemsType?.let { putJsonObject("items") { put("type", it) } }
+            }
+        }
+    }
+    val required = params.filter { it.required }
+    if (required.isNotEmpty()) putJsonArray("required") { required.forEach { add(JsonPrimitive(it.name)) } }
+}
+
+internal fun text(value: String): JsonObject = buildJsonObject {
+    put("type", "text")
+    put("text", value)
+}
+
+private fun done(value: String): List<JsonObject> = listOf(text(value))
+
+private fun String.firstLine(): String = lineSequence().firstOrNull().orEmpty()
+
+private fun quote(identifier: String) = "\"" + identifier.replace("\"", "\"\"") + "\""
+
+private suspend fun <T> Flow<DataState<T>>.awaitData(): T =
+    when (val state = first { it !is DataState.Loading<*> }) {
+        is DataState.Success -> state.data
+        is DataState.Error -> throw ToolFailure(state.message)
+        is DataState.Loading -> error("unreachable")
+    }

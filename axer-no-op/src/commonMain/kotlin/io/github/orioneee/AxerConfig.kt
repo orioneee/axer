@@ -8,5 +8,5 @@ class AxerConfig {
     var enableDatabaseMonitor: Boolean = false
     var isRecordingLogs: Boolean = false
     var isSendNotification: Boolean = true
-
+    var appName: String? = null
 }

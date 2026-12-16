@@ -73,14 +73,36 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.getString
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.net.Inet4Address
 import java.net.ServerSocket
 import kotlin.time.Duration.Companion.seconds
 
+/** VPN tunnels, containers and VMs: their addresses are not reachable from the local network. */
+private val virtualInterfacePrefixes = listOf(
+    "utun", "tun", "tap", "ppp", "ipsec", "wg", "tailscale", "zt", "docker", "br-", "veth",
+    "vboxnet", "vmnet", "virbr", "bridge", "llw", "awdl", "anpi", "dummy",
+)
+
+/**
+ * The address other machines on the LAN reach this device at. Prefers the Wi-Fi or Ethernet
+ * interface over VPN tunnels and virtual adapters, which come first on some machines.
+ */
 internal fun getLocalIpAddress(): String? {
-    return NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
-        .firstOrNull {
-            !it.isLoopbackAddress && it is InetAddress && it.hostAddress.indexOf(':') < 0
-        }?.hostAddress
+    val all = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
+        .flatMap { iface ->
+            iface.inetAddresses.toList()
+                .filterIsInstance<Inet4Address>()
+                .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+                .map { iface to it }
+        }
+    val physical = all.filter { (iface, _) ->
+        runCatching { iface.isUp && !iface.isPointToPoint && !iface.isVirtual }.getOrDefault(false) &&
+            virtualInterfacePrefixes.none { iface.name.startsWith(it) }
+    }
+    val best = physical.firstOrNull { it.second.isSiteLocalAddress }
+        ?: physical.firstOrNull()
+        ?: all.firstOrNull()
+    return best?.second?.hostAddress
 }
 
 internal var serverJob: Job? = null

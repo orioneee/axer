@@ -247,7 +247,8 @@ internal fun ServerStatusDialog(
     serverStatus: AxerServerStatus,
     pausePlayComposition: LottieComposition?,
     wifiStatusComposition: LottieComposition?,
-    noInetComposition: LottieComposition?
+    noInetComposition: LottieComposition?,
+    showMcp: Boolean = false,
 ) {
     val pausePlayAnimationProgress = remember { Animatable(if (serverStatus is AxerServerStatus.Started) pointForStartEnd else pointFoStartPlay) }
     val serverStatusAnimation = remember { Animatable(if (serverStatus is AxerServerStatus.Started) 0f else 2f) }
@@ -455,6 +456,7 @@ internal fun ServerStatusDialog(
                         textAlign = TextAlign.Center
                     )
                 }
+                if (showMcp) McpSection(Modifier.padding(top = 4.dp))
             }
         },
     )
@@ -524,7 +526,9 @@ internal fun ServerRunStatus(
                     serverStatus = it,
                     pausePlayComposition = pausePlayComposition,
                     wifiStatusComposition = wifiStatusComposition,
-                    noInetComposition = noInetComposition
+                    noInetComposition = noInetComposition,
+                    // MCP reads this process's own data: offer it only in the in-app UI, not the remote viewer.
+                    showMcp = axerDataProvider is io.github.orioneee.internal.LocalAxerDataProvider,
                 )
             }
     }

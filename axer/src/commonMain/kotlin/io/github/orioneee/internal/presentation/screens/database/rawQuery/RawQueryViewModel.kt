@@ -3,18 +3,24 @@ package io.github.orioneee.internal.presentation.screens.database.rawQuery
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.orioneee.internal.AxerDataProvider
+import io.github.orioneee.internal.domain.database.DatabaseWrapped
 import io.github.orioneee.internal.domain.database.QueryResponse
 import io.github.orioneee.internal.domain.database.SchemaItem
 import io.github.orioneee.internal.domain.database.SortColumn
+import io.github.orioneee.internal.domain.database.Table
+import io.github.orioneee.internal.domain.other.DataState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -45,13 +51,12 @@ internal class RawQueryViewModel(
     val history = _history.asStateFlow()
     val loading = _loading.asStateFlow()
 
-    init {
-        loading
-            .onEach {
-//                println("Loading state changed: $it")
-            }
-            .launchIn(viewModelScope)
-    }
+    /** Tables (with columns) of this database, for SQL completion. */
+    val tables = provider.getDatabases()
+        .filterIsInstance<DataState.Success<List<DatabaseWrapped>>>()
+        .map { state -> state.data.firstOrNull { it.name == name }?.tables.orEmpty() }
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<Table>())
 
 
     private val _sortColumn = MutableStateFlow<SortColumn?>(null)

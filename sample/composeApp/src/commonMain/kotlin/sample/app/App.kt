@@ -501,6 +501,16 @@ internal fun App(
                             }) { Text("Stop") }
                     }
                 }
+                item {
+                    ActionCard("MCP server") {
+                        FilledTonalButton(
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            onClick = { runMcpIfCan() }) { Text("Run") }
+                        FilledTonalButton(
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            onClick = { stopMcpIfCan() }) { Text("Stop") }
+                    }
+                }
 
                 /** ─── Logs ─────────────────────────────────────────────── **/
                 item {

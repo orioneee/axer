@@ -213,8 +213,41 @@ internal class RoomReader {
                 readOnlyConnection.close()
             }
         } else {
-            runStatements(connection, statements).also {
-                if (!it.isReadOnly) notifyChanged(path)
+            runWritable(path, connection, statements)
+        }
+    }
+
+    /**
+     * A script of several statements runs inside a savepoint, so it applies all or nothing.
+     * Scripts that manage transactions themselves (or use VACUUM/ATTACH/PRAGMA, which cannot run
+     * inside one) run as written; if they fail midway the app is still told about the rows that changed.
+     */
+    private fun runWritable(path: String, connection: SQLiteConnection, statements: List<String>): RawQueryResult {
+        val atomic = statements.size > 1 && statements.none { TRANSACTION_SENSITIVE.containsMatchIn(it) }
+        if (atomic) {
+            connection.execSQL("SAVEPOINT axer_script")
+            val result = try {
+                runStatements(connection, statements)
+            } catch (e: Throwable) {
+                runCatching { connection.execSQL("ROLLBACK TO axer_script") }
+                runCatching { connection.execSQL("RELEASE axer_script") }
+                throw e
+            }
+            connection.execSQL("RELEASE axer_script")
+            return result.also { if (!it.isReadOnly) notifyChanged(path) }
+        }
+        val before = totalChanges(connection)
+        try {
+            return runStatements(connection, statements).also { if (!it.isReadOnly) notifyChanged(path) }
+        } catch (e: Throwable) {
+            // A failed script must not leave its own BEGIN open: that would lock the app out of the database.
+            val rolledBack = connection.inTransaction() && runCatching { connection.execSQL("ROLLBACK") }.isSuccess
+            val changed = totalChanges(connection) - before
+            if (changed > 0) notifyChanged(path)
+            throw when {
+                rolledBack -> IllegalStateException("${e.message}. The open transaction was rolled back.", e)
+                changed > 0 -> IllegalStateException("${e.message}. Statements before it were already applied ($changed rows changed).", e)
+                else -> e
             }
         }
     }
@@ -226,10 +259,12 @@ internal class RoomReader {
             buildList { while (it.step()) add(it.getText(0)) }
         }
         return names.map { name ->
+            val columns = runCatching { schema(connection, name) }.getOrDefault(emptyList())
             Table(
                 name = name,
                 rowCount = runCatching { count(connection, name) }.getOrDefault(0),
-                columnCount = runCatching { schema(connection, name).size }.getOrDefault(0),
+                columnCount = columns.size,
+                columns = columns,
             )
         }
     }
@@ -249,6 +284,7 @@ internal class RoomReader {
                             isPrimary = statement.getLong(5) > 0, // part of a (composite) primary key
                             isNullable = statement.getLong(3) == 0L,
                             type = affinityOf(if (statement.isNull(2)) "" else statement.getText(2)),
+                            declaredType = if (statement.isNull(2)) "" else statement.getText(2),
                         )
                     )
                 }
@@ -334,6 +370,11 @@ internal class RoomReader {
 
     companion object {
         const val MAX_RAW_QUERY_ROWS = 5_000
+
+        private val TRANSACTION_SENSITIVE = Regex(
+            "^\\s*(BEGIN|COMMIT|END|ROLLBACK|SAVEPOINT|RELEASE|VACUUM|ATTACH|DETACH|PRAGMA)\\b",
+            RegexOption.IGNORE_CASE,
+        )
 
         fun displayName(file: String): String = file.substringAfterLast('/').removeSuffix(".db")
 

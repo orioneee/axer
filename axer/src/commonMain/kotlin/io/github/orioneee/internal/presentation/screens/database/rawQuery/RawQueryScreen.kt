@@ -36,15 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.orioneee.LocalAxerDataProvider
@@ -67,7 +60,6 @@ import io.github.orioneee.internal.presentation.components.SqlGrid
 import io.github.orioneee.internal.presentation.design.AxerBackButton
 import io.github.orioneee.internal.presentation.design.AxerButton
 import io.github.orioneee.internal.presentation.design.AxerButtonKind
-import io.github.orioneee.internal.presentation.design.AxerCodeField
 import io.github.orioneee.internal.presentation.design.AxerDesign
 import io.github.orioneee.internal.presentation.design.AxerEmptyState
 import io.github.orioneee.internal.presentation.design.AxerHairline
@@ -77,6 +69,7 @@ import io.github.orioneee.internal.presentation.design.AxerSectionHeader
 import io.github.orioneee.internal.presentation.design.AxerSpace
 import io.github.orioneee.internal.presentation.design.AxerToolbar
 import io.github.orioneee.internal.presentation.screens.database.TableDetailsViewModel
+import io.github.orioneee.internal.presentation.screens.database.rawQuery.sql.SqlEditor
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import org.jetbrains.compose.resources.stringResource
@@ -100,7 +93,16 @@ internal class RawQueryScreen {
             .debounce {
                 if (it) 100.milliseconds else 700.milliseconds
             }.collectAsState(false)
-        val currentQuery by viewModel.currentQuery.collectAsState("")
+        // The editor owns text and caret; the view model gets the text.
+        var editor by remember {
+            val initial = viewModel.currentQuery.value
+            mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+        }
+        fun setEditor(value: TextFieldValue) {
+            editor = value
+            viewModel.setQuery(value.text)
+        }
+        val tables by viewModel.tables.collectAsState()
         val response by viewModel.queryResponse.collectAsState()
         val history by viewModel.history.collectAsState()
         val colors = AxerDesign.colors
@@ -121,25 +123,15 @@ internal class RawQueryScreen {
                     .padding(bottom = AxerSpace.m),
                 verticalArrangement = Arrangement.spacedBy(AxerSpace.s),
             ) {
-                AxerCodeField(
-                    value = currentQuery,
-                    onValueChange = viewModel::setQuery,
+                SqlEditor(
+                    value = editor,
+                    onValueChange = ::setEditor,
+                    tables = tables,
+                    onRun = viewModel::executeQuery,
+                    canRun = !isLoading && editor.text.isNotBlank(),
                     placeholder = stringResource(Res.string.sql_placeholder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 72.dp, max = 200.dp)
-                        .onPreviewKeyEvent { event ->
-                            val isPlainEnter = event.type == KeyEventType.KeyDown &&
-                                    event.key == Key.Enter &&
-                                    !event.isCtrlPressed && !event.isShiftPressed &&
-                                    !event.isAltPressed && !event.isMetaPressed
-                            if (isPlainEnter && !isLoading) {
-                                viewModel.executeQuery()
-                                true
-                            } else {
-                                false
-                            }
-                        },
+                    modifier = Modifier.fillMaxWidth(),
+                    editorModifier = Modifier.heightIn(min = 72.dp, max = 200.dp),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -160,7 +152,7 @@ internal class RawQueryScreen {
                             onClick = viewModel::executeQuery,
                             kind = AxerButtonKind.Primary,
                             icon = Icons.Outlined.PlayArrow,
-                            enabled = currentQuery.isNotBlank(),
+                            enabled = editor.text.isNotBlank(),
                         )
                     }
                 }
@@ -178,7 +170,7 @@ internal class RawQueryScreen {
                     error != null -> QueryError(error, onRetry = viewModel::executeQuery)
                     data == null || (data.schema.isEmpty() && data.rows.isEmpty()) -> History(
                         history = history,
-                        onPick = viewModel::setQuery,
+                        onPick = { setEditor(TextFieldValue(it, TextRange(it.length))) },
                     )
 
                     else -> Results(viewModel, data)

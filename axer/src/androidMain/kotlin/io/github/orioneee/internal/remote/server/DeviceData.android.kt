@@ -25,7 +25,8 @@ internal actual fun getDeviceData(isReadOnly: Boolean): DeviceData {
         deviceManufacturer = manufacturer,
         deviceName = "$manufacturer $model",
         axerVersion = BuildKonfig.VERSION_NAME,
-        baseAppName = getHostAppName(context = IsolatedContext.getContext()),
+        baseAppName = io.github.orioneee.Axer.getConfig().appName?.takeIf { it.isNotBlank() }
+            ?: getHostAppName(context = IsolatedContext.getContext()),
         isReadOnly = isReadOnly,
     )
 }

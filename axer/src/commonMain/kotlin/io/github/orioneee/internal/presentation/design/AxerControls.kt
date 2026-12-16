@@ -38,6 +38,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 internal enum class AxerButtonKind { Primary, Secondary, Danger }
@@ -219,39 +222,76 @@ internal fun AxerCodeField(
     singleLine: Boolean = false,
 ) {
     val colors = AxerDesign.colors
-    val type = AxerDesign.type
     val interactionSource = remember { MutableInteractionSource() }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        singleLine = singleLine,
+        textStyle = AxerDesign.type.code.copy(color = if (enabled) colors.ink else colors.inkMuted),
+        cursorBrush = SolidColor(colors.accent),
+        interactionSource = interactionSource,
+        modifier = modifier,
+        decorationBox = { innerTextField ->
+            CodeFieldDecoration(value.isEmpty(), placeholder, interactionSource, innerTextField)
+        },
+    )
+}
+
+/** [AxerCodeField] with caret control, highlighting and keyboard options, for editors. */
+@Composable
+internal fun AxerCodeField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    val colors = AxerDesign.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        textStyle = AxerDesign.type.code.copy(color = colors.ink),
+        cursorBrush = SolidColor(colors.accent),
+        interactionSource = interactionSource,
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        modifier = modifier,
+        decorationBox = { innerTextField ->
+            CodeFieldDecoration(value.text.isEmpty(), placeholder, interactionSource, innerTextField)
+        },
+    )
+}
+
+@Composable
+private fun CodeFieldDecoration(
+    isEmpty: Boolean,
+    placeholder: String,
+    interactionSource: MutableInteractionSource,
+    innerTextField: @Composable () -> Unit,
+) {
+    val colors = AxerDesign.colors
     val isFocused by interactionSource.collectIsFocusedAsState()
     val borderColor by animateColorAsState(
         if (isFocused) colors.accent else colors.line,
         label = "codeFieldBorder",
     )
     val shape = RoundedCornerShape(AxerRadius.m)
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        enabled = enabled,
-        singleLine = singleLine,
-        textStyle = type.code.copy(color = if (enabled) colors.ink else colors.inkMuted),
-        cursorBrush = SolidColor(colors.accent),
-        interactionSource = interactionSource,
-        modifier = modifier,
-        decorationBox = { innerTextField ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, borderColor, shape)
-                    .padding(horizontal = AxerSpace.m, vertical = 10.dp),
-            ) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) {
-                    Text(text = placeholder, style = type.code, color = colors.inkFaint)
-                }
-                innerTextField()
-            }
-        },
-    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceRaised)
+            .border(1.dp, borderColor, shape)
+            .padding(horizontal = AxerSpace.m, vertical = 10.dp),
+    ) {
+        if (isEmpty && placeholder.isNotEmpty()) {
+            Text(text = placeholder, style = AxerDesign.type.code, color = colors.inkFaint)
+        }
+        innerTextField()
+    }
 }
 
 /** Empty detail pane on wide layouts: says what appears here. */

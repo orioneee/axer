@@ -6,6 +6,7 @@ import io.github.orioneee.Axer
 import io.github.orioneee.AxerOkhttpInterceptor
 import io.github.orioneee.AxerTrayWindow
 import io.github.orioneee.installErrorHandler
+import io.github.orioneee.runMcpServerIfNotRunning
 import io.github.orioneee.runServerIfNotRunning
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +22,10 @@ val url = "https://pastebin.com/raw/Q315ARJ8?apiKey=test_api_key"
 
 fun main() = application {
     Axer.installErrorHandler()
+    Axer.configure { appName = "Axer Sample" }
     CoroutineScope(Dispatchers.IO).launch {
         Axer.runServerIfNotRunning(this)
+        Axer.runMcpServerIfNotRunning(this)
     }
     AxerTrayWindow()
     startKoin {

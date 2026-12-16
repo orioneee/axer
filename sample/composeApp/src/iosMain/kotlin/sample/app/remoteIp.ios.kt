@@ -7,3 +7,8 @@ actual fun runServerIfCan(): Boolean {
 
 actual fun stopServerIfCan() {
 }
+actual fun runMcpIfCan() {
+}
+
+actual fun stopMcpIfCan() {
+}

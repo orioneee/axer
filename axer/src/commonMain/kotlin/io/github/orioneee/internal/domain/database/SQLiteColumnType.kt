@@ -5,7 +5,7 @@ enum class SQLiteColumnType(
     val textName: String,
 ) {
     INTEGER(1, "INTEGER"),
-    FLOAT(2, "FLOAT"),
+    FLOAT(2, "REAL"),
     TEXT(3, "TEXT"),
     BLOB(4, "BLOB"),
     NULL(5, "NULL");

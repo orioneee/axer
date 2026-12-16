@@ -166,7 +166,11 @@
     <string name="query_results_body">Results of a SELECT stay live and update as the data changes. Writes report how many rows they changed.</string>
     <string name="recent_queries">Recent queries</string>
     <string name="run_query">Run</string>
-    <string name="sql_hint">Enter runs the query, Shift+Enter starts a new line.</string>
+    <string name="sql_hint">Enter runs the query, Shift+Enter starts a new line. Tab or Enter picks a suggestion, Esc hides them.</string>
+    <string name="sql_kind_table">table</string>
+    <string name="sql_kind_function">function</string>
+    <string name="sql_kind_keyword">keyword</string>
+    <string name="sql_kind_snippet">snippet</string>
     <string name="sql_placeholder">SELECT * FROM table_name LIMIT 100</string>
     <string name="clear_queries">Clear journal</string>
     <string name="live_journal_empty_title">No queries yet</string>
