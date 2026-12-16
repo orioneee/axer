@@ -89,10 +89,12 @@ internal class RawQueryScreen {
         val viewModel: RawQueryViewModel = koinViewModel {
             parametersOf(provider, name)
         }
-        val isLoading by viewModel.loading
-            .debounce {
-                if (it) 100.milliseconds else 700.milliseconds
-            }.collectAsState(false)
+        // Remembered: a flow built in composition is a new flow on every recomposition
+        // (every keystroke), and collectAsState restarts the debounce each time.
+        // A query faster than 100 ms never shows the spinner; once shown it stays 700 ms.
+        val isLoading by remember(viewModel) {
+            viewModel.loading.debounce { if (it) 100.milliseconds else 700.milliseconds }
+        }.collectAsState(false)
         // The editor owns text and caret; the view model gets the text.
         var editor by remember {
             val initial = viewModel.currentQuery.value
@@ -189,7 +191,10 @@ internal class RawQueryScreen {
             queryResponse.rows.sortBySortingItemAndChunck(sortColumn)
         }
         var currentPage by remember(queryResponse.schema) { mutableStateOf(0) }
-        var selected: EditableRowItem? by remember(queryResponse) { mutableStateOf(null) }
+        // Keyed on the schema, not the response: read queries re-emit on every database
+        // change, and dropping the selection each time collapsed the inspector.
+        var selected: EditableRowItem? by remember(queryResponse.schema) { mutableStateOf(null) }
+        if (selected?.item?.let { it !in queryResponse.rows } == true) selected = null
         var shown: EditableRowItem? by remember { mutableStateOf(null) }
         if (selected != null) shown = selected
         val currentItems = pages.getOrNull(currentPage) ?: emptyList()

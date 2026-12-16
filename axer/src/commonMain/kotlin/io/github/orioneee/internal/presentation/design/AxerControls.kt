@@ -123,9 +123,15 @@ internal fun AxerSegmented(
     ) {
         options.forEachIndexed { index, option ->
             val selected = index == selectedIndex
+            // Fade to the same color at alpha 0, not Color.Transparent (transparent black):
+            // interpolating towards black flashes gray mid-animation.
             val background by animateColorAsState(
-                if (selected) colors.surface else Color.Transparent,
+                colors.surface.copy(alpha = if (selected) 1f else 0f),
                 label = "segmentBackground",
+            )
+            val border by animateColorAsState(
+                colors.line.copy(alpha = if (selected) 1f else 0f),
+                label = "segmentBorder",
             )
             val content by animateColorAsState(
                 if (selected) colors.ink else colors.inkMuted,
@@ -137,7 +143,7 @@ internal fun AxerSegmented(
                     .fillMaxHeight()
                     .clip(inner)
                     .background(background)
-                    .border(1.dp, if (selected) colors.line else Color.Transparent, inner)
+                    .border(1.dp, border, inner)
                     .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
                     .padding(horizontal = AxerSpace.m),
                 contentAlignment = Alignment.Center,

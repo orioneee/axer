@@ -263,7 +263,7 @@ internal fun AxerFilterToken(
     val type = AxerDesign.type
     val shape = RoundedCornerShape(AxerRadius.s)
     val background by animateColorAsState(
-        if (selected) colors.accentSoft else Color.Transparent,
+        colors.accentSoft.copy(alpha = if (selected) 1f else 0f),
         label = "tokenBackground",
     )
     val content by animateColorAsState(

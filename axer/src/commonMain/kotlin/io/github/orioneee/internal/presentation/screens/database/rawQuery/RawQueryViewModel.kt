@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -23,7 +22,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(FlowPreview::class)
 internal class RawQueryViewModel(
@@ -75,8 +73,8 @@ internal class RawQueryViewModel(
             val trimmed = query.trim()
             _history.value = (listOf(trimmed) + _history.value.filter { it != trimmed }).take(MAX_HISTORY)
             _loading.value = true
-            delay(500.milliseconds)
-            _queryResponse.value = Result.success(QueryResponse(rows = emptyList(), schema = emptyList()))
+            // The old result stays until the new one arrives and replaces it in one step:
+            // no forced pause and no clearing, which made every run flash spinner/history.
             // Writes come back once (with a "rows affected" result); reads keep
             // updating while the database changes.
             provider.executeRawQueryAndGetUpdates(

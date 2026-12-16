@@ -74,11 +74,11 @@ internal fun RequestRow(
     val type = AxerDesign.type
     val failed = request.error != null || request.isErrorByStatusCode()
     val background by animateColorAsState(
-        if (isSelected) colors.accentSoft else Color.Transparent,
+        colors.accentSoft.copy(alpha = if (isSelected) 1f else 0f),
         label = "rowBackground",
     )
     val marker by animateColorAsState(
-        if (isSelected) colors.accent else Color.Transparent,
+        colors.accent.copy(alpha = if (isSelected) 1f else 0f),
         label = "rowMarker",
     )
     val separator = colors.line

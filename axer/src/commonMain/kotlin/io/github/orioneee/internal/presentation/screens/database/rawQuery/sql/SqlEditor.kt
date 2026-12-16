@@ -46,7 +46,16 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import io.github.orioneee.axer.generated.resources.Res
 import io.github.orioneee.axer.generated.resources.sql_kind_function
 import io.github.orioneee.axer.generated.resources.sql_kind_keyword
@@ -101,7 +110,12 @@ internal fun SqlEditor(
         active = completion.kind == SqlCompletionKind.KEYWORD
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(AxerSpace.xs)) {
+    var fieldWidth by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    val gap = with(density) { AxerSpace.xs.roundToPx() }
+
+    // The Box is the popup's anchor: it is exactly the size of the field.
+    Box(modifier) {
         AxerCodeField(
             value = value,
             onValueChange = { new ->
@@ -120,6 +134,7 @@ internal fun SqlEditor(
             ),
             modifier = editorModifier
                 .fillMaxWidth()
+                .onSizeChanged { fieldWidth = it.width }
                 .onFocusChanged {
                     focused = it.isFocused
                     if (!it.isFocused) active = false
@@ -160,13 +175,41 @@ internal fun SqlEditor(
                     }
                 },
         )
-        if (suggestions.isNotEmpty()) {
-            SuggestionList(
-                suggestions = suggestions,
-                selectedIndex = selectedIndex,
-                onAccept = ::accept,
-            )
+        // Shown over the content, not in the layout: an inline list would push everything
+        // below up and down on every keystroke as it opens, closes and changes height.
+        // Not focusable, so the editor keeps focus and its key handling.
+        if (suggestions.isNotEmpty() && fieldWidth > 0) {
+            Popup(
+                popupPositionProvider = remember(gap) { BelowAnchorPositionProvider(gap) },
+                onDismissRequest = { active = false },
+                properties = PopupProperties(focusable = false),
+            ) {
+                SuggestionList(
+                    suggestions = suggestions,
+                    selectedIndex = selectedIndex,
+                    onAccept = ::accept,
+                    modifier = Modifier.width(with(density) { fieldWidth.toDp() }),
+                )
+            }
         }
+    }
+}
+
+/** Below the anchor, left-aligned; above it when there is no room below. */
+private class BelowAnchorPositionProvider(private val gap: Int) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val below = anchorBounds.bottom + gap
+        val y = if (below + popupContentSize.height <= windowSize.height) {
+            below
+        } else {
+            (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(0)
+        }
+        return IntOffset(anchorBounds.left, y)
     }
 }
 
@@ -175,14 +218,14 @@ private fun SuggestionList(
     suggestions: List<SqlCompletion>,
     selectedIndex: Int,
     onAccept: (SqlCompletion) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = AxerDesign.colors
     val type = AxerDesign.type
     val shape = RoundedCornerShape(AxerRadius.m)
     val multipleTables = suggestions.mapNotNull { it.table }.distinct().size > 1
     Column(
-        Modifier
-            .fillMaxWidth()
+        modifier
             .clip(shape)
             .background(colors.surface)
             .border(1.dp, colors.line, shape)
