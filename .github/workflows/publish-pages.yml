@@ -56,13 +56,26 @@ jobs:
       - name: Store web debugger on the web-ui branch
         if: env.PUBLISH_WEB_UI == 'true'
         run: |
-          version=$(grep '^axerVersion=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          set -euo pipefail
+          # gradle.properties allows spaces around '=' (axerVersion = 2.0.0).
+          version=$(sed -n 's/^[[:space:]]*axerVersion[[:space:]]*=[[:space:]]*//p' gradle.properties | tr -d '[:space:]')
+          # An empty version would make the rm -rf below delete the whole worktree.
+          if [ -z "$version" ]; then
+            echo "::error::axerVersion not found in gradle.properties"
+            exit 1
+          fi
+          echo "Web debugger version: $version"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git fetch origin web-ui:web-ui; then
             git worktree add web-ui web-ui
           else
             git worktree add --orphan -b web-ui web-ui
+          fi
+          # Every git -C web-ui below must reach the web-ui worktree, never this repository.
+          if [ "$(git -C web-ui rev-parse --show-toplevel)" != "$PWD/web-ui" ]; then
+            echo "::error::web-ui is not a separate worktree"
+            exit 1
           fi
           rm -rf "web-ui/$version"
           mkdir -p "web-ui/$version"
