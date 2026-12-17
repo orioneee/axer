@@ -1,5 +1,10 @@
 package io.github.orioneee.internal.mcp
 
+import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
+import io.github.orioneee.internal.domain.storage.StorageChange
+import io.github.orioneee.internal.domain.storage.StorageEdit
+import io.github.orioneee.internal.domain.storage.StorageEntry
+import io.github.orioneee.internal.domain.storage.StorageValueType
 import io.github.aakira.napier.LogLevel
 import io.github.orioneee.internal.LocalAxerDataProvider
 import io.github.orioneee.internal.domain.database.QueryResponse
@@ -210,7 +215,52 @@ internal class McpTools(
                 Param("limit", "integer", "Max statements, default 50."),
             )) { recentSql(it) })
 
+        // Key-value storage
+        add(Tool("list_storages", "List key-value stores",
+            "The app's key-value stores: SharedPreferences files, UserDefaults suites, DataStore and other registered stores, and, when the secure storage monitor is on, Keychain items and Android Keystore keys. Gives each store's id for get_storage.",
+            emptyList()) { listStorages() })
+        add(Tool("get_storage", "Read a key-value store",
+            "Keys of a store with their type and value. Values of secure stores (Keychain) are masked unless reveal_secrets is true.",
+            listOf(
+                Param("store", "string", "Store id or name from list_storages.", required = true),
+                Param("query", "string", "Case-insensitive text the key or value must contain."),
+                Param("limit", "integer", "Max keys, default 200, up to 1000."),
+                Param("offset", "integer", "Skip this many keys."),
+                Param("max_chars", "integer", "Value characters per key, default 500."),
+                Param("reveal_secrets", "boolean", "Show the values of secure stores in clear."),
+            )) { getStorage(it) })
+        add(Tool("get_storage_history", "Key-value changes",
+            "Changes to key-value stores since the app started, oldest first: time, store, key, and old → new value. Covers stores that report changes (SharedPreferences, UserDefaults, DataStore, registered stores); the last 2000 changes are kept.",
+            listOf(
+                Param("store", "string", "Only this store (id or name)."),
+                Param("key", "string", "Only keys containing this text."),
+                Param("limit", "integer", "Max changes, default 100, up to 2000."),
+                Param("max_chars", "integer", "Value characters per side, default 300."),
+            )) { getStorageHistory(it) })
+        add(Tool("wait_for_storage_change", "Wait for a key-value change",
+            "Blocks until a store changes (optionally a given store or key), then returns the change. Use after triggering an action in the app.",
+            listOf(
+                Param("store", "string", "Only this store (id or name)."),
+                Param("key", "string", "Only keys containing this text."),
+                Param("timeout_seconds", "integer", "How long to wait, default 30, up to 300."),
+            )) { waitForStorageChange(it) })
+
         if (!readOnly) {
+            add(Tool("set_storage_value", "Set a key-value entry",
+                "Writes a value into a store, as the app would. Adds the key if it does not exist.",
+                listOf(
+                    Param("store", "string", "Store id or name.", required = true),
+                    Param("key", "string", "The key.", required = true),
+                    Param("value", "string", "The value as text: numbers and booleans as written, a set as a JSON array of strings.", required = true),
+                    Param("type", "string", "Value type. Default: the key's current type, or string for a new key.",
+                        enum = StorageValueType.entries.filter { it.isEditable }.map { it.name.lowercase() }),
+                ), readOnly = false, destructive = true) { setStorageValue(it) })
+            add(Tool("delete_storage_key", "Delete a key-value entry",
+                "Removes a key from a store (or deletes a Keychain item or Keystore key).",
+                listOf(
+                    Param("store", "string", "Store id or name.", required = true),
+                    Param("key", "string", "The key, as get_storage shows it.", required = true),
+                ), readOnly = false, destructive = true) { deleteStorageKey(it) })
             add(Tool("clear_requests", "Clear requests", "Deletes every captured request.", emptyList(),
                 readOnly = false, destructive = true) { provider.deleteAllRequests().getOrThrow(); done("Requests cleared.") })
             add(Tool("clear_exceptions", "Clear exceptions", "Deletes every recorded exception.", emptyList(),
@@ -281,7 +331,9 @@ internal class McpTools(
                 "Monitors: requests ${on(AxerSettings.enableRequestMonitor.get())}, " +
                     "exceptions ${on(AxerSettings.enableExceptionMonitor.get())}, " +
                     "logs ${on(AxerSettings.enableLogMonitor.get())}, " +
-                    "database ${on(AxerSettings.enableDatabaseMonitor.get())}"
+                    "database ${on(AxerSettings.enableDatabaseMonitor.get())}, " +
+                    "storage ${on(AxerSettings.enableStorageMonitor.get())}" +
+                    (if (AxerSettings.enableSecureStorageMonitor.get()) " (with Keychain/Keystore)" else "")
             )
             appendLine("Access: ${if (readOnly) "read-only" else "read and write"}")
             append(
@@ -291,6 +343,155 @@ internal class McpTools(
             )
         })
     }
+
+    // endregion
+
+    // region Storage
+
+    private suspend fun storages(): List<KeyValueStoreInfo> = withTimeoutOrNull(10_000) {
+        provider.getStorages().awaitData()
+    } ?: throw ToolFailure("The key-value stores did not load in time.")
+
+    private suspend fun findStore(nameOrId: String): KeyValueStoreInfo {
+        val all = storages()
+        all.firstOrNull { it.id == nameOrId }?.let { return it }
+        val byName = all.filter { it.name.equals(nameOrId, ignoreCase = true) }
+        return when (byName.size) {
+            1 -> byName.single()
+            0 -> throw ToolFailure("No store \"$nameOrId\". Stores: ${all.joinToString { "${it.id} (${it.name})" }.ifEmpty { "none" }}")
+            else -> throw ToolFailure("Several stores are called \"$nameOrId\": ${byName.joinToString { it.id }}. Pass an id.")
+        }
+    }
+
+    private suspend fun storeEntries(store: KeyValueStoreInfo): List<StorageEntry> = withTimeoutOrNull(10_000) {
+        provider.getStorageEntries(store.id).awaitData()
+    } ?: throw ToolFailure("${store.name} did not load in time.")
+
+    private suspend fun listStorages(): List<JsonObject> {
+        if (!AxerSettings.enableStorageMonitor.get()) {
+            return done("The storage monitor is off. The app turns it on with Axer.configure { enableStorageMonitor = true }.")
+        }
+        val all = storages()
+        if (all.isEmpty()) return done("No key-value stores found yet.")
+        return done(buildString {
+            all.groupBy { it.group }.forEach { (group, stores) ->
+                appendLine("== $group ==")
+                stores.forEach { s ->
+                    append("${s.id} · ${s.name}")
+                    s.entryCount?.let { append(" · $it keys") }
+                    when {
+                        !s.isEditable && s.isDeletable -> append(" · delete only")
+                        !s.isEditable -> append(" · read-only")
+                    }
+                    if (s.isSecure) append(" · secure")
+                    appendLine()
+                    s.note?.let { appendLine("    $it") }
+                }
+            }
+            if (!AxerSettings.enableSecureStorageMonitor.get()) {
+                append("Keychain and Android Keystore are hidden (enableSecureStorageMonitor is off).")
+            }
+        }.trimEnd())
+    }
+
+    private suspend fun getStorage(args: McpArgs): List<JsonObject> {
+        val store = findStore(args.requireString("store"))
+        val query = args.string("query")?.lowercase()
+        val limit = args.int("limit", 200, 1, 1000)
+        val offset = args.int("offset", 0, 0)
+        val maxChars = args.int("max_chars", 500, 1)
+        val reveal = args.bool("reveal_secrets", false)
+        val matching = storeEntries(store).filter { e ->
+            query == null || (e.title ?: e.key).lowercase().contains(query) || e.value?.lowercase()?.contains(query) == true
+        }
+        val page = matching.drop(offset).take(limit)
+        return done(buildString {
+            appendLine("${store.name} (${store.group}, ${store.id}): ${matching.size} keys" + if (query != null) " matching" else "")
+            page.forEach { e ->
+                append("${e.title ?: e.key} [${e.type.label}]")
+                if (e.title != null) append(" key=${e.key}")
+                append(" = ")
+                appendLine(
+                    when {
+                        e.isLocked -> "🔒 locked (needs Face ID / passcode on the device)"
+                        e.value == null -> "null"
+                        store.isSecure && !reveal && e.type != StorageValueType.KEY -> "•••• (${e.value.length} chars, pass reveal_secrets=true)"
+                        else -> e.value.cut(maxChars)
+                    }
+                )
+                e.details.forEach { appendLine("    ${it.name}: ${it.value}") }
+            }
+            if (offset + page.size < matching.size) append("[${matching.size - offset - page.size} more. Call again with offset=${offset + page.size}.]")
+        }.trimEnd())
+    }
+
+    private suspend fun getStorageHistory(args: McpArgs): List<JsonObject> {
+        val store = args.string("store")?.let { findStore(it) }
+        val key = args.string("key")?.lowercase()
+        val limit = args.int("limit", 100, 1, 2000)
+        val maxChars = args.int("max_chars", 300, 1)
+        val changes = provider.getStorageHistory(store?.id).awaitData()
+            .filter { key == null || it.key.lowercase().contains(key) }
+        if (changes.isEmpty()) return done("No changes recorded" + (store?.let { " for ${it.name}" } ?: "") + ".")
+        val secure = storages().filter { it.isSecure }.map { it.id }.toSet()
+        val shown = changes.takeLast(limit)
+        return done(buildString {
+            if (shown.size < changes.size) appendLine("[${changes.size - shown.size} older changes not shown.]")
+            shown.forEach { appendLine(it.describe(maxChars, masked = it.storeId in secure)) }
+        }.trimEnd())
+    }
+
+    private suspend fun waitForStorageChange(args: McpArgs): List<JsonObject> {
+        val store = args.string("store")?.let { findStore(it) }
+        val key = args.string("key")?.lowercase()
+        val timeout = args.int("timeout_seconds", 30, 1, 300)
+        val seen = provider.getStorageHistory(null).awaitData().maxOfOrNull { it.id } ?: 0
+        val found = withTimeoutOrNull(timeout * 1000L) {
+            provider.getStorageHistory(store?.id)
+                .mapNotNull { (it as? DataState.Success)?.data }
+                .mapNotNull { list -> list.firstOrNull { it.id > seen && (key == null || it.key.lowercase().contains(key)) } }
+                .first()
+        } ?: throw ToolFailure("No matching change within $timeout s.")
+        return done(found.describe(2000, masked = store?.isSecure == true))
+    }
+
+    private suspend fun setStorageValue(args: McpArgs): List<JsonObject> {
+        val store = findStore(args.requireString("store"))
+        val key = args.requireString("key")
+        val value = args.string("value") ?: ""
+        val type = args.string("type")?.let { name ->
+            StorageValueType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) && it.isEditable }
+                ?: throw ToolFailure("type must be one of ${StorageValueType.entries.filter { it.isEditable }.joinToString { it.name.lowercase() }}")
+        } ?: storeEntries(store).firstOrNull { it.key == key }?.type?.takeIf { it.isEditable } ?: StorageValueType.STRING
+        provider.setStorageValue(StorageEdit(store.id, key, type, value)).getOrElse { throw ToolFailure(it.message ?: "Write failed") }
+        return done("${store.name}: $key = $value (${type.label}).")
+    }
+
+    private suspend fun deleteStorageKey(args: McpArgs): List<JsonObject> {
+        val store = findStore(args.requireString("store"))
+        val key = args.requireString("key")
+        provider.deleteStorageKey(store.id, key).getOrElse { throw ToolFailure(it.message ?: "Delete failed") }
+        return done("${store.name}: $key deleted.")
+    }
+
+    private fun StorageChange.describe(maxChars: Int, masked: Boolean): String {
+        fun side(type: StorageValueType?, value: String?) = when {
+            type == null -> "∅"
+            masked && value != null -> "••••"
+            else -> "${value?.cut(maxChars) ?: "null"} [${type.label}]"
+        }
+        val action = when {
+            isAdded -> "added"
+            isRemoved -> "removed"
+            else -> "changed"
+        }
+        return "#$id ${formatClock(time)} $storeName · $key $action: ${side(oldType, oldValue)} → ${side(newType, newValue)}"
+    }
+
+    private fun String.cut(max: Int) = if (length <= max) this else take(max) + "… [${length - max} more chars]"
+
+    private fun formatClock(time: Long): String =
+        java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date(time))
 
     // endregion
 

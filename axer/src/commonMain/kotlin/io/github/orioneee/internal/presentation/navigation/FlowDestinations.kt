@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.Dataset
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.orioneee.axer.generated.resources.Res
@@ -11,6 +12,7 @@ import io.github.orioneee.axer.generated.resources.database
 import io.github.orioneee.axer.generated.resources.exceptions
 import io.github.orioneee.axer.generated.resources.logs
 import io.github.orioneee.axer.generated.resources.requests
+import io.github.orioneee.axer.generated.resources.storage
 import org.jetbrains.compose.resources.StringResource
 
 internal enum class FlowDestinations(
@@ -37,5 +39,10 @@ internal enum class FlowDestinations(
         icon = Icons.Outlined.Dataset,
         label = Res.string.database,
         route = Routes.DATABASE_FLOW.route
+    ),
+    STORAGE_FLOW(
+        icon = Icons.Outlined.Inventory2,
+        label = Res.string.storage,
+        route = Routes.STORAGE_FLOW.route
     ),
 }

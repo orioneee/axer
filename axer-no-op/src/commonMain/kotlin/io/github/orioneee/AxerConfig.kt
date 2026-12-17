@@ -6,6 +6,8 @@ class AxerConfig {
     var enableExceptionMonitor: Boolean = false
     var enableLogMonitor: Boolean = false
     var enableDatabaseMonitor: Boolean = false
+    var enableStorageMonitor: Boolean = false
+    var enableSecureStorageMonitor: Boolean = false
     var isRecordingLogs: Boolean = false
     var isSendNotification: Boolean = true
     var appName: String? = null

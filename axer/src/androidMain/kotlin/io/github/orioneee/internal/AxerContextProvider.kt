@@ -1,5 +1,7 @@
 package io.github.orioneee.internal
 
+import io.github.orioneee.internal.storage.kv.StorageMonitor
+
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
@@ -13,6 +15,9 @@ import android.net.Uri
 internal class AxerContextProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         context?.let(AxerAppContext::init)
+        // Watch SharedPreferences from the start, so the Storage tab's history has the app's
+        // first writes too. Only launches a background coroutine.
+        StorageMonitor.start()
         return true
     }
 

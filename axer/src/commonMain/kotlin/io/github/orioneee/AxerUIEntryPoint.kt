@@ -106,6 +106,9 @@ class AxerUIEntryPoint {
                 if (enabledFeathers.isEnabledDatabase) {
                     destinations.add(FlowDestinations.DATABASE_FLOW)
                 }
+                if (enabledFeathers.isEnabledStorage) {
+                    destinations.add(FlowDestinations.STORAGE_FLOW)
+                }
                 destinations.toList()
             }
             val snackbarHostState = remember { SnackbarHostState() }

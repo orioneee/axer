@@ -32,6 +32,8 @@ dependencyResolutionManagement {
 }
 include(":axer")
 include(":axer-no-op")
+include(":axer-datastore")
+include(":axer-datastore-no-op")
 include(":sample:composeApp")
 include(":axer-remote-debugger")
 include(":axer-web")

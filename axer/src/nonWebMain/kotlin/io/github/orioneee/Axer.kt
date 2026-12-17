@@ -2,6 +2,8 @@
 
 package io.github.orioneee
 
+import io.github.orioneee.internal.storage.kv.StorageMonitor
+
 import io.github.aakira.napier.LogLevel
 import io.github.orioneee.internal.processors.LogProcessor
 import io.github.orioneee.internal.logger.PlatformLogger
@@ -12,6 +14,11 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 object Axer {
+    init {
+        // Watch key-value stores from the first use of Axer (Android starts earlier, at launch).
+        StorageMonitor.start()
+    }
+
     val ktorPlugin = AxerPlugin
 
     fun recordException(

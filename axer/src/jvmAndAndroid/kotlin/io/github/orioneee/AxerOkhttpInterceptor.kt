@@ -5,6 +5,7 @@ import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.extentions.isValidImage
 import io.github.orioneee.internal.extentions.toBodyType
 import io.github.orioneee.internal.logger.getSavableError
+import io.github.orioneee.internal.okhttp.OkHttpWebSocketLink
 import io.github.orioneee.internal.processors.RecordHandle
 import io.github.orioneee.internal.processors.RequestProcessor
 import io.github.orioneee.internal.processors.SessionManager

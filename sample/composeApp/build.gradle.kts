@@ -14,10 +14,12 @@ plugins {
 }
 
 val noOpJarTask = project(":axer-no-op").tasks.named<Jar>("jvmJar")
+val dataStoreNoOpJarTask = project(":axer-datastore-no-op").tasks.named<Jar>("jvmJar")
 
 val relocatedNoOpJar = tasks.register<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("relocateNoOpJar") {
     archiveClassifier.set("no-op-relocated")
     from(noOpJarTask.map { zipTree(it.archiveFile) })
+    from(dataStoreNoOpJarTask.map { zipTree(it.archiveFile) })
     relocate("io.github.orioneee", "io.github.orioneee_no_op")
 }
 
@@ -63,6 +65,7 @@ kotlin {
             implementation(libs.coil.network.ktor3)
 
             implementation(project(":axer"))
+            implementation(project(":axer-datastore"))
 
         }
 

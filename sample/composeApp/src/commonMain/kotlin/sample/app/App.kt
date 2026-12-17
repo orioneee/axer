@@ -246,7 +246,10 @@ fun App() {
     val database: SampleDatabase = koinInject()
     Axer.configure {
         isSendNotification = true
+        // Keychain (iOS) and Keystore (Android) are off unless asked for: the sample wants them.
+        enableSecureStorageMonitor = true
     }
+    remember { SampleStores.register() }
     App(
         client = client,
         database = database,
@@ -541,6 +544,37 @@ internal fun App(
                             }) { Text("Counts") }
                     }
                 }
+                /** ─── Key-value storage ───────────────────────────────────────── **/
+                item {
+                    ActionCard("Storage: $platformStorageTitle") {
+                        platformStorageActions().forEach { action ->
+                            FilledTonalButton(
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                                onClick = { scope.launch { runStorageAction(action) } }
+                            ) { Text(action.title) }
+                        }
+                    }
+                }
+                item {
+                    ActionCard("Storage: DataStore") {
+                        SampleDataStore.actions.forEach { action ->
+                            FilledTonalButton(
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                                onClick = { scope.launch { runStorageAction(action) } }
+                            ) { Text(action.title) }
+                        }
+                    }
+                }
+                item {
+                    ActionCard("Storage: custom store") {
+                        SessionCache.actions.forEach { action ->
+                            FilledTonalButton(
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                                onClick = { scope.launch { runStorageAction(action) } }
+                            ) { Text(action.title) }
+                        }
+                    }
+                }
                 item {
                     ActionCard("Server") {
                         FilledTonalButton(
@@ -681,6 +715,16 @@ private fun MonitorToggles() {
             ) { Axer.configure { enableDatabaseMonitor = it } }
 
             SettingSwitch(
+                label = "Storage",
+                initialChecked = config.enableStorageMonitor
+            ) { Axer.configure { enableStorageMonitor = it } }
+
+            SettingSwitch(
+                label = "Keychain / Keystore",
+                initialChecked = config.enableSecureStorageMonitor
+            ) { Axer.configure { enableSecureStorageMonitor = it } }
+
+            SettingSwitch(
                 label = "Record Logs",
                 initialChecked = config.isRecordingLogs
             ) { Axer.configure { isRecordingLogs = it } }
@@ -722,5 +766,13 @@ private fun SettingSwitch(
             checked = checked,
             onCheckedChange = null
         )
+    }
+}
+
+private suspend fun runStorageAction(action: StorageAction) {
+    try {
+        action.run()
+    } catch (e: Exception) {
+        Axer.e("Storage", "${action.title} failed", e)
     }
 }

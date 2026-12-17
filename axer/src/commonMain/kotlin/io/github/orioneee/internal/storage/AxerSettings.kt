@@ -19,6 +19,8 @@ object AxerSettings {
     internal val enableExceptionMonitor = BooleanSettingItem(settings, "enableExceptionMonitor")
     internal val enableLogMonitor = BooleanSettingItem(settings, "enableLogMonitor")
     internal val enableDatabaseMonitor = BooleanSettingItem(settings, "enableDatabaseMonitor")
+    internal val enableStorageMonitor = BooleanSettingItem(settings, "enableStorageMonitor")
+    internal val enableSecureStorageMonitor = BooleanSettingItem(settings, "enableSecureStorageMonitor", false)
     internal val isRecordingLogs = BooleanSettingItem(settings, "isRecordingLogs")
     internal val isSendNotification = BooleanSettingItem(settings, "isSendNotification", true)
 
@@ -43,6 +45,8 @@ object AxerSettings {
         config.enableExceptionMonitor = enableExceptionMonitor.get()
         config.enableLogMonitor = enableLogMonitor.get()
         config.enableDatabaseMonitor = enableDatabaseMonitor.get()
+        config.enableStorageMonitor = enableStorageMonitor.get()
+        config.enableSecureStorageMonitor = enableSecureStorageMonitor.get()
         config.isRecordingLogs = isRecordingLogs.get()
         config.isSendNotification = isSendNotification.get()
     }
@@ -52,6 +56,8 @@ object AxerSettings {
         enableExceptionMonitor.set(config.enableExceptionMonitor)
         enableLogMonitor.set(config.enableLogMonitor)
         enableDatabaseMonitor.set(config.enableDatabaseMonitor)
+        enableStorageMonitor.set(config.enableStorageMonitor)
+        enableSecureStorageMonitor.set(config.enableSecureStorageMonitor)
         isRecordingLogs.set(config.isRecordingLogs)
         isSendNotification.set(config.isSendNotification)
     }

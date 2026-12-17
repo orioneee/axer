@@ -28,6 +28,7 @@
   - [📋 Logger](#logger)
   - [⚠️ Exception Handling](#exception-handling)
   - [🗄️ Room Database Inspection](#room-database-inspection)
+  - [🔑 Key-Value Storage](#key-value-storage)
 - [⚙️ Runtime Configuration](#runtime-configuration)
 - [🍏 iOS Limitations](#ios-limitations)
 - [💭 Inspiration](#inspiration)
@@ -70,6 +71,7 @@
 - Monitor **HTTP requests** with deep inspection and redaction capabilities (Ktor/OkHttp supported)
 - Record and inspect **exceptions** (both fatal and non-fatal), and customize crash handling
 - View and edit **Room databases** in real time, run custom queries, and manage multiple DBs
+- Browse and edit **key-value storage** (SharedPreferences, UserDefaults, DataStore, Keychain, Keystore) with a change history
 - Capture and display **logs**, powered by [Napier](https://github.com/AAkira/Napier)
 - Use all these features locally or remotely via the **Remote Debugger** app
 
@@ -246,6 +248,33 @@ val client = OkHttpClient.Builder()
   .build()
 ```
 
+#### WebSockets
+
+WebSocket connections show up in the request list with their status (open, closed, failed),
+message counts and lifetime; the request's **Messages** tab shows every frame as a chat timeline.
+
+**Ktor**: nothing to add. Install `WebSockets` next to `Axer.ktorPlugin` and every `webSocket { }` session is recorded:
+
+```kotlin
+val client = HttpClient {
+  install(WebSockets)
+  install(Axer.ktorPlugin)
+}
+client.webSocket("wss://echo.websocket.org") {
+  send("hello")
+  val reply = incoming.receive()
+}
+```
+
+**OkHttp**: open sockets through `Axer.okHttpWebSocketFactory(client)` instead of the client itself:
+
+```kotlin
+val sockets = Axer.okHttpWebSocketFactory(client)
+val socket = sockets.newWebSocket(Request.Builder().url("wss://echo.websocket.org").build(), listener)
+```
+
+Each connection keeps its last 2000 messages (10 MB); messages larger than `maxBodySize` are cut.
+
 #### JVM Window
 
 Display the Axer UI in your JVM app:
@@ -409,6 +438,60 @@ Only required setup:
 
 ---
 
+### Key-Value Storage
+
+The **Storage** tab lists the app's key-value stores, lets you edit, add and delete values (Boolean
+values toggle in place), and records every change since app start as a diff (−old / +new), per store
+or for all stores at once. It works in the app, in the remote debugger and over MCP.
+
+Found without any setup:
+
+| Platform | Stores |
+|----------|--------|
+| Android  | Every SharedPreferences file (`shared_prefs/*.xml`); Android Keystore keys* |
+| iOS      | Standard `UserDefaults` and suites written by the app; Keychain passwords* |
+
+\* Secure stores are off by default: turn them on with `enableSecureStorageMonitor = true`.
+Keystore keys can't be read, even by the app, so Axer lists their properties (algorithm, size,
+purposes, StrongBox/TEE, user authentication) and can delete them. Keychain items behind Face ID are
+shown locked and read only when you tap **Reveal**.
+
+Register anything else:
+
+```kotlin
+// Jetpack DataStore (Preferences), with the axer-datastore artifact
+Axer.registerDataStore("settings", context.dataStore)
+
+// EncryptedSharedPreferences: the file only holds ciphertext, register the instance to see values
+Axer.registerSharedPreferences("secure_prefs", encryptedPrefs)
+
+// java.util.prefs on desktop (it is shared by every Java app, so nothing is found by itself)
+Axer.registerPreferences("Settings", Preferences.userRoot().node("com/example/app"))
+
+// A UserDefaults suite before its first write, or one shared through an app group
+Axer.registerUserDefaults("group.com.example.shared")
+
+// Anything else: MMKV, an in-memory cache, your own wrapper
+Axer.registerKeyValueStore(object : AxerKeyValueStore {
+  override val name = "Session cache"
+  override val entries: Flow<Map<String, Any?>> = cache.state
+  override suspend fun set(key: String, value: Any) = cache.put(key, value)
+  override suspend fun remove(key: String) = cache.remove(key)
+})
+```
+
+DataStore support lives in its own artifact so `axer` does not pull DataStore into your app:
+
+```kotlin
+implementation("io.github.orioneee:axer-datastore:{{AXER_VERSION}}")
+// release builds
+implementation("io.github.orioneee:axer-datastore-no-op:{{AXER_VERSION}}")
+```
+
+Only Preferences DataStore can be shown: a Proto DataStore's schema is known only to the app.
+
+---
+
 ## Runtime Configuration
 
 Enable/disable monitoring options at runtime (all enabled by default):
@@ -419,6 +502,8 @@ Axer.configure {
   enableExceptionMonitor = true
   enableLogMonitor = true
   enableDatabaseMonitor = true
+  enableStorageMonitor = true
+  enableSecureStorageMonitor = false // Keychain / Android Keystore
 }
 ```
 

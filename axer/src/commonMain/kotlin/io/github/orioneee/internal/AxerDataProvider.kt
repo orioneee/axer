@@ -1,5 +1,9 @@
 package io.github.orioneee.internal
 
+import io.github.orioneee.internal.domain.storage.StorageEntry
+import io.github.orioneee.internal.domain.storage.StorageEdit
+import io.github.orioneee.internal.domain.storage.StorageChange
+import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
 import io.github.orioneee.internal.domain.database.DatabaseData
 import io.github.orioneee.internal.domain.database.DatabaseWrapped
 import io.github.orioneee.internal.domain.database.EditableRowItem
@@ -35,6 +39,16 @@ interface AxerDataProvider {
     fun getAllExceptions(): Flow<DataState<List<AxerException>>>
     suspend fun getSessionEventsByException(id: Long): Result<SessionException>
     suspend fun deleteAllExceptions(): Result<Unit>
+
+    fun getStorages(): Flow<DataState<List<KeyValueStoreInfo>>>
+    fun getStorageEntries(storeId: String): Flow<DataState<List<StorageEntry>>>
+    /** Changes seen this session, oldest first; all stores when [storeId] is null. */
+    fun getStorageHistory(storeId: String?): Flow<DataState<List<StorageChange>>>
+    suspend fun setStorageValue(edit: StorageEdit): Result<Unit>
+    suspend fun deleteStorageKey(storeId: String, key: String): Result<Unit>
+    /** Reads a locked value (a Keychain item behind Face ID), asking the user if needed. */
+    suspend fun revealStorageValue(storeId: String, key: String): Result<StorageEntry>
+    suspend fun clearStorageHistory(): Result<Unit>
 
     fun getAllLogs(): Flow<DataState<List<LogLine>>>
     suspend fun deleteAllLogs(): Result<Unit>

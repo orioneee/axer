@@ -12,6 +12,7 @@ import io.github.orioneee.internal.presentation.navigation.database.DatabaseMobi
 import io.github.orioneee.internal.presentation.screens.ExceptionEntryPoint
 import io.github.orioneee.internal.presentation.screens.RequestsEntryPoint
 import io.github.orioneee.internal.presentation.screens.logView.LogViewScreen
+import io.github.orioneee.internal.presentation.screens.storage.StorageEntryPoint
 
 internal class MainNavigation {
     @Composable
@@ -38,6 +39,9 @@ internal class MainNavigation {
             }
             composable(Routes.DATABASE_FLOW.route) {
                 DatabaseMobileNavigation().Host(rememberNavController())
+            }
+            composable(Routes.STORAGE_FLOW.route) {
+                StorageEntryPoint.Content()
             }
         }
     }

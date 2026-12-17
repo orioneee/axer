@@ -1,0 +1,77 @@
+plugins {
+    alias(libs.plugins.multiplatform)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
+    alias(libs.plugins.maven.publish)
+}
+
+val axerVersion: String by project
+val libraryVersion = axerVersion
+
+version = libraryVersion
+
+kotlin {
+    jvmToolchain(21)
+
+    android {
+        namespace = "io.github.orioneee.axer.datastore.noop"
+        compileSdk {
+            version = release(libs.versions.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+            }
+        }
+        minSdk = libs.versions.minSdk.get().toInt()
+    }
+    jvm()
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":axer-no-op"))
+            api(libs.androidx.datastore.preferences.core)
+        }
+    }
+}
+
+val isLocal = rootProject.file("local.properties").let { file ->
+    file.exists() && file.readLines().any { it.replace(" ", "") == "isLocal=true" }
+}
+
+mavenPublishing {
+    if (!isLocal) {
+        publishToMavenCentral()
+        signAllPublications()
+    }
+
+    coordinates(
+        groupId = "io.github.orioneee",
+        artifactId = "axer-datastore-no-op",
+        version = libraryVersion,
+    )
+
+    pom {
+        name = "Axer DataStore no-op"
+        description = "No-op counterpart of axer-datastore for release builds."
+        inceptionYear = "2025"
+        url = "https://github.com/orioneee/Axer"
+        licenses {
+            license {
+                name = "The Apache License, Version 2.0"
+                url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+                distribution = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+            }
+        }
+        developers {
+            developer {
+                id = "orioneee"
+                name = "Danylo Perepeluk"
+                url = "https://github.com/orioneee"
+            }
+        }
+        scm {
+            url = "https://github.com/orioneee/Axer"
+            connection = "scm:git:git://github.com/orioneee/Axer.git"
+            developerConnection = "scm:git:ssh://git@github.com/orioneee/Axer.git"
+        }
+    }
+}

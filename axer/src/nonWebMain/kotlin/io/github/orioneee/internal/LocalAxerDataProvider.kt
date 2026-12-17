@@ -13,6 +13,11 @@ import io.github.orioneee.internal.domain.exceptions.SessionException
 import io.github.orioneee.internal.domain.logs.LogLine
 import io.github.orioneee.internal.domain.other.AxerServerStatus
 import io.github.orioneee.internal.domain.other.DataState
+import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
+import io.github.orioneee.internal.domain.storage.StorageChange
+import io.github.orioneee.internal.domain.storage.StorageEdit
+import io.github.orioneee.internal.domain.storage.StorageEntry
+import io.github.orioneee.internal.storage.kv.StorageMonitor
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.catch
 import io.github.orioneee.internal.domain.other.EnabledFeathers
@@ -131,6 +136,31 @@ internal class LocalAxerDataProvider(
             return Result.failure(e)
         }
     }
+
+    override fun getStorages(): Flow<DataState<List<KeyValueStoreInfo>>> =
+        StorageMonitor.stores().asDataState()
+
+    override fun getStorageEntries(storeId: String): Flow<DataState<List<StorageEntry>>> =
+        StorageMonitor.entries(storeId).asDataState()
+
+    override fun getStorageHistory(storeId: String?): Flow<DataState<List<StorageChange>>> =
+        StorageMonitor.history
+            .map { all -> if (storeId == null) all else all.filter { it.storeId == storeId } }
+            .asDataState()
+
+    override suspend fun setStorageValue(edit: StorageEdit): Result<Unit> = runCatching {
+        StorageMonitor.set(edit.storeId, edit.key, edit.type, edit.value)
+    }
+
+    override suspend fun deleteStorageKey(storeId: String, key: String): Result<Unit> = runCatching {
+        StorageMonitor.remove(storeId, key)
+    }
+
+    override suspend fun revealStorageValue(storeId: String, key: String): Result<StorageEntry> = runCatching {
+        StorageMonitor.reveal(storeId, key)
+    }
+
+    override suspend fun clearStorageHistory(): Result<Unit> = runCatching { StorageMonitor.clearHistory() }
 
     override fun getAllLogs(): Flow<DataState<List<LogLine>>> =
         logDao.getAll().map {
@@ -288,14 +318,16 @@ internal class LocalAxerDataProvider(
             AxerSettings.enableRequestMonitor.asFlow(),
             AxerSettings.enableExceptionMonitor.asFlow(),
             AxerSettings.enableLogMonitor.asFlow(),
-            AxerSettings.enableDatabaseMonitor.asFlow()
-        ) { request, exception, log, database ->
+            AxerSettings.enableDatabaseMonitor.asFlow(),
+            AxerSettings.enableStorageMonitor.asFlow(),
+        ) { request, exception, log, database, storage ->
             EnabledFeathers(
                 isEnabledRequests = request,
                 isEnabledExceptions = exception,
                 isEnabledLogs = log,
                 isEnabledDatabase = database,
-                isReadOnly = false
+                isReadOnly = false,
+                isEnabledStorage = storage,
             )
         }.map {
             DataState.Success(it)
@@ -319,3 +351,8 @@ private fun <T> Flow<DataState<T>>.inspectorErrors(): Flow<DataState<T>> = catch
     io.github.orioneee.internal.snackbarProcessor.SnackBarController.showSnackBar(text = message)
     emit(DataState.Error(message))
 }
+
+private fun <T> Flow<T>.asDataState(): Flow<DataState<T>> =
+    map<T, DataState<T>> { DataState.Success(it) }
+        .onStart { emit(DataState.Loading()) }
+        .catch { e -> emit(DataState.Error(e.message ?: e.toString())) }

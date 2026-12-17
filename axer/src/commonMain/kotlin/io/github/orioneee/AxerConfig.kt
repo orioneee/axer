@@ -5,6 +5,15 @@ class AxerConfig {
     var enableExceptionMonitor: Boolean = false
     var enableLogMonitor: Boolean = false
     var enableDatabaseMonitor: Boolean = false
+
+    /** The Storage tab: SharedPreferences, UserDefaults and registered key-value stores, with their change history. */
+    var enableStorageMonitor: Boolean = false
+
+    /**
+     * Keychain items (iOS) and Android Keystore keys in the Storage tab. Off unless turned on:
+     * Keychain values are secrets.
+     */
+    var enableSecureStorageMonitor: Boolean = false
     var isRecordingLogs: Boolean = false
     var isSendNotification: Boolean = true
 

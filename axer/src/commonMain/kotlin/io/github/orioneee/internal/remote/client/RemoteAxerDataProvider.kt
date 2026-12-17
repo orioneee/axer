@@ -1,5 +1,9 @@
 package io.github.orioneee.internal.remote.client
 
+import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
+import io.github.orioneee.internal.domain.storage.StorageChange
+import io.github.orioneee.internal.domain.storage.StorageEdit
+import io.github.orioneee.internal.domain.storage.StorageEntry
 import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
 import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
 
@@ -286,6 +290,40 @@ class RemoteAxerDataProvider(
             sorter = { it.sortedByDescending { it.time } }
         )
 
+
+    override fun getStorages(): Flow<DataState<List<KeyValueStoreInfo>>> =
+        webSocketFlow("/ws/storage")
+
+    override fun getStorageEntries(storeId: String): Flow<DataState<List<StorageEntry>>> =
+        webSocketFlow("/ws/storage/entries?id=${storeId.encodeURLParameter()}")
+
+    override fun getStorageHistory(storeId: String?): Flow<DataState<List<StorageChange>>> =
+        webSocketFlow("/ws/storage/history" + (storeId?.let { "?id=${it.encodeURLParameter()}" } ?: ""))
+
+    override suspend fun setStorageValue(edit: StorageEdit): Result<Unit> =
+        storageRequest("/storage/value", edit)
+
+    override suspend fun deleteStorageKey(storeId: String, key: String): Result<Unit> =
+        storageRequest("/storage/delete", StorageEdit(storeId, key))
+
+    override suspend fun revealStorageValue(storeId: String, key: String): Result<StorageEntry> =
+        safeRequest {
+            client.post("$serverUrl/storage/reveal") {
+                contentType(ContentType.Application.Json)
+                setBody(StorageEdit(storeId, key))
+            }
+        }
+
+    override suspend fun clearStorageHistory(): Result<Unit> =
+        safeRequest<String> { client.delete("$serverUrl/storage/history") }.map { }
+
+    private suspend fun storageRequest(path: String, edit: StorageEdit): Result<Unit> =
+        safeRequest<String> {
+            client.post("$serverUrl$path") {
+                contentType(ContentType.Application.Json)
+                setBody(edit)
+            }
+        }.map { }
 
     override suspend fun deleteAllLogs(): Result<Unit> {
         return safeRequest<String> {

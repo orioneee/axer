@@ -1,5 +1,6 @@
 package io.github.orioneee
 
+import io.github.orioneee.internal.remote.server.storageModule
 import androidx.compose.material3.SnackbarDuration
 import io.github.orioneee.axer.generated.resources.Res
 import io.github.orioneee.axer.generated.resources.axer_already_running
@@ -156,14 +157,16 @@ private fun getEntity(
     exceptions: Boolean,
     logs: Boolean,
     database: Boolean,
-    isReadOnly: Boolean
+    isReadOnly: Boolean,
+    storage: Boolean,
 ): EnabledFeathers {
     return EnabledFeathers(
         isEnabledRequests = requests,
         isEnabledExceptions = exceptions,
         isEnabledLogs = logs,
         isEnabledDatabase = database,
-        isReadOnly = isReadOnly
+        isReadOnly = isReadOnly,
+        isEnabledStorage = storage,
     )
 }
 
@@ -303,6 +306,7 @@ internal fun CoroutineScope.getKtorServer(
     val isEnabledExceptions = AxerSettings.enableExceptionMonitor.asFlow()
     val isEnabledLogs = AxerSettings.enableLogMonitor.asFlow()
     val isEnabledDatabase = AxerSettings.enableDatabaseMonitor.asFlow()
+    val isEnabledStorage = AxerSettings.enableStorageMonitor.asFlow()
     val myJson = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -431,6 +435,12 @@ internal fun CoroutineScope.getKtorServer(
                 onAddClient = ::onAddClient,
                 onRemoveClient = ::onRemoveClient,
             )
+            storageModule(
+                isEnabledStorage = isEnabledStorage,
+                readOnly = readOnly,
+                onAddClient = ::onAddClient,
+                onRemoveClient = ::onRemoveClient,
+            )
 
             get("/isAxerServer") {
                 try {
@@ -483,7 +493,8 @@ internal fun CoroutineScope.getKtorServer(
                         exceptions = isEnabledExceptions.first(),
                         logs = isEnabledLogs.first(),
                         database = isEnabledDatabase.first(),
-                        isReadOnly = readOnly
+                        isReadOnly = readOnly,
+                        storage = isEnabledStorage.first(),
                     )
                 )
                 onAddClient(call)
@@ -493,9 +504,10 @@ internal fun CoroutineScope.getKtorServer(
                         isEnabledRequests,
                         isEnabledExceptions,
                         isEnabledLogs,
-                        isEnabledDatabase
-                    ) { requests, exceptions, logs, database ->
-                        getEntity(requests, exceptions, logs, database, readOnly)
+                        isEnabledDatabase,
+                        isEnabledStorage,
+                    ) { requests, exceptions, logs, database, storage ->
+                        getEntity(requests, exceptions, logs, database, readOnly, storage)
                     }.collect { feathers ->
                         sendSerialized(feathers)
                     }

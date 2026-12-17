@@ -8,7 +8,9 @@ data class EnabledFeathers(
     val isEnabledExceptions: Boolean,
     val isEnabledLogs: Boolean,
     val isEnabledDatabase: Boolean,
-    val isReadOnly: Boolean
+    val isReadOnly: Boolean,
+    // Absent from older servers, which have no Storage tab.
+    val isEnabledStorage: Boolean = false,
 ){
     companion object {
         val Default = EnabledFeathers(
@@ -16,7 +18,8 @@ data class EnabledFeathers(
             isEnabledExceptions = true,
             isEnabledLogs = true,
             isEnabledDatabase = true,
-            isReadOnly = false
+            isReadOnly = false,
+            isEnabledStorage = true,
         )
     }
 }
