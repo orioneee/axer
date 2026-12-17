@@ -18,3 +18,6 @@ Pods/
 *yarn.lock
 axer-remote-debugger/debug/**
 axer-remote-debugger/release/**
+
+# Dokka output (axer/build.gradle.kts: basePublicationsDirectory)
+/docs/
