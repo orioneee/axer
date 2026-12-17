@@ -39,12 +39,18 @@
 ---
 
 <div align="center">
-  <!-- GIFs: 4 in one line -->
+  <!-- Mobile: 4 in one line -->
   <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px;">
     <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/requests_mobile.jpg" width="22%" />
+    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/request_details_mobile.jpg" width="22%" />
+    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/websocket_mobile.jpg" width="22%" />
     <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/exceptions_mobile.jpg" width="22%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/server_info_mobile.jpg" width="22%" />
+  </div>
+  <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_mobile.jpg" width="22%" />
     <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_mobile.jpg" width="22%" />
+    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_mobile.jpg" width="22%" />
+    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/server_info_mobile.jpg" width="22%" />
   </div>
 
   <!-- Screenshots: 2 per line -->
@@ -59,6 +65,10 @@
   <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
     <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_view.png" width="45%" />
     <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_query.png" width="45%" />
+  </div>
+  <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage.png" width="45%" />
+    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_history.png" width="45%" />
   </div>
 </div>
 
@@ -108,6 +118,10 @@ Axer now features **remote debugging**! You can run the Axer debugger app on you
 
 > **⚠️ On MacOS:**  
 > If you see a warning about "unsigned" applications when launching the remote debugger, see the [Opening Unsigned Applications on macOS Sequoia](https://wiki.hacks.guide/wiki/Open_unsigned_applications_on_macOS_Sequoia) section below.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/orioneee/Axer/refs/heads/main/sample/screenshots/device_list.png" width="70%" />
+</p>
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/orioneee/Axer/refs/heads/main/sample/screenshots/remote_debugger_android.jpg" width="22%" />
@@ -361,6 +375,12 @@ Axer logging is powered by [Napier](https://github.com/AAkira/Napier).
 
 Axer captures fatal crashes and manually recorded exceptions.
 
+<p align="center">
+  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/exceptions_mobile.jpg" width="22%" />
+  &nbsp;
+  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/exception_details_mobile.jpg" width="22%" />
+</p>
+
 #### Fatal Crash Handling
 
 Install the error handler on your main thread:
@@ -443,6 +463,13 @@ Only required setup:
 The **Storage** tab lists the app's key-value stores, lets you edit, add and delete values (Boolean
 values toggle in place), and records every change since app start as a diff (−old / +new), per store
 or for all stores at once. It works in the app, in the remote debugger and over MCP.
+
+<p align="center">
+  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_prefs_mobile.jpg" width="22%" />
+  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_history_mobile.jpg" width="22%" />
+  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_datastore_mobile.jpg" width="22%" />
+  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_keystore_mobile.jpg" width="22%" />
+</p>
 
 Found without any setup:
 

@@ -65,7 +65,7 @@ internal fun Route.databaseModule(
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, e.stackTraceToString()))
+            close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, "Internal error"))
         } finally {
             onRemoveClient(call)
         }
@@ -227,7 +227,7 @@ internal fun Route.databaseModule(
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, e.stackTraceToString()))
+            close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, "Internal error"))
         }
         reader.axerDriver.changeDataFlow
             .onEach {
@@ -236,7 +236,7 @@ internal fun Route.databaseModule(
                         sendSerialized(getTableInfo())
                     } catch (e: Exception) {
                         e.printStackTrace()
-                        close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, e.stackTraceToString()))
+                        close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, "Internal error"))
                     }
                 }
             }
@@ -246,7 +246,7 @@ internal fun Route.databaseModule(
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, e.stackTraceToString()))
+            close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, "Internal error"))
         } finally {
             onRemoveClient(call)
         }
@@ -266,7 +266,7 @@ internal fun Route.databaseModule(
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, e.stackTraceToString()))
+            close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, "Internal error"))
         } finally {
             onRemoveClient(call)
         }
@@ -440,5 +440,5 @@ private suspend fun DefaultWebSocketServerSession.handleError(file: String, e: T
             error = message
         )
     )
-    close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, e.stackTraceToString()))
+    close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, "Internal error"))
 }

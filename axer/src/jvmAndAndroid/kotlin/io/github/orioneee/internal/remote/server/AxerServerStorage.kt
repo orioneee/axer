@@ -117,7 +117,7 @@ private suspend inline fun <reified T> DefaultWebSocketServerSession.stream(
             source().collect { sendSerialized<T>(it) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, e.message ?: "Storage error"))
+            close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Storage error"))
         }
     }
     try {
