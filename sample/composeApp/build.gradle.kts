@@ -9,7 +9,8 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
 
-    id("com.github.johnrengelman.shadow") version "8.1.1"
+    // Only the ShadowJar task type is used; Shadow 9 refuses to be applied next to AGP.
+    id("com.gradleup.shadow") version "9.6.1" apply false
 }
 
 val noOpJarTask = project(":axer-no-op").tasks.named<Jar>("jvmJar")
@@ -26,7 +27,6 @@ kotlin {
     androidTarget()
     jvm()
     listOf(
-        iosX64(),
         iosArm64(),
         iosSimulatorArm64()
     ).forEach {
@@ -130,15 +130,16 @@ kotlin {
         val iosSimulatorArm64Main by getting {
             dependsOn(iosMain)
         }
-        val iosX64Main by getting {
-            dependsOn(iosMain)
-        }
     }
 }
 
 android {
     namespace = "sample.app"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
@@ -177,7 +178,6 @@ dependencies {
     add("kspAndroid", libs.androidx.room.compiler)
     add("kspJvm", libs.androidx.room.compiler)
     add("kspIosSimulatorArm64", libs.androidx.room.compiler)
-    add("kspIosX64", libs.androidx.room.compiler)
     add("kspIosArm64", libs.androidx.room.compiler)
 }
 

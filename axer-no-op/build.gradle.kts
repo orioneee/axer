@@ -2,7 +2,7 @@ import org.jetbrains.compose.internal.utils.getLocalProperty
 
 plugins {
     alias(libs.plugins.multiplatform)
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
     alias(libs.plugins.maven.publish)
 
     alias(libs.plugins.compose)
@@ -17,12 +17,19 @@ version = libraryVersion
 kotlin {
     jvmToolchain(21)
 
-    androidTarget { publishLibraryVariants("release") }
+    android {
+        namespace = "io.github.orioneee.axer"
+        compileSdk {
+            version = release(libs.versions.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+            }
+        }
+        minSdk = libs.versions.minSdk.get().toInt()
+    }
     jvm()
     listOf(
         iosArm64(),
         iosSimulatorArm64(),
-        iosX64()
     ).forEach {
         it.binaries.framework {
             baseName = "Axer"
@@ -60,9 +67,6 @@ kotlin {
         val iosSimulatorArm64Main by getting {
             dependsOn(iosMain)
         }
-        val iosX64Main by getting {
-            dependsOn(iosMain)
-        }
 
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -91,15 +95,6 @@ kotlin {
         }
     }
 
-}
-
-android {
-    namespace = "io.github.orioneee.axer"
-    compileSdk = libs.versions.compileSdk.get().toInt()
-
-    defaultConfig {
-        minSdk = libs.versions.minSdk.get().toInt()
-    }
 }
 
 val isLocal = project.getLocalProperty("isLocal") == "true"

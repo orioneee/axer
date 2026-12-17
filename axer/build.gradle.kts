@@ -4,7 +4,7 @@ import org.jetbrains.dokka.gradle.engine.parameters.VisibilityModifier
 
 plugins {
     alias(libs.plugins.multiplatform)
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
     alias(libs.plugins.kotlinx.serialization)
     alias(libs.plugins.maven.publish)
     alias(libs.plugins.compose)
@@ -29,12 +29,20 @@ kotlin {
     }
     jvmToolchain(21)
 
-    androidTarget { publishLibraryVariants("release") }
+    android {
+        namespace = "io.github.orioneee.axer"
+        compileSdk {
+            version = release(libs.versions.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+            }
+        }
+        minSdk = libs.versions.minSdk.get().toInt()
+        androidResources { enable = true }
+    }
     jvm()
     listOf(
         iosArm64(),
         iosSimulatorArm64(),
-        iosX64()
     ).forEach {
         it.binaries.framework {
             baseName = "Axer"
@@ -118,10 +126,6 @@ kotlin {
             dependsOn(iosMain)
         }
 
-        val iosX64Main by getting {
-            dependsOn(iosMain)
-        }
-
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
@@ -147,15 +151,6 @@ kotlin {
             }
         }
 
-    }
-}
-
-android {
-    namespace = "io.github.orioneee.axer"
-    compileSdk = libs.versions.compileSdk.get().toInt()
-
-    defaultConfig {
-        minSdk = libs.versions.minSdk.get().toInt()
     }
 }
 
@@ -205,7 +200,6 @@ dependencies {
     add("kspAndroid", libs.androidx.room.compiler)
     add("kspJvm", libs.androidx.room.compiler)
     add("kspIosSimulatorArm64", libs.androidx.room.compiler)
-    add("kspIosX64", libs.androidx.room.compiler)
     add("kspIosArm64", libs.androidx.room.compiler)
 }
 

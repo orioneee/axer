@@ -39,7 +39,6 @@ private class KtorRecording(val transaction: TransactionFull, val handle: Record
  * - streaming responses are observed through a separate channel;
  * - every capture step is guarded, only exceptions from `proceed` reach the caller.
  */
-@OptIn(ExperimentalTime::class)
 internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
     createClientPlugin("Axer", ::AxerKtorPluginConfig) {
         on(Send) { request ->

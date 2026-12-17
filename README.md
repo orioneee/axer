@@ -442,20 +442,20 @@ It’s inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [KtorMo
 
 | Dependency            | Version                             |
 |-----------------------|-------------------------------------|
-| Kotlin                | 2.3.20                  |
-| Compose               | 1.10.3                 |
-| Ktor                  | 3.4.2                    |
+| Kotlin                | 2.5.0                  |
+| Compose               | 1.13.0                 |
+| Ktor                  | 3.6.3                    |
 | Koin                  | 4.2.2                    |
 | Room                  | 2.8.5                    |
-| OkHttp                | 5.3.2                  |
+| OkHttp                | 5.5.1                  |
 | Napier                | 2.7.1                  |
 | kotlinx-coroutines    | 1.11.0      |
-| kotlinx-serialization | 1.11.0   |
-| kotlinx-datetime      | 0.7.1        |
+| kotlinx-serialization | 1.13.0   |
+| kotlinx-datetime      | 0.8.0        |
 | Accompanist           | 0.37.3 |
-| Coil Compose          | 3.4.0            |
-| Navigation Compose    | 2.9.2      |
-| minSdk                | 23                         |
+| Coil Compose          | 3.7.0            |
+| Navigation Compose    | 2.10.0      |
+| minSdk                | 24                         |
 ---
 
 ## 💡 Tips & Extras
