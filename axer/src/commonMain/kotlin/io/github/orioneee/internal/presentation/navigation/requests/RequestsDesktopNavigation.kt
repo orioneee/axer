@@ -1,5 +1,7 @@
 package io.github.orioneee.internal.presentation.navigation.requests
 
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,7 +37,10 @@ internal class RequestsDesktopNavigation {
             exitTransition = { fadeOut(tween(300)) },
             popEnterTransition = { fadeIn(tween(300)) },
             enterTransition = { fadeIn(tween(300)) },
-            popExitTransition = { fadeOut(tween(300)) }
+            popExitTransition = { fadeOut(tween(300)) },
+            // No predictive back: the back gesture just goes back, without previewing the screen below.
+            predictivePopEnterTransition = { EnterTransition.None },
+            predictivePopExitTransition = { ExitTransition.None }
         ) {
             composable(
                 Routes.REQUESTS_LIST.route

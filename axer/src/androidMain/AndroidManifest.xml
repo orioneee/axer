@@ -17,7 +17,9 @@
             android:icon="@mipmap/ic_launcher"
             android:label="Axer"
             android:launchMode="singleTask"
-            android:taskAffinity="io.github.orioneee.axer" />
+            android:taskAffinity="io.github.orioneee.axer"
+            android:enableOnBackInvokedCallback="false"
+            tools:targetApi="34" />
 
         <receiver
             android:name="io.github.orioneee.ClearAllRequestBroadcastReceiver"

@@ -1,5 +1,7 @@
 package io.github.orioneee.internal.presentation.navigation.database
 
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -23,7 +25,10 @@ internal class DatabaseMobileNavigation {
             exitTransition = { Animations.exitTransition },
             popEnterTransition = { Animations.popEnterTransition },
             enterTransition = { Animations.enterTransition },
-            popExitTransition = { Animations.popExitTransition }
+            popExitTransition = { Animations.popExitTransition },
+            // No predictive back: the back gesture just goes back, without previewing the screen below.
+            predictivePopEnterTransition = { EnterTransition.None },
+            predictivePopExitTransition = { ExitTransition.None }
         ) {
             composable(
                 Routes.TABLES_LIST.route

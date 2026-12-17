@@ -1,5 +1,7 @@
 package io.github.orioneee.internal.presentation.screens.storage
 
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -59,6 +61,9 @@ internal object StorageEntryPoint {
             popEnterTransition = { Animations.popEnterTransition },
             enterTransition = { Animations.enterTransition },
             popExitTransition = { Animations.popExitTransition },
+            // No predictive back: the back gesture just goes back, without previewing the screen below.
+            predictivePopEnterTransition = { EnterTransition.None },
+            predictivePopExitTransition = { ExitTransition.None },
         ) {
             composable(Routes.STORAGE_LIST.route) {
                 if (isWide) {

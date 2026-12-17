@@ -94,16 +94,16 @@ Axer is inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [KtorM
 
 ## Installation
 
-Add the dependencies to your project (`2.0.0-beta07` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
+Add the dependencies to your project (`2.0.0-beta08` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
 
 ```kotlin
-implementation("io.github.orioneee:axer:2.0.0-beta07")
+implementation("io.github.orioneee:axer:2.0.0-beta08")
 ```
 
 For production, use the no-op variant to avoid runtime overhead and source changes:
 
 ```kotlin
-implementation("io.github.orioneee:axer-no-op:2.0.0-beta07")
+implementation("io.github.orioneee:axer-no-op:2.0.0-beta08")
 ```
 
 No-op maintains the same API, so switching in/out is seamless.
@@ -577,9 +577,9 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 DataStore support lives in its own artifact so `axer` does not pull DataStore into your app:
 
 ```kotlin
-implementation("io.github.orioneee:axer-datastore:2.0.0-beta07")
+implementation("io.github.orioneee:axer-datastore:2.0.0-beta08")
 // release builds
-implementation("io.github.orioneee:axer-datastore-no-op:2.0.0-beta07")
+implementation("io.github.orioneee:axer-datastore-no-op:2.0.0-beta08")
 ```
 
 Only Preferences DataStore can be shown: a Proto DataStore's schema is known only to the app.
