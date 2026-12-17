@@ -42,10 +42,14 @@ internal suspend fun inspectText(text: String, raw: Boolean, jsonHint: Boolean):
     val first = text.firstOrNull { !it.isWhitespace() && it != '\uFEFF' }
     var notice: String? = null
     if (!raw && (jsonHint || first == '{' || first == '[')) {
+        val decoded = decodeUnicodeEscapes(text)
         try {
-            return InspectorDocument(text, JsonIndex(text).parse())
+            return InspectorDocument(decoded, JsonIndex(decoded).parse())
         } catch (e: InvalidJson) {
-            notice = "Invalid JSON at character ${e.position + 1} · showing original text"
+            // Decoding keeps the JSON exactly as valid, but moves positions: report the original's.
+            val position = if (decoded === text) e.position
+                else runCatching { JsonIndex(text).parse() }.exceptionOrNull().let { (it as? InvalidJson)?.position ?: e.position }
+            notice = "Invalid JSON at character ${position + 1} · showing original text"
         }
     }
     val lines = buildList {
@@ -61,6 +65,66 @@ internal suspend fun inspectText(text: String, raw: Boolean, jsonHint: Boolean):
         }
     }
     return InspectorDocument(text, lines, notice)
+}
+
+/**
+ * Replaces \uXXXX escapes inside JSON strings with the characters they stand for, so
+ * "\u0411\u0440\u0438\u043a" reads as "Брик". Escapes that must stay escaped in JSON (quotes,
+ * backslashes, control characters, lone surrogates) are kept, so the result is valid exactly
+ * when [text] is. Returns [text] itself when there is nothing to decode.
+ */
+private suspend fun decodeUnicodeEscapes(text: String): String {
+    if (!text.contains("\\u")) return text
+    val context = currentCoroutineContext()
+    val out = StringBuilder(text.length)
+    var inString = false
+    var i = 0
+    while (i < text.length) {
+        if (i % 65536 == 0) context.ensureActive()
+        val c = text[i]
+        when {
+            c == '"' -> inString = !inString
+            c == '\\' && inString -> {
+                val unit = escapedUnit(text, i)
+                if (unit == null) {
+                    // Another escape: copy it whole, so an escaped quote or backslash is skipped.
+                    out.append(text, i, minOf(i + 2, text.length))
+                    i += 2
+                    continue
+                }
+                val low = if (unit.isHighSurrogate()) escapedUnit(text, i + 6) else null
+                when {
+                    low != null && low.isLowSurrogate() -> {
+                        out.append(unit).append(low)
+                        i += 12
+                    }
+                    unit >= ' ' && unit != '"' && unit != '\\' && !unit.isSurrogate() -> {
+                        out.append(unit)
+                        i += 6
+                    }
+                    else -> {
+                        out.append(text, i, i + 6)
+                        i += 6
+                    }
+                }
+                continue
+            }
+        }
+        out.append(c)
+        i++
+    }
+    return out.toString()
+}
+
+/** The code unit of a \uXXXX escape starting at [at], or null if there is none. */
+private fun escapedUnit(text: String, at: Int): Char? {
+    if (at + 6 > text.length || text[at] != '\\' || text[at + 1] != 'u') return null
+    var code = 0
+    for (k in at + 2 until at + 6) {
+        val digit = text[k].digitToIntOrNull(16) ?: return null
+        code = code * 16 + digit
+    }
+    return code.toChar()
 }
 
 // Fixed-size pages avoid copying a growing index. No JSON strings or nodes are

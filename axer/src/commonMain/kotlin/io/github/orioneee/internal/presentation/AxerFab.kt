@@ -53,17 +53,22 @@ internal fun AxerFab(
         val nudgeSizePx = with(LocalDensity.current) { nudgeSize.toPx() }
         val scope = rememberCoroutineScope()
 
+        // The container can be smaller than the button (e.g. while it is being laid out):
+        // the button then stays at 0 instead of getting a negative range.
+        fun maxX(width: Float) = (width - nudgeSizePx).coerceAtLeast(0f)
+        fun maxY(height: Float) = (height - nudgeSizePx).coerceAtLeast(0f)
+
         val offsetX: Animatable<Float, AnimationVector1D> by remember {
             derivedStateOf {
                 Animatable(
-                    maxWidthPx - nudgeSizePx
+                    maxX(maxWidthPx)
                 )
             }
         }
         val offsetY: Animatable<Float, AnimationVector1D> by remember {
             derivedStateOf {
                 Animatable(
-                    maxHeightPx / 3 - nudgeSizePx
+                    (maxHeightPx / 3 - nudgeSizePx).coerceIn(0f, maxY(maxHeightPx))
                 )
             }
         }
@@ -71,8 +76,10 @@ internal fun AxerFab(
         LaunchedEffect(maxHeightPx, maxWidthPx) {
             maxHeightPxState = maxHeightPx
             maxWidthPxState = maxWidthPx
-            val targetX =
-                if (offsetX.value < (maxWidthPx - nudgeSizePx) / 2) 0f else (maxWidthPx - nudgeSizePx)
+            val targetX = if (offsetX.value < maxX(maxWidthPx) / 2) 0f else maxX(maxWidthPx)
+            scope.launch {
+                offsetY.snapTo(offsetY.value.coerceIn(0f, maxY(maxHeightPx)))
+            }
             scope.launch {
                 offsetX.animateTo(
                     targetX,
@@ -102,14 +109,8 @@ internal fun AxerFab(
                     detectDragGestures(
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            val newX = (offsetX.value + dragAmount.x).coerceIn(
-                                0f,
-                                maxWidthPxState - nudgeSizePx
-                            )
-                            val newY = (offsetY.value + dragAmount.y).coerceIn(
-                                0f,
-                                maxHeightPxState - nudgeSizePx
-                            )
+                            val newX = (offsetX.value + dragAmount.x).coerceIn(0f, maxX(maxWidthPxState))
+                            val newY = (offsetY.value + dragAmount.y).coerceIn(0f, maxY(maxHeightPxState))
                             scope.launch {
                                 offsetX.snapTo(newX)
                                 offsetY.snapTo(newY)
