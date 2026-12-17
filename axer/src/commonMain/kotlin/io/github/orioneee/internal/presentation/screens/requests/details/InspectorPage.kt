@@ -59,7 +59,10 @@ internal fun InspectorPage(
             .map { (_, value) -> value.substringBefore('=') to value.substringAfter('=').substringBefore(';') }
     }
     val important = if (response) request.importantInResponse else request.importantInRequest
-    val bytes = if (response) request.responseBody else request.requestBody
+    val body = if (response) request.responseBody else request.requestBody
+    // Every re-read of the request (marking it viewed, a server push) brings new arrays with the
+    // same body. Keep the first one, so the viewers below, keyed on it, keep folds and selection.
+    val bytes = remember(BodyKey(body)) { body }
     val error = request.error.takeIf { response }
     val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value
     val mime = contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
@@ -221,6 +224,12 @@ private fun EmptyPanel(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(text, style = AxerDesign.type.body, color = AxerDesign.colors.inkFaint)
     }
+}
+
+/** A body compared by content, for keys that must survive re-reads of the request. */
+private class BodyKey(val bytes: ByteArray?) {
+    override fun equals(other: Any?) = other is BodyKey && bytes.contentEquals(other.bytes)
+    override fun hashCode() = bytes.contentHashCode()
 }
 
 @Composable
