@@ -87,9 +87,11 @@ internal class McpProtocol(private val tools: McpTools) {
         const val METHOD_NOT_FOUND = -32601
         const val INVALID_PARAMS = -32602
         const val INSTRUCTIONS =
-            "Axer is the in-app debugger of the running app. It sees the app's HTTP traffic, crashes, " +
-                "logs and Room/SQLite databases. Start with get_app_info. list_* tools return ids for the " +
-                "get_* tools. Large bodies come in slices: follow the hint at the end of a slice, or ask " +
-                "for the full body. After triggering something in the app, wait_for_request catches the call."
+            "Axer is the in-app debugger of the running app. It sees the app's HTTP traffic and " +
+                "WebSockets, crashes, logs and Room/SQLite databases. Start with get_app_info. list_* tools " +
+                "return ids for the get_* tools; a WebSocket is a request whose messages " +
+                "get_websocket_messages returns. Large bodies come in slices: follow the hint at the end of " +
+                "a slice, or ask for the full body. After triggering something in the app, wait_for_request " +
+                "catches the call and wait_for_websocket_message the socket message."
     }
 }

@@ -2,8 +2,10 @@ package io.github.orioneee.internal.utils
 
 import io.github.orioneee.axer.generated.configs.BuildKonfig
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.ktor.http.parseQueryString
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -37,7 +39,21 @@ internal data class HarEntry(
     val request: HarRequest,
     val response: HarResponse,
     val cache: JsonObject = JsonObject(emptyMap()),
-    val timings: HarTimings
+    val timings: HarTimings,
+    /** Chrome DevTools' extension for WebSocket frames. */
+    @SerialName("_webSocketMessages")
+    val webSocketMessages: List<HarWebSocketMessage>? = null,
+)
+
+@Serializable
+internal data class HarWebSocketMessage(
+    /** "send" or "receive". */
+    val type: String,
+    /** Seconds since the epoch. */
+    val time: Double,
+    /** 1 for text, 2 for binary (Base64 in [data]). */
+    val opcode: Int,
+    val data: String,
 )
 
 @Serializable
@@ -112,7 +128,14 @@ private fun String.toHarCookies(): List<HarCookie> = split(';').mapNotNull { par
 }
 
 @OptIn(ExperimentalTime::class, ExperimentalEncodingApi::class)
-internal fun TransactionFull.toHarEntry(): HarEntry {
+internal fun WebSocketMessage.toHar() = HarWebSocketMessage(
+    type = if (isOutgoing) "send" else "receive",
+    time = time / 1000.0,
+    opcode = if (isBinary) 2 else 1,
+    data = payload,
+)
+
+internal fun TransactionFull.toHarEntry(messages: List<WebSocketMessage>? = null): HarEntry {
     val started = Instant.fromEpochMilliseconds(sendTime).toString()
     val query = path.substringAfter('?', "")
     val queryParams = if (query.isEmpty()) emptyList() else {
@@ -161,14 +184,17 @@ internal fun TransactionFull.toHarEntry(): HarEntry {
         time = totalTime,
         request = request,
         response = response,
-        timings = timings
+        timings = timings,
+        webSocketMessages = messages?.map { it.toHar() },
     )
 }
 
-internal fun List<TransactionFull>.toHarFile(): HarFile {
+internal fun List<TransactionFull>.toHarFile(
+    webSocketMessages: Map<Long, List<WebSocketMessage>> = emptyMap(),
+): HarFile {
     return HarFile(
         log = HarLog(
-            entries = this.map { it.toHarEntry() }
+            entries = this.map { it.toHarEntry(webSocketMessages[it.id]) }
         )
     )
 }

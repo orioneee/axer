@@ -110,6 +110,8 @@ internal object RequestProcessor {
         lastRetentionRun = now
         dao.deleteAllWhichOlderThan(maxAgeSeconds)
         dao.trimToMaxSize(maxTotalSizeBytes)
+        dao.deleteOrphanWebSocketRows()
+        dao.closeWebSocketsOfOtherSessions(SessionManager.sessionId)
     }
 }
 

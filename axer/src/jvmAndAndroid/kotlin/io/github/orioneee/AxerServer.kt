@@ -5,7 +5,10 @@ import io.github.orioneee.axer.generated.resources.Res
 import io.github.orioneee.axer.generated.resources.axer_already_running
 import io.github.orioneee.axer.generated.resources.axer_port_in_use
 import io.github.orioneee.axer.generated.resources.server_failed
-import io.github.orioneee.axer.generated.resources.server_started
+import io.github.orioneee.axer.generated.resources.server_started_web_ui
+import io.github.orioneee.internal.remote.axerWebUiUrl
+import io.github.orioneee.internal.remote.server.allowLocalDevOrigins
+import io.github.orioneee.internal.remote.server.webUiModule
 import io.github.orioneee.axer.generated.resources.server_stopped
 import io.github.orioneee.internal.domain.other.AxerServerStatus
 import io.github.orioneee.internal.domain.other.DeviceData
@@ -20,6 +23,7 @@ import io.github.orioneee.internal.remote.server.requestsModule
 import io.github.orioneee.internal.room.dao.AxerExceptionDao
 import io.github.orioneee.internal.room.dao.LogsDAO
 import io.github.orioneee.internal.room.dao.RequestDao
+import io.github.orioneee.internal.room.dao.WebSocketDao
 import io.github.orioneee.internal.storage.AxerSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -188,8 +192,10 @@ fun Axer.runServerIfNotRunning(
                 _isServerRunning.value = AxerServerStatus.Started(port)
                 coroutineScope {
                     server = getKtorServer(port, readOnly, sendInfoMessages)
+                    val webUiUrl = axerWebUiUrl(ip, port)
+                    println("Axer server started, web UI: $webUiUrl")
                     if (sendInfoMessages) {
-                        serverNotify(getString(Res.string.server_started, "$ip:$port"))
+                        serverNotify(getString(Res.string.server_started_web_ui, webUiUrl))
                     }
                     server.start(wait = true)
                 }
@@ -289,6 +295,7 @@ internal fun CoroutineScope.getKtorServer(
     // Close inspector connections when the server's scope ends (server stopped).
     coroutineContext[Job]?.invokeOnCompletion { reader.release() }
     val requestDao: RequestDao by IsolatedContext.koin.inject()
+    val webSocketDao: WebSocketDao by IsolatedContext.koin.inject()
     val exceptionsDao: AxerExceptionDao by IsolatedContext.koin.inject()
     val logDao: LogsDAO by IsolatedContext.koin.inject()
 
@@ -364,6 +371,7 @@ internal fun CoroutineScope.getKtorServer(
         install(DefaultHeaders) {
             header("Content-Type", "application/json")
         }
+        allowLocalDevOrigins()
         var previousClients: Set<String> = emptySet()
 
         launch {
@@ -393,9 +401,11 @@ internal fun CoroutineScope.getKtorServer(
         }
 
         routing {
+            webUiModule()
             requestsModule(
                 isEnabledRequests = isEnabledRequests,
                 requestsDao = requestDao,
+                webSocketDao = webSocketDao,
                 readOnly = readOnly,
                 onAddClient = ::onAddClient,
                 onRemoveClient = ::onRemoveClient,

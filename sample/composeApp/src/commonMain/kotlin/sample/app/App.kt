@@ -1,5 +1,6 @@
 package sample.app
 
+import io.ktor.client.plugins.websocket.WebSockets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -221,6 +222,7 @@ fun SwitchItem(
 fun App() {
     handlePermissions()
     val client = HttpClient {
+        install(WebSockets)
         install(DefaultRequest) {
             if (!headers.contains("Authorization")) {
                 header("Authorization", "Bearer your_token_here")
@@ -259,6 +261,8 @@ internal fun App(
     onOpenAxerUi: () -> Unit = { Axer.openAxerUI() }
 ) {
     val scope = rememberCoroutineScope()
+    val liveSocket = remember { LiveWebSocket() }
+    var isLiveSocketRunning by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -444,6 +448,56 @@ internal fun App(
                 }
 
 
+
+                item {
+                    ActionCard("WebSockets (Ktor)") {
+                        FilledTonalButton(
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            onClick = { scope.launch { ktorWebSocketEcho(client) } }
+                        ) { Text("Echo") }
+
+                        FilledTonalButton(
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            onClick = {
+                                if (isLiveSocketRunning) {
+                                    liveSocket.stop()
+                                } else {
+                                    isLiveSocketRunning = true
+                                    scope.launch {
+                                        liveSocket.run(client)
+                                        isLiveSocketRunning = false
+                                    }
+                                }
+                            }
+                        ) { Text(if (isLiveSocketRunning) "Stop live" else "Live 60 s") }
+
+                        FilledTonalButton(
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            onClick = { scope.launch { ktorWebSocketBurst(client) } }
+                        ) { Text("Burst 300") }
+
+                        FilledTonalButton(
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            onClick = { scope.launch { ktorWebSocketRefused(client) } }
+                        ) { Text("Refused") }
+                    }
+                }
+
+                item {
+                    if (isSupportOkhttp()) {
+                        ActionCard("WebSockets (OkHttp)") {
+                            FilledTonalButton(
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                                onClick = { scope.launch { okHttpWebSocketEcho() } }
+                            ) { Text("Echo") }
+
+                            FilledTonalButton(
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                                onClick = { scope.launch { okHttpWebSocketRefused() } }
+                            ) { Text("Refused") }
+                        }
+                    }
+                }
 
                 item {
                     ActionCard("Exceptions") {

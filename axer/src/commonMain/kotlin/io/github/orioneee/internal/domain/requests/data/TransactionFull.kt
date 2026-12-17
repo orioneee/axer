@@ -51,6 +51,10 @@ data class TransactionFull(
     override val fullUrl: String
         get() = "$scheme://$host$path"
 
+    @get:Ignore
+    val isWebSocket: Boolean
+        get() = scheme == "ws" || scheme == "wss"
+
     fun updateToError(
         error: SavableErrorFull,
         time: Long,

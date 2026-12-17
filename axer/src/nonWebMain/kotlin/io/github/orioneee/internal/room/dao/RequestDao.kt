@@ -1,0 +1,158 @@
+package io.github.orioneee.internal.room.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Query
+import androidx.room.Upsert
+import io.github.orioneee.internal.domain.requests.TrimItem
+import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.domain.requests.data.TransactionShort
+import kotlinx.coroutines.flow.Flow
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+// TransactionShort, with the WebSocket state of WebSocket handshakes (null columns otherwise).
+private const val SHORT_COLUMNS =
+    "t.id, t.method, t.sendTime, t.host, t.path, t.responseTime, t.responseStatus, t.error_name, " +
+            "t.error_message, t.responseDefaultType, t.isViewed, t.sessionIdentifier, t.scheme, " +
+            "w.transactionId AS ws_transactionId, w.openedTime AS ws_openedTime, " +
+            "w.closedTime AS ws_closedTime, w.closeCode AS ws_closeCode, " +
+            "w.closeReason AS ws_closeReason, w.closedByClient AS ws_closedByClient, " +
+            "w.failure AS ws_failure, w.sentCount AS ws_sentCount, " +
+            "w.receivedCount AS ws_receivedCount, w.bytes AS ws_bytes, " +
+            "w.lastActivityTime AS ws_lastActivityTime"
+private const val SHORT_SOURCE =
+    "Transactions t LEFT JOIN WebSocketConnections w ON w.transactionId = t.id"
+
+@Dao
+internal interface RequestDao {
+    @Query("SELECT * FROM Transactions ORDER BY sendTime DESC")
+    fun getAll(): Flow<List<TransactionFull>>
+
+    @Query("SELECT * FROM Transactions ORDER BY sendTime DESC")
+    suspend fun getAllSync(): List<TransactionFull>
+
+    @Query(
+        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE ORDER BY sendTime DESC"
+    )
+    fun getAllShort(): Flow<List<TransactionShort>>
+
+    @Query(
+        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE ORDER BY sendTime DESC"
+    )
+    suspend fun getAllShortSync(): List<TransactionShort>
+
+
+    @Upsert
+    suspend fun upsert(request: TransactionFull): Long
+
+    @Delete
+    suspend fun delete(request: TransactionFull)
+
+    @Query("DELETE FROM Transactions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query(
+        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE WHERE isViewed = 0 ORDER BY id DESC LIMIT 5"
+    )
+    suspend fun getFirstFiveNotReadedShort(): List<TransactionShort>
+
+
+    @Query("DELETE FROM Transactions")
+    suspend fun deleteAllTransactions()
+
+    @Query("DELETE FROM WebSocketMessages")
+    suspend fun deleteAllWebSocketMessages()
+
+    @Query("DELETE FROM WebSocketConnections")
+    suspend fun deleteAllWebSocketConnections()
+
+    suspend fun deleteAll() {
+        deleteAllTransactions()
+        deleteAllWebSocketMessages()
+        deleteAllWebSocketConnections()
+    }
+
+    @Query("SELECT * FROM Transactions WHERE id = :id")
+    fun getById(id: Long?): Flow<TransactionFull?>
+
+    @Query("SELECT * FROM Transactions WHERE id = :id")
+    suspend fun getByIdSync(id: Long?): TransactionFull?
+
+    @Query("UPDATE Transactions SET isViewed = :isViewed WHERE id = :id")
+    suspend fun updateViewed(id: Long, isViewed: Boolean)
+
+    suspend fun markAsViewed(id: Long) {
+        val request = getByIdSync(id)
+        if (request != null) {
+            updateViewed(id, true)
+        }
+    }
+
+    // A WebSocket still in use is kept however old its handshake is.
+    @Query(
+        "DELETE FROM Transactions WHERE sendTime < :thresholdTime AND id NOT IN (" +
+                "SELECT transactionId FROM WebSocketConnections " +
+                "WHERE closedTime IS NULL OR lastActivityTime >= :thresholdTime)"
+    )
+    suspend fun deleteOlderThan(thresholdTime: Long)
+
+
+    @OptIn(ExperimentalTime::class)
+    @Query("DELETE FROM WebSocketMessages WHERE transactionId NOT IN (SELECT id FROM Transactions)")
+    suspend fun deleteOrphanWebSocketMessages()
+
+    @Query("DELETE FROM WebSocketConnections WHERE transactionId NOT IN (SELECT id FROM Transactions)")
+    suspend fun deleteOrphanWebSocketConnections()
+
+    /** Connections left open by an earlier run of the app can no longer be open. */
+    @Query(
+        "UPDATE WebSocketConnections SET closedTime = lastActivityTime, " +
+                "failure = 'Connection lost: the app was restarted' " +
+                "WHERE closedTime IS NULL AND transactionId IN " +
+                "(SELECT id FROM Transactions WHERE sessionIdentifier != :sessionId)"
+    )
+    suspend fun closeWebSocketsOfOtherSessions(sessionId: String)
+
+    /** Removes the WebSocket activity of requests that were deleted. */
+    suspend fun deleteOrphanWebSocketRows() {
+        deleteOrphanWebSocketMessages()
+        deleteOrphanWebSocketConnections()
+    }
+
+    suspend fun deleteAllWhichOlderThan(timestampInSeconds: Long) {
+        val miliseconds = timestampInSeconds * 1000
+        val currentTime = Clock.System.now().toEpochMilliseconds()
+        val thresholdTime = currentTime - miliseconds
+        deleteOlderThan(thresholdTime)
+    }
+
+    // A WebSocket's messages count toward its size.
+    @Query(
+        "SELECT t.id AS id, t.size + COALESCE(w.bytes, 0) AS size, t.sendTime AS sendTime " +
+                "FROM Transactions t LEFT JOIN WebSocketConnections w ON w.transactionId = t.id " +
+                "ORDER BY t.sendTime DESC"
+    )
+    suspend fun getAllForTrim(): List<TrimItem>
+
+    @Query("DELETE FROM Transactions WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+
+    suspend fun trimToMaxSize(maxSizeBytes: Long) {
+        val rows = getAllForTrim()
+
+        var total = 0L
+        val toDelete = mutableListOf<Long>()
+
+        for (row in rows) {
+            total += row.size
+            if (total > maxSizeBytes) {
+                toDelete.add(row.id)
+            }
+        }
+        if (toDelete.isNotEmpty()) {
+            deleteByIds(toDelete)
+        }
+    }
+}

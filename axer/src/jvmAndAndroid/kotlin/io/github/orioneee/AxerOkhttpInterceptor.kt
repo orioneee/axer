@@ -164,6 +164,7 @@ class AxerOkhttpInterceptor private constructor(
 
     private fun startRecording(request: okhttp3.Request): Recording? {
         if (!AxerSettings.enableRequestMonitor.get()) return null
+        val webSocket = request.tag(OkHttpWebSocketLink::class.java)
 
         val url = request.url
         val host = if (url.port != HttpUrl.defaultPort(url.scheme)) {
@@ -183,7 +184,12 @@ class AxerOkhttpInterceptor private constructor(
             method = request.method,
             host = host,
             path = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: ""),
-            scheme = url.scheme,
+            // OkHttp turns ws:// into http:// on the request; keep what the app opened.
+            scheme = when {
+                webSocket == null -> url.scheme
+                url.isHttps -> "wss"
+                else -> "ws"
+            },
             requestHeaders = headers,
             requestBody = captureRequestBody(request.body),
             sessionIdentifier = SessionManager.sessionId
@@ -204,6 +210,7 @@ class AxerOkhttpInterceptor private constructor(
             sendTime = reducedRequest.sendTime
         )
         val handle = RequestProcessor.onSend(transaction, requestMaxAgeInSeconds, retentionSizeInBytes)
+        webSocket?.onHandshakeRecorded(handle, maxBodySize)
         return Recording(transaction, handle, request.headers.names().mapTo(HashSet()) { it.lowercase() })
     }
 

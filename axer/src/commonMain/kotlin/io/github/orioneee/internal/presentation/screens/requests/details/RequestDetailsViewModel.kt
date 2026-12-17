@@ -29,6 +29,16 @@ internal class RequestDetailsViewModel(
     val requestByIDState = _requestByIDState
     val requestByID = requestByIDState.successData()
 
+    // Only collected for WebSockets.
+    val webSocketConnection by lazy {
+        dataProvider.getWebSocketConnection(requestId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3.seconds), DataState.Loading())
+    }
+    val webSocketMessages by lazy {
+        dataProvider.getWebSocketMessages(requestId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3.seconds), DataState.Loading())
+    }
+
     fun onViewed(transaction: Transaction) {
         viewModelScope.launch(Dispatchers.IO) {
             if (transaction.isViewed) return@launch

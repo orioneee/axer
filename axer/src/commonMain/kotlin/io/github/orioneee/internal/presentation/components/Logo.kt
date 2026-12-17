@@ -61,6 +61,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.foundation.text.selection.SelectionContainer
+import io.github.orioneee.axer.generated.resources.web_ui_hint
+import io.github.orioneee.internal.remote.axerWebUiUrl
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -240,6 +244,36 @@ internal fun calculateDuration(current: Float, target: Float): Int {
 }
 
 
+/** The address of the browser UI this device serves: open it on a computer on the same network. */
+@Composable
+private fun WebUiLink(url: String) {
+    val uriHandler = LocalUriHandler.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = stringResource(Res.string.web_ui_hint),
+            style = AxerDesign.type.body,
+            color = AxerDesign.colors.inkMuted,
+            textAlign = TextAlign.Center
+        )
+        SelectionContainer {
+            Text(
+                text = url,
+                style = AxerDesign.type.bodyStrong,
+                color = AxerDesign.colors.accent,
+                textDecoration = TextDecoration.Underline,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(AxerRadius.s))
+                    .clickable { runCatching { uriHandler.openUri(url) } }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalCompottieApi::class)
 @Composable
 internal fun ServerStatusDialog(
@@ -249,6 +283,7 @@ internal fun ServerStatusDialog(
     wifiStatusComposition: LottieComposition?,
     noInetComposition: LottieComposition?,
     showMcp: Boolean = false,
+    showWebUiLink: Boolean = false,
 ) {
     val pausePlayAnimationProgress = remember { Animatable(if (serverStatus is AxerServerStatus.Started) pointForStartEnd else pointFoStartPlay) }
     val serverStatusAnimation = remember { Animatable(if (serverStatus is AxerServerStatus.Started) 0f else 2f) }
@@ -436,15 +471,21 @@ internal fun ServerStatusDialog(
                         textAlign = TextAlign.Center
                     )
 
-                    is AxerServerStatus.Started -> Text(
-                        text = stringResource(
-                            Res.string.server_started,
-                            "${getServerIp()}:${serverStatus.port}"
-                        ),
-                        style = AxerDesign.type.bodyStrong,
-                        color = AxerDesign.colors.ink,
-                        textAlign = TextAlign.Center
-                    )
+                    is AxerServerStatus.Started -> {
+                        Text(
+                            text = stringResource(
+                                Res.string.server_started,
+                                "${getServerIp()}:${serverStatus.port}"
+                            ),
+                            style = AxerDesign.type.bodyStrong,
+                            color = AxerDesign.colors.ink,
+                            textAlign = TextAlign.Center
+                        )
+                        val ip = getServerIp()
+                        if (showWebUiLink && ip != null) {
+                            WebUiLink(axerWebUiUrl(ip, serverStatus.port))
+                        }
+                    }
 
                     AxerServerStatus.Stopped -> Text(
                         text = stringResource(
@@ -527,8 +568,9 @@ internal fun ServerRunStatus(
                     pausePlayComposition = pausePlayComposition,
                     wifiStatusComposition = wifiStatusComposition,
                     noInetComposition = noInetComposition,
-                    // MCP reads this process's own data: offer it only in the in-app UI, not the remote viewer.
-                    showMcp = axerDataProvider is io.github.orioneee.internal.LocalAxerDataProvider,
+                    // MCP and the web UI link are about this process's own server: in-app UI only.
+                    showMcp = axerDataProvider.isLocal,
+                    showWebUiLink = axerDataProvider.isLocal,
                 )
             }
     }

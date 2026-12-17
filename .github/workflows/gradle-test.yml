@@ -25,3 +25,6 @@ jobs:
         run: ./gradlew :sample:composeApp:cleanJvmTest :sample:composeApp:jvmTest --tests "AxerCompatibilityTests"
       - name: Run Gradle tests
         run: ./gradlew :axer:cleanJvmTest :axer:jvmTest --tests "HarFileGenerationTest"
+      # axer's commonMain is also compiled for the browser (:axer-web): keep it web-safe.
+      - name: Compile web debugger
+        run: ./gradlew :axer-web:compileKotlinWasmJs

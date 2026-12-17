@@ -1,5 +1,13 @@
 package io.github.orioneee.internal.presentation.screens.requests.details
 
+import io.github.orioneee.axer.generated.resources.messages_tab
+import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
+import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
+import io.github.orioneee.internal.domain.requests.data.closeDescription
+import io.github.orioneee.internal.domain.requests.data.webSocketStatus
+import io.github.orioneee.internal.presentation.screens.requests.websocket.WebSocketMessagesPage
+import io.github.orioneee.internal.presentation.screens.requests.websocket.shareText
+
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.outlined.FileDownload
 import io.github.orioneee.axer.generated.resources.export_har
@@ -91,7 +99,11 @@ internal class RequestDetailsScreen {
         }
     }
 
-    fun formatShareText(request: TransactionFull): String {
+    fun formatShareText(
+        request: TransactionFull,
+        connection: WebSocketConnection? = null,
+        messages: List<WebSocketMessage> = emptyList(),
+    ): String {
         val sb = StringBuilder()
         val ssl = request.fullUrl.startsWith("https", ignoreCase = true)
         sb.appendLine("URL: ${request.fullUrl}")
@@ -153,8 +165,24 @@ internal class RequestDetailsScreen {
             }
         }
 
+        if (connection != null) {
+            sb.appendLine()
+            sb.appendLine("---------- WebSocket ----------")
+            sb.appendLine()
+            sb.appendLine("State: ${webSocketStatus(request, connection).name}")
+            connection.closeDescription()?.let { sb.appendLine("Closed: $it") }
+            sb.appendLine("Messages: ${connection.sentCount} sent, ${connection.receivedCount} received")
+            val opened = connection.openedTime ?: request.sendTime
+            messages.forEach {
+                sb.appendLine()
+                sb.appendLine(it.shareText(opened))
+            }
+        }
+
         return sb.toString()
     }
+
+    private fun <T> DataState<T>.data(): T? = (this as? DataState.Success)?.data
 
     @Composable
     fun DisplayImportantSection(
@@ -222,10 +250,15 @@ internal class RequestDetailsScreen {
         val clipboardManager = LocalClipboardManager.current
         val request by viewModel.requestByID.collectAsState(initial = null)
         val state by viewModel.requestByIDState.collectAsStateWithLifecycle(DataState.Loading())
+        // WebSockets get a third tab with their messages, and open on it.
+        val isWebSocket = request?.isWebSocket == true
         val pager = rememberPagerState(
             initialPage = 1,
-            pageCount = { 2 }
+            pageCount = { if (isWebSocket) 3 else 2 }
         )
+        LaunchedEffect(isWebSocket) {
+            if (isWebSocket) pager.scrollToPage(2)
+        }
         LaunchedEffect(request) {
             if (request != null && request?.isViewed != true) {
                 viewModel.onViewed(request!!)
@@ -256,8 +289,10 @@ internal class RequestDetailsScreen {
                         onClick = {
                             val snapshot = request ?: return@AxerIconButton
                             scope.launch {
+                                val connection = if (snapshot.isWebSocket) viewModel.webSocketConnection.value.data() else null
+                                val messages = if (snapshot.isWebSocket) viewModel.webSocketMessages.value.data().orEmpty() else emptyList()
                                 val text = kotlinx.coroutines.withContext(Dispatchers.Default) {
-                                    formatShareText(snapshot)
+                                    formatShareText(snapshot, connection, messages)
                                 }
                                 clipboardManager.setText(AnnotatedString(text))
                             }
@@ -268,7 +303,13 @@ internal class RequestDetailsScreen {
                         label = stringResource(Res.string.export_har),
                         onClick = {
                             scope.launch(Dispatchers.IO) {
-                                val har = listOfNotNull(request).toHarFile()
+                                val snapshot = request ?: return@launch
+                                val messages = if (snapshot.isWebSocket) {
+                                    mapOf(snapshot.id to viewModel.webSocketMessages.value.data().orEmpty())
+                                } else {
+                                    emptyMap()
+                                }
+                                val har = listOf(snapshot).toHarFile(messages)
                                 DataExporter.exportHar(har)
                             }
                         },
@@ -278,9 +319,10 @@ internal class RequestDetailsScreen {
             subheader = {
                 if (request != null) {
                     AxerSegmented(
-                        options = listOf(
+                        options = listOfNotNull(
                             stringResource(Res.string.request_tab),
                             stringResource(Res.string.response_tab),
+                            if (isWebSocket) stringResource(Res.string.messages_tab) else null,
                         ),
                         selectedIndex = pager.currentPage,
                         onSelect = { scope.launch { pager.animateScrollToPage(it) } },
@@ -296,9 +338,15 @@ internal class RequestDetailsScreen {
                     userScrollEnabled = canSwipePage,
                     state = pager,
                     modifier = Modifier.fillMaxSize(),
-                ) {
-                    InspectorPage(request, response = it == 1) {
-                        DisplayImportantSection(it)
+                ) { page ->
+                    if (page == 2) {
+                        val connection by viewModel.webSocketConnection.collectAsStateWithLifecycle()
+                        val messages by viewModel.webSocketMessages.collectAsStateWithLifecycle()
+                        WebSocketMessagesPage(request, connection, messages)
+                    } else {
+                        InspectorPage(request, response = page == 1) {
+                            DisplayImportantSection(it)
+                        }
                     }
                 }
             }

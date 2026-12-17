@@ -1,5 +1,10 @@
 package io.github.orioneee.internal.presentation.screens.requests.details
 
+import io.github.orioneee.internal.presentation.design.AxerRadius
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import io.github.orioneee.internal.presentation.design.AxerBadge
 import io.github.orioneee.internal.presentation.design.AxerDesign
 import io.github.orioneee.internal.presentation.design.AxerHairline
@@ -8,7 +13,6 @@ import io.github.orioneee.internal.presentation.design.AxerSpace
 import io.github.orioneee.internal.presentation.screens.requests.list.statusColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -104,11 +108,17 @@ internal fun InspectorPage(
                             3 -> cookies.size
                             else -> null
                         }
-                        val tab = if (inline) Modifier.padding(horizontal = 12.dp) else Modifier.weight(1f)
-                        Column(tab.width(IntrinsicSize.Max).clickable { section = index },
+                        val tab = if (inline) Modifier.padding(horizontal = 4.dp) else Modifier.weight(1f)
+                        Column(tab.width(IntrinsicSize.Max),
                             horizontalAlignment = Alignment.CenterHorizontally) {
+                            // Ripple and hover stay inside a rounded pill around the label,
+                            // clear of the bar's edges and of the selection indicator.
                             Row(
-                                Modifier.padding(vertical = 10.dp),
+                                Modifier
+                                    .padding(vertical = 4.dp)
+                                    .clip(RoundedCornerShape(AxerRadius.s))
+                                    .selectable(selected = selected, role = Role.Tab) { section = index }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {

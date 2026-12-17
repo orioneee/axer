@@ -1,0 +1,104 @@
+name: Publish GitHub Pages (docs + web debugger)
+
+# The only workflow that deploys Pages. A Pages deploy replaces the whole site, so each one
+# is assembled from both parts:
+#   /          Dokka docs, built from this commit
+#   /web/<v>/  the web debugger (:axer-web), one folder per Axer version; devices load the
+#              folder of their own version. Published versions are kept on the `web-ui`
+#              branch and added to every deploy, so old versions stay online.
+
+on:
+  release:
+    types: [ created ]
+  workflow_dispatch:
+    inputs:
+      publish_web_ui:
+        description: "Build the web debugger for this commit's axerVersion and add it to web-ui"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      PUBLISH_WEB_UI: ${{ github.event_name == 'release' || inputs.publish_web_ui }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Grant execute permissions to Gradle
+        run: chmod +x ./gradlew
+
+      - name: Build docs
+        run: ./gradlew dokkaGeneratePublicationHtml
+
+      - name: Build web debugger
+        if: env.PUBLISH_WEB_UI == 'true'
+        run: ./gradlew :axer-web:wasmJsBrowserDistribution
+
+      - name: Store web debugger on the web-ui branch
+        if: env.PUBLISH_WEB_UI == 'true'
+        run: |
+          version=$(grep '^axerVersion=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin web-ui:web-ui; then
+            git worktree add web-ui web-ui
+          else
+            git worktree add --orphan -b web-ui web-ui
+          fi
+          rm -rf "web-ui/$version"
+          mkdir -p "web-ui/$version"
+          cp -R axer-web/build/dist/wasmJs/productionExecutable/. "web-ui/$version/"
+          rm -f "web-ui/$version"/*.map
+          git -C web-ui add -A
+          if git -C web-ui diff --cached --quiet; then
+            echo "Web debugger $version is unchanged"
+          else
+            git -C web-ui commit -m "Web debugger $version"
+            git -C web-ui push origin web-ui
+          fi
+
+      - name: Assemble site
+        run: |
+          mkdir -p site
+          cp -R docs/html/. site/
+          if git show-ref --verify --quiet refs/heads/web-ui || git fetch origin web-ui:web-ui; then
+            mkdir -p site/web
+            git archive web-ui | tar -x -C site/web
+          else
+            echo "No web-ui branch yet: deploying docs only"
+          fi
+
+      - name: Upload pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

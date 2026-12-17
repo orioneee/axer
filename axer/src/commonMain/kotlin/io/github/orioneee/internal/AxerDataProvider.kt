@@ -13,6 +13,8 @@ import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.other.EnabledFeathers
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
+import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
+import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
 import io.github.orioneee.internal.presentation.screens.database.TableDetailsViewModel
 import kotlinx.coroutines.flow.Flow
 
@@ -21,6 +23,12 @@ interface AxerDataProvider {
     fun getAllRequests(): Flow<DataState<List<TransactionShort>>>
     suspend fun getDataForExportAsHar(): Result<List<TransactionFull>>
     fun getRequestById(id: Long): Flow<DataState<TransactionFull?>>
+
+    /** The WebSocket opened by request [id]; null for HTTP requests and failed handshakes. */
+    fun getWebSocketConnection(id: Long): Flow<DataState<WebSocketConnection?>>
+
+    /** The kept messages of the WebSocket opened by request [id], oldest first. */
+    fun getWebSocketMessages(id: Long): Flow<DataState<List<WebSocketMessage>>>
     suspend fun markAsViewed(id: Long): Result<Unit>
     suspend fun deleteAllRequests(): Result<String>
 
@@ -67,4 +75,6 @@ interface AxerDataProvider {
 
     fun isServerRunning(): Flow<AxerServerStatus>
 
+    /** True for this process's own data, false for a remote device. */
+    val isLocal: Boolean get() = false
 }

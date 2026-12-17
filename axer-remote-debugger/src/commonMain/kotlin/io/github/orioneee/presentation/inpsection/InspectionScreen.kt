@@ -41,7 +41,7 @@ import io.github.alexzhirkevich.compottie.animateLottieCompositionAsState
 import io.github.alexzhirkevich.compottie.rememberLottieComposition
 import io.github.alexzhirkevich.compottie.rememberLottiePainter
 import io.github.orioneee.AxerUIEntryPoint
-import io.github.orioneee.RemoteAxerDataProvider
+import io.github.orioneee.internal.remote.client.RemoteAxerDataProvider
 import io.github.orioneee.internal.domain.other.Theme
 import io.github.orioneee.internal.presentation.components.AxerLogo
 import io.github.orioneee.internal.presentation.components.AxerTheme.dark

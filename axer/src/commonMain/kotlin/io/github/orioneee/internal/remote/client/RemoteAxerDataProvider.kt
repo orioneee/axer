@@ -1,4 +1,7 @@
-package io.github.orioneee
+package io.github.orioneee.internal.remote.client
+
+import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
+import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
 
 import io.github.orioneee.internal.AxerDataProvider
 import io.github.orioneee.internal.domain.database.DatabaseData
@@ -60,9 +63,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
-import java.net.URI
+import io.ktor.http.Url
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Clock
 
+/** [AxerDataProvider] over a device's Axer server (the desktop debugger and the web UI). */
 class RemoteAxerDataProvider(
     private val serverUrl: String,
 ) : AxerDataProvider {
@@ -89,7 +94,7 @@ class RemoteAxerDataProvider(
     ): Pair<Flow<DataState<T>>, SendChannel<String>> {
         val sendChannel = Channel<String>(Channel.UNLIMITED)
         val flow = callbackFlow {
-            val uri = URI(serverUrl)
+            val uri = Url(serverUrl)
             trySend(DataState.Loading())
 
             val job = launch {
@@ -113,7 +118,6 @@ class RemoteAxerDataProvider(
                                 for (frame in incomingFrames) {
                                     if (frame is Frame.Text) {
                                         val data = frame.readText()
-                                        val sizeInBytes = data.toByteArray().size
                                         val obj = myJson.decodeFromString<T>(data)
                                         val mapped = dataMapper(obj)
                                         trySend(DataState.Success(mapped)).isSuccess
@@ -226,6 +230,16 @@ class RemoteAxerDataProvider(
     override fun getRequestById(id: Long): Flow<DataState<TransactionFull?>> {
         return webSocketFlow("/ws/requests/$id")
     }
+
+    override fun getWebSocketConnection(id: Long): Flow<DataState<WebSocketConnection?>> =
+        webSocketFlow("/ws/requests/$id/connection")
+
+    override fun getWebSocketMessages(id: Long): Flow<DataState<List<WebSocketMessage>>> =
+        webSocketUpdatesFlow(
+            path = "/ws/requests/$id/messages",
+            getId = { it.id },
+            sorter = { messages -> messages.sortedBy { it.id } }
+        )
 
     override suspend fun markAsViewed(id: Long): Result<Unit> {
         return safeRequest<String> {
@@ -362,7 +376,7 @@ class RemoteAxerDataProvider(
         file: String,
         query: String
     ): Flow<Result<QueryResponse>> = callbackFlow {
-        val uri = URI(serverUrl)
+        val uri = Url(serverUrl)
         val job = launch {
             try {
                 client.webSocket(
@@ -413,7 +427,7 @@ class RemoteAxerDataProvider(
 
     @OptIn(DelicateCoroutinesApi::class)
     fun connectionFlow(): StateFlow<ConnectionState> = callbackFlow {
-        val uri = URI(serverUrl)
+        val uri = Url(serverUrl)
 
         val job = launch {
             while (isActive) {
@@ -426,7 +440,7 @@ class RemoteAxerDataProvider(
                     ) {
                         val sender = launch {
                             while (isActive) {
-                                val sentTime = System.currentTimeMillis()
+                                val sentTime = Clock.System.now().toEpochMilliseconds()
                                 send(Frame.Text(sentTime.toString()))
                                 delay(100.milliseconds)
                             }
@@ -437,7 +451,7 @@ class RemoteAxerDataProvider(
                                 val text = frame.readText()
                                 val sentTime = text.toLongOrNull() ?: 0
 
-                                val rtt = System.currentTimeMillis() - sentTime
+                                val rtt = Clock.System.now().toEpochMilliseconds() - sentTime
                                 trySend(ConnectionState(true, rtt)).isSuccess
                             }
                         }

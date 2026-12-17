@@ -15,7 +15,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -29,7 +28,6 @@ import androidx.navigation.compose.rememberNavController
 import io.github.orioneee.axer.generated.resources.Res
 import io.github.orioneee.axer.generated.resources.no_available_options
 import io.github.orioneee.internal.AxerDataProvider
-import io.github.orioneee.internal.LocalAxerDataProvider
 import io.github.orioneee.internal.domain.other.EnabledFeathers
 import io.github.orioneee.internal.extentions.navigateSaveState
 import io.github.orioneee.internal.extentions.successData
@@ -37,19 +35,24 @@ import io.github.orioneee.internal.koin.IsolatedContext
 import io.github.orioneee.internal.presentation.components.AxerTheme
 import io.github.orioneee.internal.presentation.navigation.FlowDestinations
 import io.github.orioneee.internal.presentation.navigation.MainNavigation
-import io.github.orioneee.internal.room.AxerDatabase
 import io.github.orioneee.internal.snackbarProcessor.SnackBarEvent
 import io.github.orioneee.internal.snackbarProcessor.snackbarEvents
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.KoinIsolatedContext
-import org.koin.compose.koinInject
 import kotlin.uuid.ExperimentalUuidApi
 
 internal val LocalAxerDataProvider = compositionLocalOf<AxerDataProvider> {
     error("AxerDataProvider not provided")
 }
+
+/**
+ * The provider over this device's own database, released when it leaves the composition.
+ * Not available on web, which only shows a remote device.
+ */
+@Composable
+internal expect fun rememberOnDeviceDataProvider(): AxerDataProvider
 
 class AxerUIEntryPoint {
 
@@ -70,13 +73,7 @@ class AxerUIEntryPoint {
     @Composable
     fun Screen() {
         KoinIsolatedContext(IsolatedContext.koinApp) {
-            val database: AxerDatabase = koinInject()
-            // One provider (and one set of inspector connections) per screen, closed on dispose.
-            val provider = remember(database) { LocalAxerDataProvider(database) }
-            DisposableEffect(provider) {
-                onDispose { provider.release() }
-            }
-            Screen(provider)
+            Screen(rememberOnDeviceDataProvider())
         }
     }
 

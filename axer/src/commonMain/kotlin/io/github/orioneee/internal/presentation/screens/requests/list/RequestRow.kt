@@ -38,6 +38,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.orioneee.internal.domain.requests.data.Transaction
+import io.github.orioneee.internal.domain.requests.data.TransactionShort
+import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
+import io.github.orioneee.internal.domain.requests.data.WebSocketStatus
+import io.github.orioneee.internal.domain.requests.data.lifetimeMs
+import io.github.orioneee.internal.domain.requests.data.webSocketStatus
+import io.github.orioneee.internal.presentation.screens.requests.websocket.LiveDot
+import io.github.orioneee.internal.presentation.screens.requests.websocket.closedCleanly
+import io.github.orioneee.internal.presentation.screens.requests.websocket.rememberNow
+import io.github.orioneee.internal.presentation.screens.requests.websocket.webSocketColor
 import io.github.orioneee.internal.logger.formateAsTime
 import io.github.orioneee.internal.presentation.design.AxerDesign
 import io.github.orioneee.internal.presentation.design.AxerPalette
@@ -72,7 +81,14 @@ internal fun RequestRow(
 ) {
     val colors = AxerDesign.colors
     val type = AxerDesign.type
-    val failed = request.error != null || request.isErrorByStatusCode()
+    // WebSockets show their connection instead of a response.
+    val socket = (request as? TransactionShort)?.takeIf { it.isWebSocket }
+    val socketStatus = socket?.let { webSocketStatus(it, it.webSocket) }
+    val failed = if (socketStatus != null) {
+        socketStatus == WebSocketStatus.Failed
+    } else {
+        request.error != null || request.isErrorByStatusCode()
+    }
     val background by animateColorAsState(
         colors.accentSoft.copy(alpha = if (isSelected) 1f else 0f),
         label = "rowBackground",
@@ -122,9 +138,9 @@ internal fun RequestRow(
             Row {
                 // The path leads; the method is context.
                 Text(
-                    text = request.method,
+                    text = if (socket != null) "WS" else request.method,
                     style = type.protocol.copy(fontWeight = FontWeight.Medium),
-                    color = colors.inkMuted,
+                    color = if (socket != null) colors.accent else colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier.width(MethodColumn),
@@ -138,7 +154,11 @@ internal fun RequestRow(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(AxerSpace.s))
-                StatusCode(request)
+                if (socket != null && socketStatus != null) {
+                    SocketStatus(socket, socketStatus)
+                } else {
+                    StatusCode(request)
+                }
             }
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,6 +172,7 @@ internal fun RequestRow(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(AxerSpace.s))
+                socket?.webSocket?.let { MessageCounts(it) }
                 Text(
                     text = request.sendTime.formateAsTime(),
                     style = type.numeric,
@@ -159,7 +180,11 @@ internal fun RequestRow(
                     maxLines = 1,
                 )
                 Spacer(Modifier.width(10.dp))
-                Timing(request)
+                if (socket != null && socketStatus != null) {
+                    SocketLifetime(socket, socketStatus)
+                } else {
+                    Timing(request)
+                }
             }
         }
     }
@@ -198,6 +223,103 @@ private fun StatusCode(request: Transaction) {
                 strokeWidth = 1.5.dp,
             )
         }
+    }
+}
+
+@Composable
+private fun SocketStatus(socket: TransactionShort, status: WebSocketStatus) {
+    val colors = AxerDesign.colors
+    val type = AxerDesign.type
+    val connection = socket.webSocket
+    val color = colors.webSocketColor(status, connection)
+    Row(
+        modifier = Modifier.height(18.dp).widthIn(min = 28.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (status) {
+            WebSocketStatus.Connecting -> CircularProgressIndicator(
+                modifier = Modifier.size(11.dp),
+                color = colors.inkFaint,
+                trackColor = Color.Transparent,
+                strokeWidth = 1.5.dp,
+            )
+
+            WebSocketStatus.Open -> {
+                LiveDot(color)
+                Spacer(Modifier.width(2.dp))
+                Text(text = "open", style = type.protocol, color = color, maxLines = 1)
+            }
+
+            WebSocketStatus.Closed -> Text(
+                // A clean close needs no code; anything else shows it.
+                text = if (connection?.closedCleanly() != false) "closed" else "${connection.closeCode}",
+                style = type.protocol,
+                color = color,
+                maxLines = 1,
+            )
+
+            WebSocketStatus.Failed -> Text(
+                text = socket.responseStatus?.takeIf { it != 101 }?.toString() ?: "ERR",
+                style = type.protocol,
+                color = color,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** ↑ sent and ↓ received, before the time column. */
+@Composable
+private fun MessageCounts(connection: WebSocketConnection) {
+    val colors = AxerDesign.colors
+    val type = AxerDesign.type
+    Text(
+        text = "↑${connection.sentCount}  ↓${connection.receivedCount}",
+        style = type.numeric,
+        color = colors.inkMuted,
+        maxLines = 1,
+    )
+    Spacer(Modifier.width(10.dp))
+}
+
+/** How long the socket has been open, in the duration column; ticks while it is. */
+@Composable
+private fun SocketLifetime(socket: TransactionShort, status: WebSocketStatus) {
+    val colors = AxerDesign.colors
+    val type = AxerDesign.type
+    val connection = socket.webSocket
+    val now = rememberNow(ticking = status == WebSocketStatus.Open)
+    val lifetime = connection?.lifetimeMs(now)
+    val error = socket.error
+    when {
+        lifetime != null -> {
+            Spacer(Modifier.width(MeterWidth))
+            Text(
+                text = formatDuration(lifetime),
+                style = type.numeric,
+                color = colors.inkMuted,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.width(DurationWidth),
+            )
+        }
+
+        error != null -> Text(
+            text = error.name.substringAfterLast('.'),
+            style = type.meta,
+            color = colors.danger,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(MeterWidth + DurationWidth),
+        )
+
+        status == WebSocketStatus.Connecting -> {
+            PendingMeter()
+            Spacer(Modifier.width(DurationWidth))
+        }
+
+        else -> Spacer(Modifier.width(MeterWidth + DurationWidth))
     }
 }
 

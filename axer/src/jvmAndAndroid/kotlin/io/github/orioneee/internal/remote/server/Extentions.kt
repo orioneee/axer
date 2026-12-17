@@ -1,5 +1,7 @@
 package io.github.orioneee.internal.remote.server
 
+import io.ktor.server.websocket.DefaultWebSocketServerSession
+
 import androidx.compose.ui.util.fastCoerceAtLeast
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
@@ -17,11 +19,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.encodeToStream
-import java.io.ByteArrayOutputStream
-import java.security.MessageDigest
 
 
 /**
@@ -72,29 +69,12 @@ private suspend inline fun <reified T> sendChunked(
     }
 }
 
-
-@OptIn(ExperimentalSerializationApi::class)
-inline fun <reified T> List<T>.toSha256Hash(
-    crossinline getID: (T) -> Long = { it.hashCode().toLong() }
-): String {
-    val json = Json { encodeDefaults = true }
-
-    val byteStream = ByteArrayOutputStream()
-    json.encodeToStream(this.sortedBy { getID(it) }, byteStream)
-    val bytes = byteStream.toByteArray()
-
-    val digest = MessageDigest.getInstance("SHA-256")
-    val hash = digest.digest(bytes)
-
-    return hash.joinToString("") { "%02x".format(it) }
-}
-
 @OptIn(FlowPreview::class)
 internal inline fun <reified T : Any> Route.reactiveUpdatesSocket(
     path: String,
     crossinline isEnabledFlow: () -> Flow<Boolean>,
-    crossinline initialData: suspend () -> List<T>,
-    crossinline dataFlow: () -> Flow<List<T>>,
+    crossinline initialData: suspend DefaultWebSocketServerSession.() -> List<T>,
+    crossinline dataFlow: DefaultWebSocketServerSession.() -> Flow<List<T>>,
     crossinline getId: (T) -> Long,
     chunkSize: Int = 200,
     crossinline onAddClient: suspend (ApplicationCall) -> Unit,
@@ -184,6 +164,3 @@ internal inline fun <reified T : Any> Route.reactiveUpdatesSocket(
         }
     }
 }
-
-val Frame.Companion.requestReplaceAll: String
-    get() = "replaceAll"

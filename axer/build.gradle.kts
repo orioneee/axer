@@ -70,6 +70,9 @@ kotlin {
             implementation(libs.ktor.client.serialization)
             implementation(libs.ktor.serialization.json)
             implementation(libs.ktor.client.logging)
+            implementation(libs.ktor.client.content.negotiation)
+            // The models carry Room annotations; the database itself lives in nonWebMain.
+            implementation(libs.androidx.room.common)
 
             implementation(libs.koin.core)
             implementation(libs.koin.compose)
@@ -77,8 +80,6 @@ kotlin {
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)
 
-            implementation(libs.androidx.room.runtime)
-            implementation(libs.sqlite.bundled)
 
 
             implementation(libs.navigation.compose)
@@ -98,15 +99,25 @@ kotlin {
         }
 
 
-        val iosMain by creating {
+        // Database and device-side recording. commonMain is UI and shared code only:
+        // :axer-web compiles it for the browser, so it must not depend on anything here.
+        val nonWebMain by creating {
             dependsOn(commonMain.get())
+            dependencies {
+                implementation(libs.androidx.room.runtime)
+                implementation(libs.sqlite.bundled)
+            }
+        }
+
+        val iosMain by creating {
+            dependsOn(nonWebMain)
             dependencies {
                 implementation(libs.ktor.client.darwin)
             }
         }
 
         val jvmAndAndroid by creating {
-            dependsOn(commonMain.get())
+            dependsOn(nonWebMain)
             dependencies {
                 implementation(libs.ktor.client.okhttp)
                 api(libs.okhttp)

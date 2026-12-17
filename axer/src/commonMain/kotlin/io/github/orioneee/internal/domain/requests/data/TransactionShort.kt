@@ -1,6 +1,7 @@
 package io.github.orioneee.internal.domain.requests.data
 
 import androidx.room.Embedded
+import androidx.room.Ignore
 import io.github.orioneee.internal.domain.requests.RequestShort
 import io.github.orioneee.internal.domain.requests.ResponseShort
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
@@ -23,8 +24,16 @@ data class TransactionShort(
 
     override val isViewed: Boolean,
 
-    override val sessionIdentifier: String
+    override val sessionIdentifier: String,
+    val scheme: String? = null,
+    /** Set for WebSockets: the connection's state and message counts. */
+    @Embedded("ws_")
+    val webSocket: WebSocketConnection? = null,
 ) : Transaction {
+    @get:Ignore
+    val isWebSocket: Boolean
+        get() = scheme == "ws" || scheme == "wss"
+
     fun asRequest(): RequestShort {
         return RequestShort(
             method = method,

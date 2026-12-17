@@ -15,7 +15,13 @@ import io.ktor.client.plugins.api.ClientPlugin
 import io.ktor.client.plugins.api.Send
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.isSaved
+import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.statement.HttpResponseContainer
+import io.ktor.client.statement.HttpResponsePipeline
+import io.ktor.util.AttributeKey
+import io.github.orioneee.internal.processors.WebSocketProcessor
+import io.github.orioneee.internal.processors.recordedBy
 import io.ktor.http.HttpHeaders
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentLength
@@ -33,6 +39,8 @@ import kotlin.time.ExperimentalTime
 
 private class KtorRecording(val transaction: TransactionFull, val handle: RecordHandle)
 
+private val RecordingKey = AttributeKey<KtorRecording>("AxerRecording")
+
 /**
  * Axer must never change or break the host's call:
  * - request bodies backed by a channel/writer are never read (they are single-use);
@@ -48,6 +56,7 @@ internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
                 println("Axer: failed to capture request: $e")
                 null
             } ?: return@on proceed(request)
+            request.attributes.put(RecordingKey, recording)
 
             val call = try {
                 proceed(request)
@@ -73,6 +82,21 @@ internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
                 println("Axer: failed to capture response: $e")
                 call
             }
+        }
+
+        // The WebSockets plugin turns a handshake into a session in Transform; wrap that
+        // session so its frames get recorded against the handshake's request.
+        val maxMessageSize = pluginConfig.maxBodySize
+        client.responsePipeline.intercept(HttpResponsePipeline.After) { container ->
+            val session = container.response as? DefaultClientWebSocketSession ?: return@intercept
+            val recording = context.request.attributes.getOrNull(RecordingKey) ?: return@intercept
+            val recorded = try {
+                session.recordedBy(WebSocketProcessor.start(recording.handle, maxMessageSize))
+            } catch (e: Throwable) {
+                println("Axer: failed to capture WebSocket: $e")
+                return@intercept
+            }
+            proceedWith(HttpResponseContainer(container.expectedType, recorded))
         }
     }
 

@@ -31,6 +31,32 @@
     <string name="back">Back</string>
     <string name="request_tab">Request</string>
     <string name="response_tab">Response</string>
+    <string name="messages_tab">Messages</string>
+    <string name="ws_all">All</string>
+    <string name="ws_sent">Sent</string>
+    <string name="ws_received">Received</string>
+    <string name="ws_search">Search messages</string>
+    <string name="ws_open">Open</string>
+    <string name="ws_connecting">Connecting</string>
+    <string name="ws_closed">Closed</string>
+    <string name="ws_failed">Failed</string>
+    <string name="ws_connected_at">Connected at %1$s</string>
+    <string name="ws_closed_by_app">Closed by the app</string>
+    <string name="ws_closed_by_server">Closed by the server</string>
+    <string name="ws_connection_lost">Connection lost</string>
+    <string name="ws_dropped">%1$d earlier messages were dropped</string>
+    <string name="ws_no_messages">No messages yet</string>
+    <string name="ws_no_messages_hint">Messages the app sends and receives on this connection show up here as they happen.</string>
+    <string name="ws_no_matches">No messages match</string>
+    <string name="ws_no_matches_hint">Try another search or direction.</string>
+    <string name="ws_never_opened">The connection never opened</string>
+    <string name="ws_never_opened_hint">The handshake did not succeed: see the Response tab for what the server answered.</string>
+    <string name="ws_copy_all">Copy all messages</string>
+    <string name="ws_copy">Copy message</string>
+    <string name="ws_show_more">Show all %1$d lines</string>
+    <string name="ws_show_less">Show less</string>
+    <string name="ws_truncated">cut at the size limit</string>
+    <string name="ws_binary">binary</string>
     <string name="error">Error: %1$s</string>
 
 
@@ -86,6 +112,8 @@
     <string name="server_starting">Axer server is starting on %1$s</string>
     <string name="server_started">Axer server started on %1$s</string>
     <string name="server_stopped">Axer server stopped</string>
+    <string name="server_started_web_ui">Axer server started: open %1$s in a browser</string>
+    <string name="web_ui_hint">Open in a browser on the same network:</string>
     <string name="server_failed">Axer server failed: %1$s</string>
     <string name="stop">Stop</string>
     <string name="axer_server">Axer Server</string>

@@ -7,6 +7,11 @@ import io.github.orioneee.internal.domain.exceptions.SessionEvent
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.requests.ResponseShort
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
+import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
+import io.github.orioneee.internal.domain.requests.data.WebSocketStatus
+import io.github.orioneee.internal.domain.requests.data.closeDescription
+import io.github.orioneee.internal.domain.requests.data.lifetimeMs
+import io.github.orioneee.internal.domain.requests.data.webSocketStatus
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.koin.IsolatedContext
 import io.github.orioneee.internal.logger.formateAsDate
@@ -84,9 +89,10 @@ internal class McpTools(
 
         // Requests
         add(Tool("list_requests", "List HTTP requests",
-            "Captured HTTP requests, newest first: id, method, status, duration, time and URL. Use get_request(id) for headers and bodies.",
+            "Captured HTTP requests and WebSocket connections, newest first: id, method, status, duration, time and URL. A WebSocket's status is open, closed with its code, or failed, followed by its sent (↑) and received (↓) message counts. Use get_request(id) for headers and bodies, get_websocket_messages(id) for a WebSocket's messages.",
             listOf(
                 Param("query", "string", "Case-insensitive text to find in the method, host, path or status."),
+                Param("kind", "string", "Only plain HTTP requests or only WebSockets.", enum = listOf("all", "http", "websocket")),
                 Param("method", "string", "Only this HTTP method, e.g. GET."),
                 Param("status", "string", "2xx, 3xx, 4xx, 5xx, error (4xx/5xx or network failure), failed (network failure only), pending, or an exact code."),
                 Param("host", "string", "Only hosts containing this text."),
@@ -111,6 +117,27 @@ internal class McpTools(
                 Param("method", "string", "HTTP method to match."),
                 Param("timeout_seconds", "integer", "How long to wait, default 30, up to 300."),
             )) { waitForRequest(it) })
+        add(Tool("get_websocket_messages", "Get WebSocket messages",
+            "Messages of a WebSocket connection (a list_requests row with a ws or wss URL), oldest to newest, ending with the most recent match: id, time since the connection opened, direction (↑ sent by the app, ↓ received), size and payload. Payloads are cut at max_chars; binary ones are Base64. Each connection keeps its last 2000 messages.",
+            listOf(
+                Param("id", "integer", "The WebSocket's request id from list_requests.", required = true),
+                Param("direction", "string", "Only messages the app sent or only those it received.", enum = listOf("all", "sent", "received")),
+                Param("query", "string", "Case-insensitive text the payload must contain."),
+                Param("limit", "integer", "Max messages, default 50, up to 500."),
+                Param("offset", "integer", "Skip this many of the newest matches, to page back in time."),
+                Param("max_chars", "integer", "Payload characters per message, default 1000."),
+                Param("pretty_json", "boolean", "Re-indent JSON payloads."),
+            )) { getWebSocketMessages(it) })
+        add(Tool("wait_for_websocket_message", "Wait for a WebSocket message",
+            "Blocks until a new message matching the filters is sent or received on a WebSocket, then returns it. Use after triggering an action in the app.",
+            listOf(
+                Param("id", "integer", "The WebSocket's request id. Default: the newest open WebSocket whose URL matches url_contains."),
+                Param("url_contains", "string", "Text the WebSocket's URL must contain, when id is not given."),
+                Param("direction", "string", "Wait only for a sent or only for a received message.", enum = listOf("any", "sent", "received")),
+                Param("contains", "string", "Case-insensitive text the payload must contain."),
+                Param("timeout_seconds", "integer", "How long to wait, default 30, up to 300."),
+                Param("max_chars", "integer", "Payload characters to return, default 4000."),
+            )) { waitForWebSocketMessage(it) })
         add(Tool("export_har", "Export HAR",
             "Captured requests as a HAR 1.2 JSON document, sliced like bodies.",
             listOf(
@@ -273,6 +300,8 @@ internal class McpTools(
 
     private suspend fun listRequests(args: McpArgs): List<JsonObject> {
         val query = args.string("query")?.lowercase()
+        val kind = args.string("kind") ?: "all"
+        if (kind !in setOf("all", "http", "websocket")) throw ToolFailure("kind must be all, http or websocket")
         val method = args.string("method")
         val status = args.string("status")
         val host = args.string("host")?.lowercase()
@@ -283,7 +312,8 @@ internal class McpTools(
         }
         val all = requests()
         val matched = all.filter { t ->
-            (method == null || t.method.equals(method, ignoreCase = true)) &&
+            (kind == "all" || (kind == "websocket") == t.isWebSocket) &&
+                (method == null || t.method.equals(method, ignoreCase = true)) &&
                 (host == null || t.host.lowercase().contains(host)) &&
                 (status == null || t.matchesStatus(status)) &&
                 (query == null || "${t.method} ${t.host}${t.path} ${t.statusLabel()}".lowercase().contains(query))
@@ -299,6 +329,19 @@ internal class McpTools(
 
     private fun TransactionShort.statusLabel(): String {
         val e = error
+        if (isWebSocket) {
+            val ws = webSocket
+            return when (webSocketStatus(this, ws)) {
+                WebSocketStatus.Connecting -> "WS connecting"
+                WebSocketStatus.Open -> "WS open"
+                WebSocketStatus.Closed -> "WS closed ${ws?.closeCode ?: ""}".trimEnd()
+                WebSocketStatus.Failed -> when {
+                    e != null -> "WS ERR ${e.name}"
+                    ws == null -> "WS refused ${responseStatus ?: ""}".trimEnd()
+                    else -> "WS failed"
+                }
+            }
+        }
         return when {
             e != null -> "ERR ${e.name}"
             responseStatus != null -> responseStatus.toString()
@@ -321,9 +364,22 @@ internal class McpTools(
     }
 
     private fun TransactionShort.line(): String {
-        val duration = responseTime?.let { "${it - sendTime} ms" } ?: "-"
+        val ws = webSocket
+        val duration = if (ws != null) {
+            ws.lifetimeMs(System.currentTimeMillis())?.let { formatDuration(it) } ?: "-"
+        } else {
+            responseTime?.let { "${it - sendTime} ms" } ?: "-"
+        }
+        val counts = if (ws != null) "  ↑${ws.sentCount} ↓${ws.receivedCount}" else ""
         return "#$id  ${method.padEnd(6)} ${statusLabel().padEnd(6)} ${duration.padStart(8)}  " +
-            "${sendTime.formateAsPreciseTime()}  $host$path"
+            "${sendTime.formateAsPreciseTime()}  ${scheme?.takeIf { isWebSocket }?.let { "$it://" } ?: ""}$host$path$counts"
+    }
+
+    private fun formatDuration(ms: Long): String = when {
+        ms < 1_000 -> "$ms ms"
+        ms < 60_000 -> "${ms / 1000}.${(ms % 1000) / 100} s"
+        ms < 3_600_000 -> "${ms / 60_000} min ${(ms / 1000) % 60} s"
+        else -> "${ms / 3_600_000} h ${(ms / 60_000) % 60} min"
     }
 
     @OptIn(ExperimentalEncodingApi::class)
@@ -394,6 +450,27 @@ internal class McpTools(
                 appendLine("Error: ${e.name}: ${e.message}")
                 appendLine(e.stackTrace.lineSequence().take(15).joinToString("\n"))
             }
+            if (t.isWebSocket) {
+                val ws = provider.getWebSocketConnection(id).awaitData()
+                appendLine()
+                appendLine("== WebSocket ==")
+                if (ws == null) {
+                    appendLine("Never opened.")
+                } else {
+                    appendLine("State: ${webSocketStatus(t, ws).name.lowercase()}")
+                    ws.openedTime?.let { appendLine("Opened: ${it.formateAsDate()}") }
+                    ws.closedTime?.let { closed ->
+                        val by = when (ws.closedByClient) {
+                            true -> " by the app"
+                            false -> " by the server"
+                            null -> ""
+                        }
+                        appendLine("Closed$by: ${closed.formateAsDate()}, ${ws.closeDescription() ?: "no close code"}")
+                    }
+                    ws.lifetimeMs(System.currentTimeMillis())?.let { appendLine("Open for: ${formatDuration(it)}") }
+                    appendLine("Messages: ${ws.sentCount} sent, ${ws.receivedCount} received. Read them with get_websocket_messages(id=$id).")
+                }
+            }
             val important = t.importantInRequest + t.importantInResponse
             if (important.isNotEmpty()) appendLine("Flagged by the app: ${important.joinToString("; ")}")
             if (part != "response") {
@@ -422,6 +499,88 @@ internal class McpTools(
                 .first()
         } ?: throw ToolFailure("No matching request finished within $timeout s.")
         return done("${found.line()}\nUse get_request(id=${found.id}) for headers and bodies.")
+    }
+
+    private suspend fun getWebSocketMessages(args: McpArgs): List<JsonObject> {
+        val id = args.requireLong("id")
+        val direction = args.string("direction") ?: "all"
+        if (direction !in setOf("all", "sent", "received")) throw ToolFailure("direction must be all, sent or received")
+        val query = args.string("query")?.lowercase()
+        val limit = args.int("limit", 50, 1, 500)
+        val offset = args.int("offset", 0, 0)
+        val maxChars = args.int("max_chars", 1000, 1)
+        val pretty = args.bool("pretty_json", false)
+        val connection = provider.getWebSocketConnection(id).awaitData()
+            ?: throw ToolFailure("Request $id is not an open or closed WebSocket. Check list_requests(kind=\"websocket\").")
+        val all = provider.getWebSocketMessages(id).awaitData()
+        val matched = all.filter { m ->
+            (direction == "all" || (direction == "sent") == m.isOutgoing) &&
+                (query == null || m.payload.lowercase().contains(query))
+        }
+        val end = (matched.size - offset).coerceAtLeast(0)
+        val page = matched.subList((end - limit).coerceAtLeast(0), end)
+        val opened = connection.openedTime ?: page.firstOrNull()?.time ?: 0
+        return done(buildString {
+            append("${matched.size} of ${all.size} kept messages match")
+            if (page.isNotEmpty()) append(", showing ${matched.size - end + 1}–${matched.size - end + page.size} counted from the newest")
+            appendLine(".")
+            val total = connection.sentCount + connection.receivedCount
+            if (total > all.size) appendLine("(${total - all.size} older messages were dropped: each connection keeps its last ${all.size}.)")
+            if (end > page.size) appendLine("Older matches: offset=${offset + page.size}.")
+            page.forEach { appendLine(); append(it.describe(opened, maxChars, pretty)) }
+            connection.closeDescription()?.let { appendLine(); appendLine(); append("Connection closed: $it") }
+        }.trimEnd())
+    }
+
+    private suspend fun waitForWebSocketMessage(args: McpArgs): List<JsonObject> {
+        val direction = args.string("direction") ?: "any"
+        if (direction !in setOf("any", "sent", "received")) throw ToolFailure("direction must be any, sent or received")
+        val contains = args.string("contains")?.lowercase()
+        val timeout = args.int("timeout_seconds", 30, 1, 300)
+        val maxChars = args.int("max_chars", 4000, 1)
+        val id = args.long("id") ?: run {
+            val urlPart = args.string("url_contains")?.lowercase()
+            val sockets = requests().filter { t ->
+                t.isWebSocket && (urlPart == null || "${t.host}${t.path}".lowercase().contains(urlPart))
+            }
+            (sockets.firstOrNull { it.webSocket?.let { ws -> ws.closedTime == null } == true } ?: sockets.firstOrNull())?.id
+                ?: throw ToolFailure("No WebSocket${urlPart?.let { " matching \"$it\"" } ?: ""} was recorded. Pass id, or open one in the app first.")
+        }
+        val seen = provider.getWebSocketMessages(id).awaitData().maxOfOrNull { it.id } ?: 0
+        val found = withTimeoutOrNull(timeout * 1000L) {
+            provider.getWebSocketMessages(id)
+                .mapNotNull { (it as? DataState.Success)?.data }
+                .mapNotNull { list ->
+                    list.firstOrNull { m ->
+                        m.id > seen &&
+                            (direction == "any" || (direction == "sent") == m.isOutgoing) &&
+                            (contains == null || m.payload.lowercase().contains(contains))
+                    }
+                }
+                .first()
+        } ?: throw ToolFailure("No matching message on WebSocket #$id within $timeout s.")
+        val opened = provider.getWebSocketConnection(id).awaitData()?.openedTime ?: found.time
+        return done("WebSocket #$id\n" + found.describe(opened, maxChars, pretty = true))
+    }
+
+    private fun WebSocketMessage.describe(openedTime: Long, maxChars: Int, pretty: Boolean): String = buildString {
+        val since = time - openedTime
+        append("[${id}] +${since / 1000}.${(since % 1000).toString().padStart(3, '0')}s ")
+        append(if (isOutgoing) "↑ sent" else "↓ received")
+        append(", ${if (isBinary) "binary" else "text"}, $size bytes")
+        if (isTruncated) append(" (stored cut to the size limit)")
+        appendLine()
+        var body = if (isBinary) "base64:$payload" else payload
+        if (pretty && !isBinary) {
+            body = runCatching { PRETTY.encodeToString(JsonElement.serializer(), PRETTY.parseToJsonElement(body)) }
+                .getOrDefault(body)
+        }
+        if (body.length > maxChars) {
+            append(body.take(maxChars))
+            append("\n[${body.length - maxChars} more chars; raise max_chars to see them]")
+        } else {
+            append(body)
+        }
     }
 
     private suspend fun exportHar(args: McpArgs): List<JsonObject> {

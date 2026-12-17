@@ -4,6 +4,8 @@ import io.github.orioneee.internal.domain.other.BaseResponse
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.presentation.screens.requests.list.onClearAllRequests
 import io.github.orioneee.internal.room.dao.RequestDao
+import io.github.orioneee.internal.room.dao.WebSocketDao
+import kotlinx.coroutines.flow.flowOf
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
@@ -27,6 +29,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal fun Route.requestsModule(
     isEnabledRequests: Flow<Boolean>,
     requestsDao: RequestDao,
+    webSocketDao: WebSocketDao,
     readOnly: Boolean,
     onAddClient: suspend (ApplicationCall) -> Unit,
     onRemoveClient: suspend (ApplicationCall) -> Unit,
@@ -40,6 +43,43 @@ internal fun Route.requestsModule(
         onAddClient = onAddClient,
         onRemoveClient = onRemoveClient
     )
+
+    // A WebSocket's messages, as diffs: new ones are appended, trimmed ones deleted.
+    reactiveUpdatesSocket(
+        path = "/ws/requests/{id}/messages",
+        isEnabledFlow = { isEnabledRequests },
+        initialData = {
+            call.parameters["id"]?.toLongOrNull()?.let { webSocketDao.getMessagesSync(it) }.orEmpty()
+        },
+        dataFlow = {
+            call.parameters["id"]?.toLongOrNull()?.let { webSocketDao.getMessages(it) } ?: flowOf(emptyList())
+        },
+        getId = { it.id },
+        onAddClient = onAddClient,
+        onRemoveClient = onRemoveClient
+    )
+
+    webSocket("/ws/requests/{id}/connection") {
+        val id = call.parameters["id"]?.toLongOrNull()
+        if (id == null) {
+            call.respond(HttpStatusCode.BadRequest, "Invalid ID")
+            return@webSocket
+        }
+        onAddClient(call)
+        try {
+            launch {
+                combine(webSocketDao.getConnection(id).distinctUntilChanged(), isEnabledRequests) { connection, isEnabled ->
+                    isEnabled to connection
+                }.debounce(200.milliseconds).collect { (isEnabled, connection) ->
+                    sendSerialized(if (isEnabled) connection else null)
+                }
+            }
+            for (frame in incoming) {
+            }
+        } finally {
+            onRemoveClient(call)
+        }
+    }
 
     webSocket("/ws/requests/{id}") {
         val id = call.parameters["id"]?.toLongOrNull()

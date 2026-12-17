@@ -10,7 +10,6 @@ import io.github.orioneee.internal.presentation.screens.exceptions.details.Excep
 import io.github.orioneee.internal.presentation.screens.logView.LogViewViewModel
 import io.github.orioneee.internal.presentation.screens.requests.details.RequestDetailsViewModel
 import io.github.orioneee.internal.presentation.screens.requests.list.RequestListViewModel
-import io.github.orioneee.internal.room.AxerDatabase
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -18,24 +17,9 @@ import org.koin.dsl.module
 internal object Modules {
     fun getModules() = listOf(
         getPlatformModules(),
-        daoModule,
+        storageModule,
         viewModelModule,
     )
-
-    private val daoModule = module {
-        single {
-            val database: AxerDatabase = get()
-            database.getRequestDao()
-        }
-        single {
-            val database: AxerDatabase = get()
-            database.getAxerExceptionDao()
-        }
-        single {
-            val database: AxerDatabase = get()
-            database.getLogsDao()
-        }
-    }
 
     private val viewModelModule = module {
         viewModel { (provider: AxerDataProvider) ->
@@ -76,3 +60,6 @@ internal object Modules {
 }
 
 internal expect fun getPlatformModules(): Module
+
+/** The DAOs over the on-device database; empty on web. */
+internal expect val storageModule: Module

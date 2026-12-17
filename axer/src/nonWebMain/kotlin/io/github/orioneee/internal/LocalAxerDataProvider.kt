@@ -1,5 +1,8 @@
 package io.github.orioneee.internal
 
+import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
+import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
+
 import io.github.orioneee.internal.domain.database.DatabaseData
 import io.github.orioneee.internal.domain.database.DatabaseWrapped
 import io.github.orioneee.internal.domain.database.EditableRowItem
@@ -32,9 +35,11 @@ import kotlinx.coroutines.flow.onStart
 internal class LocalAxerDataProvider(
     database: AxerDatabase
 ) : AxerDataProvider {
+    override val isLocal: Boolean get() = true
     private val requestDao = database.getRequestDao()
     private val exceptionDao = database.getAxerExceptionDao()
     private val logDao = database.getLogsDao()
+    private val webSocketDao = database.getWebSocketDao()
 
     private val reader = RoomReader()
 
@@ -64,6 +69,17 @@ internal class LocalAxerDataProvider(
         }.onStart {
             emit(DataState.Loading())
         }
+
+    override fun getWebSocketConnection(id: Long): Flow<DataState<WebSocketConnection?>> =
+        webSocketDao.getConnection(id)
+            .distinctUntilChanged()
+            .map<WebSocketConnection?, DataState<WebSocketConnection?>> { DataState.Success(it) }
+            .onStart { emit(DataState.Loading()) }
+
+    override fun getWebSocketMessages(id: Long): Flow<DataState<List<WebSocketMessage>>> =
+        webSocketDao.getMessages(id)
+            .map<List<WebSocketMessage>, DataState<List<WebSocketMessage>>> { DataState.Success(it) }
+            .onStart { emit(DataState.Loading()) }
 
     override suspend fun markAsViewed(id: Long): Result<Unit> {
         try {

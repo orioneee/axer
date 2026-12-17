@@ -165,6 +165,9 @@ private fun BarItem(
     Column(
         modifier = modifier
             .fillMaxHeight()
+            // Keep the ripple a rounded tile inside the bar, not a slab across its height.
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(AxerRadius.m))
             .selectable(selected = selected, role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
