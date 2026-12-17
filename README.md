@@ -23,6 +23,8 @@
 - [📝 Overview](#overview)
 - [💾 Installation](#installation)
 - [🚀 Remote Debugger Support](#-remote-debugger-support)
+  - [🌐 Remote Debugger in the Browser](#-remote-debugger-in-the-browser)
+- [🤖 MCP Server for AI Agents](#-mcp-server-for-ai-agents)
 - [✨ Features & Usage](#features--usage)
   - [🔍 HTTP Request Monitoring](#http-request-monitoring)
   - [📋 Logger](#logger)
@@ -184,6 +186,71 @@ And now you can add in axer remote debugger ip 127.0.0.1, port 53214 and use it.
 
 - **Note**: Both debugger and debuggable device **must be on the same network**.
 - **Only one server** can be runned on one device at same time (Axer uses port `53214`) so if you want monitor multiple app enshure only one server runned
+
+---
+
+### 🌐 Remote Debugger in the Browser
+
+No app to install: while the Axer server runs, open its address in any browser on your computer:
+
+```
+http://<device ip>:53214/
+```
+
+You get the same Requests, Exceptions, Logs, Database and Storage screens as in the desktop debugger.
+The address is printed to the console when the server starts and shown in the server dialog
+(the server icon in Axer's in-app UI).
+
+- With ADB port forwarding, open `http://localhost:<pc port>/` (for example `http://localhost:53214/`
+  after `adb forward tcp:53214 tcp:53214`).
+- The device serves only a small entry page: the UI itself is loaded from GitHub Pages, so the computer
+  needs internet access.
+
+---
+
+## 🤖 MCP Server for AI Agents
+
+Axer can run an [MCP](https://modelcontextprotocol.io) server (Streamable HTTP), so AI agents such as
+Claude Code can read the app's requests, WebSocket messages, exceptions, logs, databases and key-value
+stores while you work on it.
+
+Start it in your debuggable app (JVM/Android):
+
+```kotlin
+Axer.runMcpServerIfNotRunning(lifecycleScope) // port 53215 by default, so it can run next to the remote debugger server
+
+// agents can only read: no clearing data, no editing values, SQL runs on a read-only connection
+Axer.runMcpServerIfNotRunning(lifecycleScope, readOnly = true)
+
+Axer.stopMcpServerIfRunning()
+```
+
+You can also start and stop it from the server dialog (the server icon in Axer's in-app UI), which
+shows the command to connect.
+
+Connect an agent, for example Claude Code:
+
+```bash
+claude mcp add --transport http axer http://<device ip>:53215/mcp
+```
+
+On an emulator, forward the port and use localhost:
+
+```bash
+adb forward tcp:53215 tcp:53215
+claude mcp add --transport http axer http://localhost:53215/mcp
+```
+
+Agents get tools to:
+
+- list and read requests, wait for a new request, read WebSocket messages and export HAR;
+- read exceptions and logs;
+- list databases, describe and read tables, run SQL;
+- read key-value stores and their change history, wait for a change;
+- set and delete key-value entries, clear requests, exceptions, logs and tables (not in `readOnly` mode).
+
+> ⚠️ Like the remote debugger server, the MCP server listens on every network interface without
+> authentication: anyone on the same network can use it. Run it only in debug builds.
 
 ---
 
@@ -539,7 +606,7 @@ Axer.configure {
 ## iOS Limitations
 
 - Stack traces are not supported.
-- No support for remote debugging on iOS.
+- No support for remote debugging (desktop or browser) or the MCP server on iOS.
 
 ---
 
