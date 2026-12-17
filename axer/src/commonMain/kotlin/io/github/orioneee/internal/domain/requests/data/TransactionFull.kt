@@ -55,6 +55,55 @@ data class TransactionFull(
     val isWebSocket: Boolean
         get() = scheme == "ws" || scheme == "wss"
 
+    // Bodies by content: the generated equals compares arrays by reference, so two reads of the
+    // same row would never be equal and distinctUntilChanged could not drop repeats.
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TransactionFull) return false
+        return id == other.id &&
+                method == other.method &&
+                sendTime == other.sendTime &&
+                host == other.host &&
+                path == other.path &&
+                scheme == other.scheme &&
+                requestBody.contentEquals(other.requestBody) &&
+                requestHeaders == other.requestHeaders &&
+                responseBody.contentEquals(other.responseBody) &&
+                responseTime == other.responseTime &&
+                responseHeaders == other.responseHeaders &&
+                responseStatus == other.responseStatus &&
+                error == other.error &&
+                responseDefaultType == other.responseDefaultType &&
+                importantInRequest == other.importantInRequest &&
+                importantInResponse == other.importantInResponse &&
+                isViewed == other.isViewed &&
+                size == other.size &&
+                sessionIdentifier == other.sessionIdentifier
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + method.hashCode()
+        result = 31 * result + sendTime.hashCode()
+        result = 31 * result + host.hashCode()
+        result = 31 * result + path.hashCode()
+        result = 31 * result + scheme.hashCode()
+        result = 31 * result + requestBody.contentHashCode()
+        result = 31 * result + requestHeaders.hashCode()
+        result = 31 * result + responseBody.contentHashCode()
+        result = 31 * result + (responseTime?.hashCode() ?: 0)
+        result = 31 * result + responseHeaders.hashCode()
+        result = 31 * result + (responseStatus ?: 0)
+        result = 31 * result + (error?.hashCode() ?: 0)
+        result = 31 * result + (responseDefaultType?.hashCode() ?: 0)
+        result = 31 * result + importantInRequest.hashCode()
+        result = 31 * result + importantInResponse.hashCode()
+        result = 31 * result + isViewed.hashCode()
+        result = 31 * result + size.hashCode()
+        result = 31 * result + sessionIdentifier.hashCode()
+        return result
+    }
+
     fun updateToError(
         error: SavableErrorFull,
         time: Long,
@@ -103,5 +152,3 @@ data class TransactionFull(
         )
     }
 }
-
-

@@ -1,6 +1,5 @@
 package io.github.orioneee.internal.remote.server
 
-import io.github.orioneee.axer.generated.configs.BuildKonfig
 import io.github.orioneee.internal.remote.axerWebUiAssetsUrl
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -18,7 +17,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 
 /**
- * The browser debugger's entry page. Its <base> points at this version's UI on GitHub Pages,
+ * The browser debugger's entry page. Its <base> points at the newest web UI on GitHub Pages,
  * so the scripts, wasm and resources come from there while the page (and so the API, at
  * location.origin) stays this server: same origin, no CORS, no mixed content.
  */
@@ -32,7 +31,6 @@ internal fun Route.webUiModule() {
 
 private fun webUiPage(): String {
     val assets = axerWebUiAssetsUrl
-    val version = BuildKonfig.VERSION_NAME
     return """
         <!DOCTYPE html>
         <html lang="en">
@@ -51,7 +49,7 @@ private fun webUiPage(): String {
             <script src="axer-web.js" onerror="document.body.innerHTML =
                 '<div id=&quot;axer-load-error&quot;><h3>Could not load the Axer web UI</h3>' +
                 '<p>It is loaded from <code>$assets</code>. Check that this computer can reach ' +
-                'github.io, and that Axer $version has a published web UI.</p></div>'"></script>
+                'github.io.</p></div>'"></script>
         </body>
         </html>
     """.trimIndent()

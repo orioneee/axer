@@ -3,9 +3,9 @@ name: Publish GitHub Pages (docs + web debugger)
 # The only workflow that deploys Pages. A Pages deploy replaces the whole site, so each one
 # is assembled from both parts:
 #   /          Dokka docs, built from this commit
-#   /web/<v>/  the web debugger (:axer-web), one folder per Axer version; devices load the
-#              folder of their own version. Published versions are kept on the `web-ui`
-#              branch and added to every deploy, so old versions stay online.
+#   /web/<v>/  the web debugger (:axer-web), one folder per Axer version
+#   /web/latest/  the newest published one: devices load the UI from here. Published versions
+#              are kept on the `web-ui` branch and added to every deploy, so they stay online.
 
 on:
   release:
@@ -77,10 +77,12 @@ jobs:
             echo "::error::web-ui is not a separate worktree"
             exit 1
           fi
-          rm -rf "web-ui/$version"
-          mkdir -p "web-ui/$version"
-          cp -R axer-web/build/dist/wasmJs/productionExecutable/. "web-ui/$version/"
-          rm -f "web-ui/$version"/*.map
+          for folder in "$version" latest; do
+            rm -rf "web-ui/$folder"
+            mkdir -p "web-ui/$folder"
+            cp -R axer-web/build/dist/wasmJs/productionExecutable/. "web-ui/$folder/"
+            rm -f "web-ui/$folder"/*.map
+          done
           git -C web-ui add -A
           if git -C web-ui diff --cached --quiet; then
             echo "Web debugger $version is unchanged"

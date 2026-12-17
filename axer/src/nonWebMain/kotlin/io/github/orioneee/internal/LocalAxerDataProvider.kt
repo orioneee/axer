@@ -61,13 +61,8 @@ internal class LocalAxerDataProvider(
 
     override fun getRequestById(id: Long): Flow<DataState<TransactionFull?>> =
         requestDao.getById(id)
-            // Room re-emits on any write to the table; only real changes of this row matter
-            // (fresh ByteArray instances would otherwise re-decode bodies every time).
-            .distinctUntilChanged { old, new ->
-                old?.id == new?.id && old?.responseTime == new?.responseTime &&
-                        old?.responseStatus == new?.responseStatus &&
-                        old?.isViewed == new?.isViewed && old?.error == new?.error
-            }
+            // Room re-emits on any write to the table; only real changes of this row matter.
+            .distinctUntilChanged()
             .map {
             val state: DataState<TransactionFull?> = DataState.Success(it)
             state
