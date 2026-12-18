@@ -6,19 +6,18 @@ import io.github.orioneee.internal.domain.storage.StorageEntry
 import io.github.orioneee.internal.domain.storage.StorageValueType
 import io.github.orioneee.internal.domain.storage.diffStorage
 import io.github.orioneee.internal.storage.AxerSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -95,22 +94,23 @@ internal object StorageMonitor {
         start()
     }
 
-    fun stores(): Flow<List<KeyValueStoreInfo>> = channelFlow {
+    fun stores(): Flow<List<KeyValueStoreInfo>> = flow {
         start()
-        launch {
+        // Also counts again: stores that are not watched don't report their changes.
+        val rescans = flow {
             while (true) {
                 if (enabled.value) rescan()
+                emit(Unit)
                 delay(RESCAN_MS)
             }
         }
-        combine(sources, snapshots) { list, snaps ->
+        emitAll(combine(sources, snapshots, rescans) { list, snaps, _ ->
             list.map { source ->
                 val count = snaps[source.id]?.size ?: runCatching { source.size() }.getOrNull()
                 source.info(count)
             }
-        }.distinctUntilChanged().collect { send(it) }
-        awaitClose()
-    }
+        })
+    }.distinctUntilChanged()
 
     fun entries(storeId: String): Flow<List<StorageEntry>> = flow {
         start()
@@ -151,6 +151,8 @@ internal object StorageMonitor {
         val known = discovered.value
         val found = try {
             discoverPlatformSources(known)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             println("Axer: failed to look for key-value stores: $e")
             return@withLock
@@ -207,7 +209,7 @@ internal object StorageMonitor {
                 if (old != null) record(source, old, new, Clock.System.now().toEpochMilliseconds())
             }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             println("Axer: stopped watching ${source.name}: $e")
         }
     }

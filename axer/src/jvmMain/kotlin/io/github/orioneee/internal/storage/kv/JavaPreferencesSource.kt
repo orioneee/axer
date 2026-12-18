@@ -5,8 +5,10 @@ import io.github.orioneee.internal.domain.storage.StorageKind
 import io.github.orioneee.internal.domain.storage.StorageValueType
 import io.github.orioneee.internal.domain.storage.parseStorageValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -39,7 +41,7 @@ internal class JavaPreferencesSource(
         node.addPreferenceChangeListener(listener)
         send(snapshot())
         awaitClose { runCatching { node.removePreferenceChangeListener(listener) } }
-    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    }.buffer(64, BufferOverflow.DROP_OLDEST).distinctUntilChanged().flowOn(Dispatchers.IO)
 
     override suspend fun size(): Int = withContext(Dispatchers.IO) { node.keys().size }
 

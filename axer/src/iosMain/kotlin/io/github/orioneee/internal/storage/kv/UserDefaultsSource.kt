@@ -5,17 +5,18 @@ import io.github.orioneee.internal.domain.storage.StorageKind
 import io.github.orioneee.internal.domain.storage.StorageValueType
 import io.github.orioneee.internal.domain.storage.parseStorageValue
 import io.github.orioneee.internal.domain.storage.storageEntryOf
+import io.github.orioneee.internal.utils.AxerLock
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.toKString
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import platform.CoreFoundation.CFBooleanGetTypeID
-import platform.CoreFoundation.CFGetTypeID
-import platform.CoreFoundation.CFRelease
-import platform.Foundation.CFBridgingRetain
+import kotlinx.coroutines.launch
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
 import platform.Foundation.NSISO8601DateFormatter
@@ -29,6 +30,8 @@ import platform.Foundation.NSUserDefaults
 import platform.Foundation.NSUserDefaultsDidChangeNotification
 import platform.Foundation.base64EncodedStringWithOptions
 import platform.Foundation.create
+
+private const val OTHER_PROCESSES_MS = 2_000L
 
 /**
  * One UserDefaults domain: the app's standard defaults or a suite. Reads the persistent domain
@@ -50,13 +53,28 @@ internal class UserDefaultsSource(
             .sortedBy { it.key }
 
     override fun entries(): Flow<List<StorageEntry>> = callbackFlow {
-        send(snapshot())
+        // Writes come from any thread: the lock keeps the snapshots in the order they were taken.
+        val lock = AxerLock()
+        fun sendSnapshot() {
+            lock.lock()
+            try {
+                trySend(snapshot())
+            } finally {
+                lock.unlock()
+            }
+        }
+
         val center = NSNotificationCenter.defaultCenter
-        val observer = center.addObserverForName(NSUserDefaultsDidChangeNotification, null, null) { _ ->
-            trySend(snapshot())
+        val observer = center.addObserverForName(NSUserDefaultsDidChangeNotification, null, null) { _ -> sendSnapshot() }
+        // The notification is only about this process: a widget or an extension may write to the suite too.
+        launch {
+            while (true) {
+                sendSnapshot()
+                delay(OTHER_PROCESSES_MS)
+            }
         }
         awaitClose { center.removeObserver(observer) }
-    }.distinctUntilChanged()
+    }.buffer(64, BufferOverflow.DROP_OLDEST).distinctUntilChanged()
 
     override suspend fun size(): Int = defaults.persistentDomainForName(domain)?.size ?: 0
 
@@ -69,7 +87,7 @@ internal class UserDefaultsSource(
             is Float -> defaults.setFloat(parsed, key)
             is Double -> defaults.setDouble(parsed, key)
             is Boolean -> defaults.setBool(parsed, key)
-            is Set<*> -> defaults.setObject(parsed.map { it.toString() }.sorted(), key)
+            is Set<*> -> defaults.setObject(parsed.toList(), key)
             else -> throw StorageException("${type.label} values can't be stored in UserDefaults")
         }
     }
@@ -79,31 +97,31 @@ internal class UserDefaultsSource(
 
 @OptIn(ExperimentalForeignApi::class)
 private fun userDefaultsEntry(key: String, value: Any?): StorageEntry = when (value) {
+    // Kotlin types, so before NSNumber, which these are as well.
+    is Boolean, is Float -> storageEntryOf(key, value)
     is NSNumber -> numberEntry(key, value)
     is NSDate -> StorageEntry(key, StorageValueType.DATE, NSISO8601DateFormatter().stringFromDate(value))
     is NSData -> StorageEntry(key, StorageValueType.BYTES, value.base64EncodedStringWithOptions(0u))
-    is List<*>, is Map<*, *> -> StorageEntry(key, StorageValueType.STRUCTURED, json(value) ?: value.toString())
+    is List<*>, is Map<*, *> -> StorageEntry(
+        key = key,
+        // UserDefaults has no sets: one is stored as an array of different strings, in the order given.
+        type = if (value is List<*> && value.all { it is String } && value.toSet().size == value.size) {
+            StorageValueType.STRING_SET
+        } else {
+            StorageValueType.STRUCTURED
+        },
+        value = json(value) ?: value.toString(),
+    )
     else -> storageEntryOf(key, value)
 }
 
-/** NSNumber hides whether it is a Bool, an integer or a floating point number. */
+/** UserDefaults has one integer type: shown as Int when it fits. */
 @OptIn(ExperimentalForeignApi::class)
 private fun numberEntry(key: String, number: NSNumber): StorageEntry {
-    val ref = CFBridgingRetain(number)
-    val isBool = CFGetTypeID(ref) == CFBooleanGetTypeID()
-    CFRelease(ref)
-    if (isBool) return StorageEntry(key, StorageValueType.BOOLEAN, number.boolValue.toString())
-    val type = number.objCType?.toKString().orEmpty()
-    return if (type == "f" || type == "d") {
-        StorageEntry(key, StorageValueType.DOUBLE, number.doubleValue.toString())
-    } else {
-        val long = number.longLongValue
-        if (long in Int.MIN_VALUE..Int.MAX_VALUE) {
-            StorageEntry(key, StorageValueType.INT, long.toString())
-        } else {
-            StorageEntry(key, StorageValueType.LONG, long.toString())
-        }
-    }
+    if (number.objCType?.toKString() == "d") return StorageEntry(key, StorageValueType.DOUBLE, number.doubleValue.toString())
+    val long = number.longLongValue
+    val type = if (long in Int.MIN_VALUE..Int.MAX_VALUE) StorageValueType.INT else StorageValueType.LONG
+    return StorageEntry(key, type, long.toString())
 }
 
 @OptIn(ExperimentalForeignApi::class)

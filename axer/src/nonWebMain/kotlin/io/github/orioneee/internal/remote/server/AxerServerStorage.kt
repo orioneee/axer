@@ -117,7 +117,9 @@ private suspend inline fun <reified T> DefaultWebSocketServerSession.stream(
             source().collect { sendSerialized<T>(it) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Storage error"))
+            // Shown by the client. A close reason holds up to 123 bytes.
+            val message = (e.message ?: e.toString()).encodeToByteArray()
+            close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, message.decodeToString(0, minOf(message.size, 120))))
         }
     }
     try {

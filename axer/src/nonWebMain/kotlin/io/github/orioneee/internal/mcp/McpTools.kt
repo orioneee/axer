@@ -876,7 +876,7 @@ internal class McpTools(
                 (tag == null || it.tag.orEmpty().lowercase().contains(tag)) &&
                 (since == null || it.time >= since) &&
                 (query == null || "${it.tag} ${it.message}".lowercase().contains(query))
-        }.sortedBy { it.time }
+        }.sortedWith(compareBy({ it.time }, { it.id }))
         val shown = matched.takeLast(limit)
         return done(buildString {
             append("${matched.size} of ${all.size} lines match")

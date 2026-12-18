@@ -41,6 +41,7 @@ import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
@@ -127,6 +129,10 @@ class RemoteAxerDataProvider(
                                         trySend(DataState.Success(mapped)).isSuccess
                                     }
                                 }
+                                // The app could not read the data and says why.
+                                withTimeoutOrNull(1_000) { closeReason.await() }
+                                    ?.takeIf { it.knownReason == CloseReason.Codes.CANNOT_ACCEPT }
+                                    ?.let { trySend(DataState.Error(it.message)) }
                             } catch (e: Exception) {
                                 throw e
                             } finally {

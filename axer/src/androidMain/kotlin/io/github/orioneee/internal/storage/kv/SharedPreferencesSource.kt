@@ -7,8 +7,10 @@ import io.github.orioneee.internal.domain.storage.StorageValueType
 import io.github.orioneee.internal.domain.storage.parseStorageValue
 import io.github.orioneee.internal.domain.storage.storageEntryOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -53,7 +55,7 @@ internal class SharedPreferencesSource(
         send(snapshot()) // waits for the file to load, so off the main thread
         preferences.registerOnSharedPreferenceChangeListener(listener)
         awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.flowOn(Dispatchers.IO)
+    }.buffer(64, BufferOverflow.DROP_OLDEST).flowOn(Dispatchers.IO) // a burst must not lose the last state
 
     override suspend fun size(): Int = withContext(Dispatchers.IO) { preferences.all.size }
 

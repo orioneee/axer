@@ -94,16 +94,16 @@ Axer is inspired by [Chucker](https://github.com/ChuckerTeam/chucker), [KtorMoni
 
 ## Installation
 
-Add the dependencies to your project (`2.0.0-beta08` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
+Add the dependencies to your project (`2.0.0-beta09` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
 
 ```kotlin
-implementation("io.github.orioneee:axer:2.0.0-beta08")
+implementation("io.github.orioneee:axer:2.0.0-beta09")
 ```
 
 For production builds, use the no-op variant: it has no runtime overhead and needs no changes in your code:
 
 ```kotlin
-implementation("io.github.orioneee:axer-no-op:2.0.0-beta08")
+implementation("io.github.orioneee:axer-no-op:2.0.0-beta09")
 ```
 
 It has the same API, so switching between the two is seamless.
@@ -123,7 +123,7 @@ as on the other platforms. Requires iOS 15 or later; simulators need an Apple si
 ### 1. Add the package
 
 In Xcode open **File → Add Package Dependencies**, paste `https://github.com/orioneee/Axer` and link the `Axer`
-product to your app. While 2.0 is in beta, choose **Exact Version** `2.0.0-beta08`: Xcode's default rule picks 1.x,
+product to your app. While 2.0 is in beta, choose **Exact Version** `2.0.0-beta09`: Xcode's default rule picks 1.x,
 which has no package.
 
 ### 2. Start it
@@ -710,9 +710,9 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 DataStore support lives in its own artifact so `axer` does not pull DataStore into your app:
 
 ```kotlin
-implementation("io.github.orioneee:axer-datastore:2.0.0-beta08")
+implementation("io.github.orioneee:axer-datastore:2.0.0-beta09")
 // release builds
-implementation("io.github.orioneee:axer-datastore-no-op:2.0.0-beta08")
+implementation("io.github.orioneee:axer-datastore-no-op:2.0.0-beta09")
 ```
 
 Only Preferences DataStore can be shown: a Proto DataStore's schema is known only to the app.

@@ -2,7 +2,10 @@ package io.github.orioneee.internal.utils
 
 import io.github.orioneee.internal.domain.logs.LogLine
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
 import kotlinx.serialization.json.Json
+import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSString
@@ -13,6 +16,7 @@ import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.dataUsingEncoding
 import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIActivityViewController
+import platform.UIKit.popoverPresentationController
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
@@ -20,89 +24,48 @@ internal actual object DataExporter {
 
     actual fun exportLogs(logs: List<LogLine>) {
         val textContent = logs.joinToString("\n") { it.toString() }
-        exportText(textContent, "logs_${NSDate().timeIntervalSince1970}.txt")
+        exportText(textContent, "logs_${NSDate().timeIntervalSince1970.toLong()}.txt")
     }
 
-    actual fun exportText(text: String, filename: String){
-        val tempDir = NSTemporaryDirectory() ?: "/tmp/"
-        val fileName = filename
-        val filePath = tempDir + fileName
-        val nsString: NSString = text as NSString
-        nsString.dataUsingEncoding(NSUTF8StringEncoding)?.let { data ->
-            NSFileManager.defaultManager.createFileAtPath(filePath, data, attributes = null)
-        }
-
-        val fileUrl = NSURL.fileURLWithPath(filePath)
-        val activityVC = UIActivityViewController(
-            activityItems = listOf(fileUrl),
-            applicationActivities = null
-        )
-
-        val presentBlock: () -> Unit = {
-            topViewController()?.presentViewController(
-                activityVC,
-                animated = true,
-                completion = null
-            )
-        }
-        if (NSThread.isMainThread) {
-            presentBlock()
-        } else {
-            dispatch_async(dispatch_get_main_queue(), presentBlock)
-        }
-    }
+    actual fun exportText(text: String, filename: String) = share(text, filename)
 
     actual fun exportHar(har: HarFile) {
-        val tempDir = NSTemporaryDirectory()
-        val fileName = "har_${NSDate().timeIntervalSince1970}.har"
-        val filePath = tempDir + fileName
-
-        val jsonData = try {
-            val byteArray = HarJson.encodeToString(HarFile.serializer(), har)
-            (byteArray as NSString).dataUsingEncoding(NSUTF8StringEncoding)
+        val text = try {
+            HarJson.encodeToString(HarFile.serializer(), har)
         } catch (e: Exception) {
             println("Failed to encode HAR: $e")
             return
         }
-
-        if (jsonData != null) {
-            NSFileManager.defaultManager.createFileAtPath(filePath, jsonData, attributes = null)
-        } else {
-            return
-        }
-
-        shareFile(filePath)
+        share(text, "har_${NSDate().timeIntervalSince1970.toLong()}.har")
     }
 
     actual fun exportHarStreaming(transactions: List<TransactionFull>) {
-        val tempDir = NSTemporaryDirectory()
-        val fileName = "har_${NSDate().timeIntervalSince1970}.har"
-        val filePath = tempDir + fileName
-
-        val sb = StringBuilder()
-        streamHarJson(transactions) { chunk -> sb.append(chunk) }
-        val nsString: NSString = sb.toString() as NSString
-        nsString.dataUsingEncoding(NSUTF8StringEncoding)?.let { data ->
-            NSFileManager.defaultManager.createFileAtPath(filePath, data, attributes = null)
-        }
-
-        shareFile(filePath)
+        val text = StringBuilder()
+        streamHarJson(transactions) { chunk -> text.append(chunk) }
+        share(text.toString(), "har_${NSDate().timeIntervalSince1970.toLong()}.har")
     }
 
-    private fun shareFile(filePath: String) {
-        val fileUrl = NSURL.fileURLWithPath(filePath)
-        val activityVC = UIActivityViewController(
-            activityItems = listOf(fileUrl),
-            applicationActivities = null
+    /** Writes [text] to a temporary file and opens the share sheet with it. */
+    private fun share(text: String, fileName: String) {
+        val path = NSTemporaryDirectory() + fileName
+        val data = (text as NSString).dataUsingEncoding(NSUTF8StringEncoding) ?: return
+        NSFileManager.defaultManager.createFileAtPath(path, data, attributes = null)
+        if (NSThread.isMainThread) presentShareSheet(path) else dispatch_async(dispatch_get_main_queue()) { presentShareSheet(path) }
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    private fun presentShareSheet(path: String) {
+        val top = topViewController() ?: return
+        val sheet = UIActivityViewController(
+            activityItems = listOf(NSURL.fileURLWithPath(path)),
+            applicationActivities = null,
         )
-        val presentBlock: () -> Unit = {
-            topViewController()?.presentViewController(activityVC, animated = true, completion = null)
+        // On iPad the sheet is a popover, and UIKit throws when one has nothing to point at.
+        sheet.popoverPresentationController?.apply {
+            sourceView = top.view
+            sourceRect = top.view.bounds.useContents { CGRectMake(size.width / 2, size.height / 2, 0.0, 0.0) }
+            permittedArrowDirections = 0uL
         }
-        if (NSThread.isMainThread) {
-            presentBlock()
-        } else {
-            dispatch_async(dispatch_get_main_queue(), presentBlock)
-        }
+        top.presentViewController(sheet, animated = true, completion = null)
     }
-
 }

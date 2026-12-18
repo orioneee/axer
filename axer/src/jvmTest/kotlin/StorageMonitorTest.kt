@@ -1,14 +1,19 @@
 import io.github.orioneee.Axer
 import io.github.orioneee.AxerKeyValueStore
+import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
 import io.github.orioneee.internal.domain.storage.StorageEntry
+import io.github.orioneee.internal.domain.storage.StorageKind
 import io.github.orioneee.internal.domain.storage.StorageValueType
 import io.github.orioneee.internal.domain.storage.diffStorage
 import io.github.orioneee.internal.domain.storage.parseStorageValue
 import io.github.orioneee.internal.storage.AxerSettings
+import io.github.orioneee.internal.storage.kv.KeyValueSource
 import io.github.orioneee.internal.storage.kv.StorageMonitor
 import io.github.orioneee.registerKeyValueStore
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
@@ -61,6 +66,34 @@ class StorageMonitorTest {
 
         val entries = withTimeout(10_000) { StorageMonitor.entries(id).first { it.size == 2 } }
         assertEquals(listOf("count", "tags"), entries.map { it.key })
+    }
+
+    /** Stores like the Keychain report no changes, so the list has to count them again. */
+    @Test
+    fun countOfAnUnobservableStoreStaysFresh() = runBlocking {
+        AxerSettings.enableStorageMonitor.set(true)
+        var size = 1
+        val source = object : KeyValueSource {
+            override val id = "unobservable"
+            override val name = "Unobservable"
+            override val kind = StorageKind.Custom
+            override val isEditable = false
+            override val isObservable = false
+            override fun entries(): Flow<List<StorageEntry>> = emptyFlow()
+            override suspend fun size() = size
+            override suspend fun set(key: String, type: StorageValueType, value: String) = Unit
+            override suspend fun remove(key: String) = Unit
+        }
+        StorageMonitor.register(source)
+
+        fun count(list: List<KeyValueStoreInfo>) = list.firstOrNull { it.id == source.id }?.entryCount
+        withTimeout(20_000) {
+            StorageMonitor.stores().first { list ->
+                if (count(list) == 1) size = 2
+                count(list) == 2
+            }
+        }
+        Unit
     }
 
     @Test

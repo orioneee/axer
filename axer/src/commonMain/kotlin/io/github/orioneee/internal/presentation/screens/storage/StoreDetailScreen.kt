@@ -107,7 +107,9 @@ internal fun StoreDetailScreen(storeId: String, onBack: (() -> Unit)?) {
 
     fun save(edit: StorageEdit) {
         scope.launch {
-            provider.setStorageValue(edit).onFailure { SnackBarController.showSnackBar(it.message ?: it.toString()) }
+            provider.setStorageValue(edit)
+                .onSuccess { revealed = revealed - edit.key } // it holds the old value
+                .onFailure { SnackBarController.showSnackBar(it.message ?: it.toString()) }
         }
     }
 
@@ -222,7 +224,7 @@ internal fun StoreDetailScreen(storeId: String, onBack: (() -> Unit)?) {
             onDismiss = { opened = null },
             onEdit = {
                 opened = null
-                editing = EditTarget(live, store?.kind ?: return@EntryDialog)
+                editing = EditTarget(revealed[live.key] ?: live, store?.kind ?: return@EntryDialog)
             },
             onDelete = {
                 opened = null

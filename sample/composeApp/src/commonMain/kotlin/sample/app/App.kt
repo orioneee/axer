@@ -74,7 +74,10 @@ val url = "https://pastebin.com/raw/Q315ARJ8?apiKey=test_api_key"
 
 fun sendGetRequest(client: HttpClient) {
     CoroutineScope(Dispatchers.IO).launch {
-        client.get(url).bodyAsBytes()
+        try {
+            client.get(url).bodyAsBytes()
+        } catch (e: Exception) {
+        }
     }
 }
 
