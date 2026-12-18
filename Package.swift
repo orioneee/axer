@@ -2,7 +2,7 @@
 import Foundation
 import PackageDescription
 
-// Both values are written by .github/workflows/publish-swift-package.yml for each release.
+// Placeholders: .github/workflows/publish-swift-package.yml fills both in, in the release tag only.
 let coreURL = "https://github.com/orioneee/Axer/releases/download/v0.0.0/AxerCore.xcframework.zip"
 let coreChecksum = "0000000000000000000000000000000000000000000000000000000000000000"
 

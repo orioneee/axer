@@ -30,6 +30,8 @@ jobs:
         run: ./gradlew :axer-web:compileKotlinWasmJs
 
   ios:
+    # Takes half an hour, and only a few macOS jobs run at once: on every branch it would hold up releases.
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
 
     steps:
