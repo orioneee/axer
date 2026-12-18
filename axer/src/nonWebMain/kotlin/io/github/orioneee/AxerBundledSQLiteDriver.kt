@@ -4,6 +4,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.orioneee.internal.room.AxerSQLiteConnection
+import io.github.orioneee.internal.room.InspectorOpener
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -18,6 +19,18 @@ class AxerBundledSQLiteDriver private constructor() : SQLiteDriver {
     /** Database files opened by the host app. Thread-safe (updated atomically). */
     private val _dbFiles = MutableStateFlow<Set<String>>(emptySet())
     internal val dbFiles: Set<String> get() = _dbFiles.value
+
+    /** How the inspector opens files the host registered itself; other files go through [driver]. */
+    private val registeredOpeners = MutableStateFlow<Map<String, InspectorOpener>>(emptyMap())
+
+    internal fun register(fileName: String, opener: InspectorOpener) {
+        registeredOpeners.update { it + (fileName to opener) }
+        _dbFiles.update { it + fileName }
+        _changeDataFlow.tryEmit(fileName)
+    }
+
+    internal fun openForInspection(fileName: String, flags: Int): SQLiteConnection =
+        registeredOpeners.value[fileName]?.open(fileName, flags) ?: driver.open(fileName, flags)
 
     internal val allQueryFlow = MutableSharedFlow<String>(
         extraBufferCapacity = 500,

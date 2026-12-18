@@ -1,6 +1,7 @@
 package io.github.orioneee.internal
 
 import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
+import io.github.orioneee.isAxerServerRunning
 import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
 
 import io.github.orioneee.internal.domain.database.DatabaseData
@@ -333,7 +334,7 @@ internal class LocalAxerDataProvider(
     override fun isServerRunning(): Flow<AxerServerStatus> = getAxerServerStatus()
 }
 
-expect fun getAxerServerStatus(): Flow<AxerServerStatus>
+fun getAxerServerStatus(): Flow<AxerServerStatus> = isAxerServerRunning
 
 /**
  * Inspector errors (bad SQL, locked database, missing file…) must never crash the

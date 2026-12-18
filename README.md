@@ -22,6 +22,7 @@
 
 - [📝 Overview](#overview)
 - [💾 Installation](#installation)
+- [🍏 Native iOS (Swift)](#-native-ios-swift)
 - [🚀 Remote Debugger Support](#-remote-debugger-support)
   - [🌐 Remote Debugger in the Browser](#-remote-debugger-in-the-browser)
 - [🤖 MCP Server for AI Agents](#-mcp-server-for-ai-agents)
@@ -108,12 +109,143 @@ implementation("io.github.orioneee:axer-no-op:2.0.0-beta08")
 
 No-op maintains the same API, so switching in/out is seamless.
 
+**Native iOS apps** in Swift use the Swift package: see [Native iOS (Swift)](#-native-ios-swift).
+
+---
+
+## 🍏 Native iOS (Swift)
+
+For apps written in Swift, with no Kotlin in the project. You get the same UI, remote debugger and MCP server
+as on the other platforms. Requires iOS 15 or later; simulators need an Apple silicon Mac.
+
+> Does the app already contain a Kotlin Multiplatform framework? Then add Axer to that framework
+> [with Gradle](#installation) and not as a package: two Kotlin frameworks can't see each other's data.
+
+### 1. Add the package
+
+In Xcode open **File → Add Package Dependencies**, paste `https://github.com/orioneee/Axer` and link the `Axer`
+product to your app. While 2.0 is in beta, choose **Exact Version** `2.0.0-beta08`: Xcode's default rule picks 1.x,
+which has no package.
+
+### 2. Start it
+
+Call `Axer.start()` once, before the app creates its `URLSession`s.
+
+**SwiftUI**: `ContentWithAxerFab` adds a floating button that opens Axer. It can be dragged, and hidden with
+`showFAB: false`.
+
+```swift
+import Axer
+import SwiftUI
+
+@main
+struct MyApp: App {
+    init() {
+        Axer.start()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            ContentWithAxerFab { ContentView() }
+        }
+    }
+}
+```
+
+**UIKit**: start it in the app delegate and open it from anywhere, for example a button in your debug menu.
+
+```swift
+func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+) -> Bool {
+    Axer.start()
+    return true
+}
+```
+
+`Axer.open()` shows Axer on top of the current screen, sheets included. To place the UI yourself, use `AxerView()` in
+SwiftUI or `Axer.makeViewController()` in UIKit.
+
+### 3. What is recorded
+
+| | Without any setup | With one more line |
+|---|---|---|
+| **Requests** | `URLSession`, including Alamofire; `URLSessionWebSocketTask` | |
+| **Exceptions** | Crashes: `fatalError`, bad memory access, uncaught `NSException`. Shown on the next launch | `Axer.record(error)` for handled errors |
+| **Logs** | | `Axer.d("Logged in", tag: "auth")`, also `v`, `i`, `w`, `e`; `os.Logger` output with `osLogSubsystems` |
+| **Database** | | `Axer.registerDatabase(at: url)` for Core Data, SwiftData, GRDB or any SQLite file |
+| **Storage** | Standard `UserDefaults` and suites written by the app | `Axer.registerUserDefaults(suiteName:)` for an app group; Keychain with `secureStorage` |
+
+For Core Data, register the store once it is loaded:
+
+```swift
+container.loadPersistentStores { description, _ in
+    if let url = description.url { Axer.registerDatabase(at: url) }
+}
+```
+
+Not recorded: background sessions, sessions created before `Axer.start()`, bodies of uploads of unknown length, and
+traffic that doesn't go through `URLSession` (`WKWebView`, Network.framework, gRPC).
+
+> Xcode's debugger stops the app before Axer sees a crash. To try crash reports, launch the app from the Home Screen.
+
+### 4. Configure it
+
+Every option has a default, so set only what you need:
+
+```swift
+Axer.start(.init {
+    $0.redactedHeaders = ["Authorization", "Cookie"]         // stored as ••••
+    $0.shouldRecord = { $0.url?.host != "analytics.example.com" }
+    $0.maxBodySize = 1_000_000                               // larger bodies are not stored, 250 KB by default
+    $0.osLogSubsystems = [Bundle.main.bundleIdentifier!]     // copy os.Logger output to the Logs tab
+    $0.secureStorage = true                                  // show the Keychain in the Storage tab
+    $0.crashes = false                                       // if another crash reporter must be the only one
+})
+```
+
+To record only the sessions you choose, turn automatic capture off. WebSockets are recorded only in automatic mode.
+
+```swift
+Axer.start(.init { $0.networkCapture = .manual })
+
+let configuration = URLSessionConfiguration.default
+Axer.capture(configuration) // before the session is created
+let session = URLSession(configuration: configuration)
+```
+
+### 5. Debug from your computer
+
+```swift
+Axer.startServer()    // remote debugger and browser, port 53214
+Axer.startMCPServer() // AI agents, port 53215
+```
+
+| App runs on | Browser | MCP |
+|---|---|---|
+| Simulator | `http://localhost:53214/` | `http://localhost:53215/mcp` |
+| iPhone on the same Wi-Fi | `http://<iPhone ip>:53214/` | `http://<iPhone ip>:53215/mcp` |
+
+The [desktop debugger](#-remote-debugger-support) connects to the same address and port as the browser.
+`Axer.localAddress` returns the device's IP. Simulators share the Mac's network, so give each app its own port when
+several run at once: `Axer.startServer(port: 53300)`.
+
+There is no authentication: anyone on the network can connect. Pass `readOnly: true` to forbid changes.
+
+### 6. Release builds
+
+In Release every call is an empty function and `ContentWithAxerFab` is just your content, so nothing has to be
+removed from the code. The Axer framework itself still ships in the app. To leave it out, link the `AxerNoOp` product
+to your release target instead and import `AxerNoOp` there: it has the same API.
+
+[`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/swiftApp) is a complete example.
 
 ---
 
 ## 🚀 Remote Debugger Support
 
-Axer now features **remote debugging**! You can run the Axer debugger app on your desktop, discover debuggable apps (JVM or Android) on your local network, and inspect requests, exceptions, logs, databases, and more — all remotely.
+Axer now features **remote debugging**! You can run the Axer debugger app on your desktop, discover debuggable apps (JVM, Android or iOS) on your local network, and inspect requests, exceptions, logs, databases, and more — all remotely.
 
 > ⚡️ **Download the remote debugger app in the [Releases section](https://github.com/orioneee/Axer/releases).**  
 > The standalone desktop debugger is distributed there.
@@ -133,7 +265,7 @@ Axer now features **remote debugging**! You can run the Axer debugger app on you
 
 ### Enabling Remote Debugging
 
-On your debuggable app (JVM/Android), manually start the Axer server:
+On your debuggable app (JVM/Android/iOS), manually start the Axer server:
 
 ```kotlin
 // for example, in an Android Activity or ViewModel
@@ -214,7 +346,7 @@ Axer can run an [MCP](https://modelcontextprotocol.io) server (Streamable HTTP),
 Claude Code can read the app's requests, WebSocket messages, exceptions, logs, databases and key-value
 stores while you work on it.
 
-Start it in your debuggable app (JVM/Android):
+Start it in your debuggable app (JVM/Android/iOS):
 
 ```kotlin
 Axer.runMcpServerIfNotRunning(lifecycleScope) // port 53215 by default, so it can run next to the remote debugger server
@@ -605,8 +737,7 @@ Axer.configure {
 
 ## iOS Limitations
 
-- Stack traces are not supported.
-- No support for remote debugging (desktop or browser) or the MCP server on iOS.
+- The remote debugger and MCP servers run only while the app is in the foreground; they start again when it returns.
 
 ---
 

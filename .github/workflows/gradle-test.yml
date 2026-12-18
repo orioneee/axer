@@ -28,3 +28,29 @@ jobs:
       # axer's commonMain is also compiled for the browser (:axer-web): keep it web-safe.
       - name: Compile web debugger
         run: ./gradlew :axer-web:compileKotlinWasmJs
+
+  ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build AxerCore.xcframework
+        run: ./gradlew :axer-ios:assembleAxerCoreDebugXCFramework
+      - name: Test the Swift package
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone[^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -scheme Axer-Package -destination "id=$DEVICE"
+      - name: Build the Swift sample in Debug and Release
+        run: |
+          for CONFIGURATION in Debug Release; do
+            xcodebuild build -project sample/swiftApp/SwiftSample.xcodeproj -scheme SwiftSample \
+              -configuration $CONFIGURATION -destination 'generic/platform=iOS Simulator'
+          done

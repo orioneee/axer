@@ -18,25 +18,34 @@ import io.github.orioneee.internal.koin.IsolatedContext
 import io.github.orioneee.internal.processors.RoomReader
 import io.github.orioneee.internal.remote.server.databaseModule
 import io.github.orioneee.internal.remote.server.exceptionsModule
+import io.github.orioneee.internal.remote.server.configureSockets
 import io.github.orioneee.internal.remote.server.getDeviceData
+import io.github.orioneee.internal.remote.server.getLocalIpAddress
+import io.github.orioneee.internal.remote.server.isPortInUse
 import io.github.orioneee.internal.remote.server.logsModule
 import io.github.orioneee.internal.remote.server.requestsModule
+import io.github.orioneee.internal.remote.server.whileAppCanServe
 import io.github.orioneee.internal.room.dao.AxerExceptionDao
 import io.github.orioneee.internal.room.dao.LogsDAO
 import io.github.orioneee.internal.room.dao.RequestDao
 import io.github.orioneee.internal.room.dao.WebSocketDao
 import io.github.orioneee.internal.storage.AxerSettings
+import io.github.orioneee.internal.utils.AxerLock
+import io.github.orioneee.internal.utils.withLock
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
+import io.ktor.server.application.serverConfig
 import io.ktor.server.cio.CIO
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.defaultheaders.DefaultHeaders
@@ -55,6 +64,7 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -76,39 +86,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.getString
-import java.net.InetAddress
-import java.net.NetworkInterface
-import java.net.Inet4Address
-import java.net.ServerSocket
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
-
-/** VPN tunnels, containers and VMs: their addresses are not reachable from the local network. */
-private val virtualInterfacePrefixes = listOf(
-    "utun", "tun", "tap", "ppp", "ipsec", "wg", "tailscale", "zt", "docker", "br-", "veth",
-    "vboxnet", "vmnet", "virbr", "bridge", "llw", "awdl", "anpi", "dummy",
-)
-
-/**
- * The address other machines on the LAN reach this device at. Prefers the Wi-Fi or Ethernet
- * interface over VPN tunnels and virtual adapters, which come first on some machines.
- */
-internal fun getLocalIpAddress(): String? {
-    val all = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
-        .flatMap { iface ->
-            iface.inetAddresses.toList()
-                .filterIsInstance<Inet4Address>()
-                .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
-                .map { iface to it }
-        }
-    val physical = all.filter { (iface, _) ->
-        runCatching { iface.isUp && !iface.isPointToPoint && !iface.isVirtual }.getOrDefault(false) &&
-            virtualInterfacePrefixes.none { iface.name.startsWith(it) }
-    }
-    val best = physical.firstOrNull { it.second.isSiteLocalAddress }
-        ?: physical.firstOrNull()
-        ?: all.firstOrNull()
-    return best?.second?.hostAddress
-}
 
 internal var serverJob: Job? = null
 
@@ -116,17 +95,6 @@ internal expect fun serverNotify(
     message: String,
     duration: SnackbarDuration = SnackbarDuration.Long
 )
-
-internal fun isPortInUse(port: Int): Boolean {
-    return try {
-        val socket = ServerSocket(port)
-        socket.close()
-        false // port is free
-    } catch (e: Exception) {
-        true // port is in use
-    }
-}
-
 
 internal suspend fun checkIfAnotherAxerInstanceIsRunning(port: Int): Pair<Boolean, String?> {
     return try {
@@ -171,7 +139,7 @@ private fun getEntity(
 }
 
 
-private val serverLock = Any()
+private val serverLock = AxerLock()
 
 /**
  * Starts the server as a child of [scope]: it stops when that scope is cancelled
@@ -184,7 +152,7 @@ fun Axer.runServerIfNotRunning(
     readOnly: Boolean = false,
     sendInfoMessages: Boolean = true
 ) {
-    synchronized(serverLock) {
+    serverLock.withLock {
         if (serverJob?.isActive == true) return
         val job = scope.launch(Dispatchers.IO) {
             var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? =
@@ -193,14 +161,17 @@ fun Axer.runServerIfNotRunning(
                 if (!runChecksBeforeStartingServer(port)) return@launch
                 val ip = getLocalIpAddress() ?: "localhost"
                 _isServerRunning.value = AxerServerStatus.Started(port)
-                coroutineScope {
-                    server = getKtorServer(port, readOnly, sendInfoMessages)
-                    val webUiUrl = axerWebUiUrl(ip, port)
-                    println("Axer server started, web UI: $webUiUrl")
-                    if (sendInfoMessages) {
-                        serverNotify(getString(Res.string.server_started_web_ui, webUiUrl))
+                val webUiUrl = axerWebUiUrl(ip, port)
+                println("Axer server started, web UI: $webUiUrl")
+                if (sendInfoMessages) {
+                    serverNotify(getString(Res.string.server_started_web_ui, webUiUrl))
+                }
+                whileAppCanServe {
+                    coroutineScope {
+                        getKtorServer(port, readOnly, sendInfoMessages)
+                            .also { server = it }
+                            .start(wait = true)
                     }
-                    server.start(wait = true)
                 }
             } catch (e: CancellationException) {
                 if (sendInfoMessages) {
@@ -224,7 +195,7 @@ fun Axer.runServerIfNotRunning(
         }
         serverJob = job
         job.invokeOnCompletion {
-            synchronized(serverLock) {
+            serverLock.withLock {
                 if (serverJob === job) serverJob = null
             }
             _isServerRunning.value = AxerServerStatus.Stopped
@@ -235,7 +206,7 @@ fun Axer.runServerIfNotRunning(
 fun Axer.stopServerIfRunning(
     sendInfoMessages: Boolean = true
 ) {
-    val job = synchronized(serverLock) {
+    val job = serverLock.withLock {
         serverJob.also { serverJob = null }
     }
     if (job?.isActive == true) {
@@ -361,7 +332,7 @@ internal fun CoroutineScope.getKtorServer(
         }
     }
 
-    return embeddedServer(CIO, port = port) {
+    val module: Application.() -> Unit = {
         install(WebSockets) {
             pingPeriod = 15.seconds
             timeout = 15.seconds
@@ -459,7 +430,7 @@ internal fun CoroutineScope.getKtorServer(
                         while (true) {
                             ensureActive()
                             delay(1000L)
-                            val time = System.currentTimeMillis()
+                            val time = Clock.System.now().toEpochMilliseconds()
                             sendSerialized("ping - $time")
                         }
                     } catch (e: Exception) {
@@ -521,5 +492,15 @@ internal fun CoroutineScope.getKtorServer(
                 }
             }
         }
+    }
+
+    // A child of this scope: cancelling it stops the server.
+    val config = serverConfig {
+        parentCoroutineContext = this@getKtorServer.coroutineContext
+        module(module)
+    }
+    return embeddedServer(CIO, config) {
+        connector { this.port = port }
+        configureSockets()
     }
 }

@@ -1,35 +1,32 @@
 package io.github.orioneee
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.window.ComposeUIViewController
-import platform.UIKit.UIApplication
+import io.github.orioneee.internal.presentation.axerViewController
+import io.github.orioneee.internal.utils.topViewController
+import platform.Foundation.NSThread
+import platform.UIKit.UIViewController
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.ref.WeakReference
 
 internal actual fun openAxer() {
-    val topController =
-        UIApplication.sharedApplication.keyWindow?.rootViewController
-            ?: throw IllegalStateException("No root view controller found")
+    if (NSThread.isMainThread) presentAxer() else dispatch_async(dispatch_get_main_queue()) { presentAxer() }
+}
 
-    topController.presentViewController(
-        ComposeUIViewController {
-            Scaffold {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = it.calculateTopPadding())
-                ) {
-                    AxerUIEntryPoint().Screen()
-                }
-            }
-        },
-        animated = true,
-        completion = null
-    )
+@OptIn(ExperimentalNativeApi::class)
+private var shownController: WeakReference<UIViewController>? = null
+
+@OptIn(ExperimentalNativeApi::class)
+private fun presentAxer() {
+    if (shownController?.get()?.presentingViewController != null) return
+    val top = topViewController() ?: run {
+        println("Axer: the app has no window yet, the UI can't be opened")
+        return
+    }
+    val controller = axerViewController()
+    shownController = WeakReference(controller)
+    top.presentViewController(controller, animated = true, completion = null)
 }
 
 @Volatile

@@ -25,8 +25,10 @@ import io.github.orioneee.internal.processors.RoomReader
 import io.github.orioneee.internal.remote.server.getDeviceData
 import io.github.orioneee.internal.room.AxerDatabase
 import io.github.orioneee.internal.storage.AxerSettings
+import io.github.orioneee.internal.utils.AxerLock
 import io.github.orioneee.internal.utils.HarFile
 import io.github.orioneee.internal.utils.toHarFile
+import io.github.orioneee.internal.utils.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +52,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.time.Clock
 
 /** A tool failed in a way the agent can fix: reported as a tool result with isError = true. */
 internal class ToolFailure(message: String) : Exception(message)
@@ -70,12 +73,13 @@ internal class McpTools(
     private val reader = RoomReader()
 
     private val journal = ArrayDeque<Pair<Long, String>>()
+    private val journalLock = AxerLock()
 
     init {
         scope.launch {
             provider.getAllQueries().collect { state ->
-                if (state is DataState.Success) synchronized(journal) {
-                    journal.addLast(System.currentTimeMillis() to state.data)
+                if (state is DataState.Success) journalLock.withLock {
+                    journal.addLast(Clock.System.now().toEpochMilliseconds() to state.data)
                     while (journal.size > MAX_JOURNAL) journal.removeFirst()
                 }
             }
@@ -491,7 +495,7 @@ internal class McpTools(
     private fun String.cut(max: Int) = if (length <= max) this else take(max) + "… [${length - max} more chars]"
 
     private fun formatClock(time: Long): String =
-        java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date(time))
+        time.formateAsPreciseTime()
 
     // endregion
 
@@ -567,7 +571,7 @@ internal class McpTools(
     private fun TransactionShort.line(): String {
         val ws = webSocket
         val duration = if (ws != null) {
-            ws.lifetimeMs(System.currentTimeMillis())?.let { formatDuration(it) } ?: "-"
+            ws.lifetimeMs(Clock.System.now().toEpochMilliseconds())?.let { formatDuration(it) } ?: "-"
         } else {
             responseTime?.let { "${it - sendTime} ms" } ?: "-"
         }
@@ -668,7 +672,7 @@ internal class McpTools(
                         }
                         appendLine("Closed$by: ${closed.formateAsDate()}, ${ws.closeDescription() ?: "no close code"}")
                     }
-                    ws.lifetimeMs(System.currentTimeMillis())?.let { appendLine("Open for: ${formatDuration(it)}") }
+                    ws.lifetimeMs(Clock.System.now().toEpochMilliseconds())?.let { appendLine("Open for: ${formatDuration(it)}") }
                     appendLine("Messages: ${ws.sentCount} sent, ${ws.receivedCount} received. Read them with get_websocket_messages(id=$id).")
                 }
             }
@@ -972,7 +976,7 @@ internal class McpTools(
     private fun recentSql(args: McpArgs): List<JsonObject> {
         val query = args.string("query")?.lowercase()
         val limit = args.int("limit", 50, 1, MAX_JOURNAL)
-        val entries = synchronized(journal) { journal.toList() }
+        val entries = journalLock.withLock { journal.toList() }
         val matched = entries.filter { query == null || it.second.lowercase().contains(query) }.takeLast(limit)
         if (matched.isEmpty()) return done("No SQL recorded yet. The journal starts when the MCP server starts.")
         return done(matched.joinToString("\n") { (time, sql) -> "${time.formateAsPreciseTime()}  ${sql.trim()}" })
@@ -1031,7 +1035,7 @@ private class Slice(val offset: Int, val max: Int, val full: Boolean, val nextHi
         appendLine(") ==")
         appendLine(text.substring(from, to))
         if (to < text.length) {
-            appendLine("[${text.length - to} more chars. Call ${nextHint.format(to)}.]")
+            appendLine("[${text.length - to} more chars. Call ${nextHint.replace("%d", to.toString())}.]")
         }
     }
 }

@@ -252,5 +252,5 @@ private fun MutableMap<String, String>.putIfMissing(name: String, value: String)
     if (keys.none { it.equals(name, ignoreCase = true) }) put(name, value)
 }
 
-private fun tooLarge(max: Long, size: Long): ByteArray =
+internal fun tooLarge(max: Long, size: Long): ByteArray =
     "Body is too large, current max size is $max bytes but got $size bytes".encodeToByteArray()

@@ -106,6 +106,12 @@ kotlin {
             dependencies {
                 implementation(libs.androidx.room.runtime)
                 implementation(libs.sqlite.bundled)
+                // The remote debugger and MCP servers.
+                implementation(libs.ktor.server.content.negotiation)
+                implementation(libs.ktor.server.core)
+                implementation(libs.ktor.server.cio)
+                implementation(libs.ktor.server.default.headers)
+                implementation(libs.ktor.server.websockets)
             }
         }
 
@@ -121,12 +127,6 @@ kotlin {
             dependencies {
                 implementation(libs.ktor.client.okhttp)
                 api(libs.okhttp)
-                implementation(libs.ktor.server.content.negotiation)
-                implementation(libs.ktor.server.core)
-                implementation(libs.ktor.server.cio)
-                implementation(libs.ktor.server.default.headers)
-                implementation(libs.ktor.serialization.json)
-                implementation(libs.ktor.server.websockets)
             }
         }
 

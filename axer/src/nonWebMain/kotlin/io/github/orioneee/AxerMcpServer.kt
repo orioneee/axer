@@ -8,11 +8,17 @@ import io.github.orioneee.axer.generated.resources.mcp_server_stopped
 import io.github.orioneee.internal.domain.other.AxerServerStatus
 import io.github.orioneee.internal.mcp.McpProtocol
 import io.github.orioneee.internal.mcp.McpTools
+import io.github.orioneee.internal.remote.server.configureSockets
+import io.github.orioneee.internal.remote.server.getLocalIpAddress
+import io.github.orioneee.internal.remote.server.isPortInUse
+import io.github.orioneee.internal.remote.server.whileAppCanServe
+import io.github.orioneee.internal.utils.AxerLock
+import io.github.orioneee.internal.utils.withLock
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
-import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.header
 import io.ktor.server.request.receiveText
@@ -26,6 +32,7 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -45,7 +52,7 @@ private val _mcpStatus = MutableStateFlow<AxerServerStatus>(AxerServerStatus.Sto
 internal val axerMcpStatus = _mcpStatus.asStateFlow()
 
 private var mcpJob: Job? = null
-private val mcpLock = Any()
+private val mcpLock = AxerLock()
 
 /**
  * Starts an MCP server (Model Context Protocol, Streamable HTTP) so AI agents can read this app's
@@ -64,10 +71,9 @@ fun Axer.runMcpServerIfNotRunning(
     readOnly: Boolean = false,
     sendInfoMessages: Boolean = true,
 ) {
-    synchronized(mcpLock) {
+    mcpLock.withLock {
         if (mcpJob?.isActive == true) return
         val job = scope.launch(Dispatchers.IO) {
-            var server: EmbeddedServer<*, *>? = null
             var tools: McpTools? = null
             try {
                 if (isPortInUse(port)) {
@@ -78,13 +84,28 @@ fun Axer.runMcpServerIfNotRunning(
                 coroutineScope {
                     val mcpTools = McpTools(readOnly, this).also { tools = it }
                     val protocol = McpProtocol(mcpTools)
-                    server = embeddedServer(CIO, port = port, host = "0.0.0.0") { mcpModule(protocol) }
-                        .also { it.start(wait = false) }
-                    _mcpStatus.value = AxerServerStatus.Started(port)
-                    if (sendInfoMessages) {
-                        serverNotify(getString(Res.string.mcp_server_started, "${getLocalIpAddress() ?: "localhost"}:$port"))
+                    var isAnnounced = false
+                    whileAppCanServe {
+                        val engine = embeddedServer(CIO, configure = {
+                            connector {
+                                this.port = port
+                                host = "0.0.0.0"
+                            }
+                            configureSockets()
+                        }) { mcpModule(protocol) }
+                        try {
+                            engine.start(wait = false)
+                            _mcpStatus.value = AxerServerStatus.Started(port)
+                            if (sendInfoMessages && !isAnnounced) {
+                                isAnnounced = true
+                                serverNotify(getString(Res.string.mcp_server_started, "${getLocalIpAddress() ?: "localhost"}:$port"))
+                            }
+                            awaitCancellation()
+                        } finally {
+                            // Frees the port before the next start; the engine is not a child of this scope.
+                            runCatching { engine.stop(500, 1000) }
+                        }
                     }
-                    awaitCancellation()
                 }
             } catch (e: CancellationException) {
                 if (sendInfoMessages) {
@@ -96,13 +117,12 @@ fun Axer.runMcpServerIfNotRunning(
                 runCatching { serverNotify(getString(Res.string.mcp_server_failed, e.message ?: "unknown error")) }
             } finally {
                 _mcpStatus.value = AxerServerStatus.Stopped
-                runCatching { server?.stop(500, 1000) }
                 runCatching { tools?.release() }
             }
         }
         mcpJob = job
         job.invokeOnCompletion {
-            synchronized(mcpLock) { if (mcpJob === job) mcpJob = null }
+            mcpLock.withLock { if (mcpJob === job) mcpJob = null }
             _mcpStatus.value = AxerServerStatus.Stopped
         }
     }
@@ -110,7 +130,7 @@ fun Axer.runMcpServerIfNotRunning(
 
 /** Stops the server started by [runMcpServerIfNotRunning]. */
 fun Axer.stopMcpServerIfRunning() {
-    val job = synchronized(mcpLock) { mcpJob.also { mcpJob = null } }
+    val job = mcpLock.withLock { mcpJob.also { mcpJob = null } }
     job?.cancel()
     _mcpStatus.value = AxerServerStatus.Stopped
 }

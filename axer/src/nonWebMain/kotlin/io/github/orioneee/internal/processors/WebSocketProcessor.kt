@@ -94,11 +94,11 @@ internal class WebSocketRecorder internal constructor(
         )
     }
 
-    fun onFailure(error: Throwable) = emit(
-        WebSocketEvent.Closed(
-            now(), code = null, reason = null, byClient = null,
-            failure = listOfNotNull(error::class.simpleName, error.message).joinToString(": ")
-        )
+    fun onFailure(error: Throwable) =
+        onFailure(listOfNotNull(error::class.simpleName, error.message).joinToString(": "))
+
+    fun onFailure(description: String) = emit(
+        WebSocketEvent.Closed(now(), code = null, reason = null, byClient = null, failure = description)
     )
 }
 

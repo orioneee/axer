@@ -1,6 +1,7 @@
 package io.github.orioneee.internal.processors
 
 import io.github.orioneee.internal.domain.exceptions.AxerException
+import io.github.orioneee.internal.domain.requests.data.SavableErrorFull
 import io.github.orioneee.internal.koin.IsolatedContext
 import io.github.orioneee.internal.logger.getSavableError
 import io.github.orioneee.internal.room.dao.AxerExceptionDao
@@ -12,10 +13,19 @@ import kotlin.time.ExperimentalTime
 internal class ExceptionProcessor() {
     private val dao: AxerExceptionDao by IsolatedContext.koin.inject()
 
-    @OptIn(ExperimentalTime::class)
     fun onException(
         exception: Throwable,
         isFatal: Boolean,
+        onRecorded: () -> Unit = {}
+    ) = record({ exception.getSavableError() }, isFatal, onRecorded = onRecorded)
+
+    /** [time] and [sessionId] differ from the defaults for a crash reported on the next launch. */
+    @OptIn(ExperimentalTime::class)
+    fun record(
+        error: () -> SavableErrorFull,
+        isFatal: Boolean,
+        time: Long = Clock.System.now().toEpochMilliseconds(),
+        sessionId: String = SessionManager.sessionId,
         onRecorded: () -> Unit = {}
     ) {
         try {
@@ -23,10 +33,10 @@ internal class ExceptionProcessor() {
             if (isFatal) LogProcessor.flushBlocking()
             runBlocking {
                 val record = AxerException(
-                    time = Clock.System.now().toEpochMilliseconds(),
+                    time = time,
                     isFatal = isFatal,
-                    error = exception.getSavableError(),
-                    sessionIdentifier = SessionManager.sessionId
+                    error = error(),
+                    sessionIdentifier = sessionId
                 )
                 dao.upsert(record)
                 if (AxerSettings.isSendNotification.get()) {

@@ -1,0 +1,61 @@
+name: Release with Swift package
+
+# Swift Package Manager reads Package.swift at the release tag, and it must already hold the checksum of
+# AxerCore.xcframework.zip. So this workflow builds the framework first and then creates the tag:
+# run it for a release instead of pushing the tag by hand. The version is axerVersion in gradle.properties.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_TOKEN }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: 21
+
+      - name: Read the version
+        run: |
+          VERSION=$(sed -n 's/^axerVersion *= *//p' gradle.properties)
+          TAG="v$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "::error::$TAG already exists: raise axerVersion in gradle.properties"
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Build AxerCore.xcframework
+        run: ./gradlew :axer-ios:zipXCFramework --no-configuration-cache
+
+      - name: Write the URL and checksum to Package.swift
+        run: |
+          CHECKSUM=$(swift package compute-checksum axer-ios/build/spm/AxerCore.xcframework.zip)
+          URL="https://github.com/${{ github.repository }}/releases/download/$TAG/AxerCore.xcframework.zip"
+          sed -i '' -e "s|^let coreURL = .*|let coreURL = \"$URL\"|" \
+                    -e "s|^let coreChecksum = .*|let coreChecksum = \"$CHECKSUM\"|" Package.swift
+          grep -q "$CHECKSUM" Package.swift && grep -q "$URL" Package.swift
+
+      - name: Commit and release
+        # Creating the release creates the tag too, so create-release.yml, which runs on new tags, finds the
+        # release already there.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Package.swift
+          git commit -m "Swift package $TAG"
+          git push origin "HEAD:${{ github.ref_name }}"
+          gh release create "$TAG" axer-ios/build/spm/AxerCore.xcframework.zip \
+            --target "$(git rev-parse HEAD)" --title "Release $TAG" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}

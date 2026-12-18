@@ -74,7 +74,7 @@ internal class RoomReader {
         for (file in axerDriver.dbFiles) {
             if (file in connections || !isInspectable(file) || !fileExists(file)) continue
             val connection = try {
-                axerDriver.driver.open(file, SQLITE_OPEN_READWRITE or SQLITE_OPEN_FULLMUTEX)
+                axerDriver.openForInspection(file, SQLITE_OPEN_READWRITE or SQLITE_OPEN_FULLMUTEX)
             } catch (e: Exception) {
                 continue
             }
@@ -206,7 +206,7 @@ internal class RoomReader {
         require(statements.isNotEmpty()) { "Query is empty" }
         val (path, connection) = resolve(file)
         if (readOnly) {
-            val readOnlyConnection = axerDriver.driver.open(path, SQLITE_OPEN_READONLY)
+            val readOnlyConnection = axerDriver.openForInspection(path, SQLITE_OPEN_READONLY)
             try {
                 runStatements(readOnlyConnection, statements)
             } finally {
