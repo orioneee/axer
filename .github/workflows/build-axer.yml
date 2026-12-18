@@ -10,10 +10,6 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
 jobs:
   build-macos:
     runs-on: macos-latest
@@ -231,4 +227,12 @@ jobs:
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_KEY_CONTENTS }}
 
-  # GitHub Pages (docs and the web debugger) is deployed by publish-pages.yml.
+  # Docs and the web debugger of a version go online only once the library itself is published.
+  pages:
+    needs: build-maven
+    uses: ./.github/workflows/publish-pages.yml
+
+  swift-package:
+    uses: ./.github/workflows/publish-swift-package.yml
+    with:
+      tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}

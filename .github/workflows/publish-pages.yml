@@ -8,8 +8,12 @@ name: Publish GitHub Pages (docs + web debugger)
 #              are kept on the `web-ui` branch and added to every deploy, so they stay online.
 
 on:
-  release:
-    types: [ created ]
+  # A release: build-axer.yml runs this after Maven.
+  workflow_call:
+    inputs:
+      publish_web_ui:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       publish_web_ui:
@@ -30,7 +34,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      PUBLISH_WEB_UI: ${{ github.event_name == 'release' || inputs.publish_web_ui }}
+      PUBLISH_WEB_UI: ${{ inputs.publish_web_ui }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

@@ -1,13 +1,16 @@
 name: Publish Swift package
 
-# Runs for every release next to build-axer.yml, and neither waits for it nor can fail it.
+# build-axer.yml runs this for every release, in parallel with its other jobs.
 # Swift Package Manager reads Package.swift at the release tag, and it must hold the checksum of a framework
 # that can only be built once the tag exists. So this attaches AxerCore.xcframework.zip to the release and
 # then moves the tag to one more commit, which adds the URL and checksum. That commit is not on main.
 
 on:
-  release:
-    types: [ created ]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -21,7 +24,7 @@ jobs:
   publish:
     runs-on: macos-latest
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TAG: ${{ inputs.tag }}
       ZIP: axer-ios/build/spm/AxerCore.xcframework.zip
       # Not secrets.GH_TOKEN: what this token pushes starts no workflows, so moving the tag doesn't run
       # create-release.yml again.

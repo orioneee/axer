@@ -79,19 +79,18 @@
 
 ## Overview
 
-**Axer** is a modern, multiplatform library for advanced runtime inspection and debugging in Kotlin/Android/JVM/iOS projects. It enables you to:
+**Axer** is a modern, multiplatform library for advanced runtime inspection and debugging in Android, iOS, JVM and Kotlin Multiplatform projects. It enables you to:
 
-- Monitor **HTTP requests** with deep inspection and redaction capabilities (Ktor/OkHttp supported)
+- Monitor **HTTP requests** with deep inspection and redaction capabilities (Ktor, OkHttp and `URLSession` in Swift apps)
 - Record and inspect **exceptions** (both fatal and non-fatal), and customize crash handling
-- View and edit **Room databases** in real time, run custom queries, and manage multiple DBs
+- View and edit **Room databases** in real time, run custom queries, and manage multiple databases
 - Browse and edit **key-value storage** (SharedPreferences, UserDefaults, DataStore, Keychain, Keystore) with a change history
 - Capture and display **logs**, powered by [Napier](https://github.com/AAkira/Napier)
 - Use all these features locally or remotely via the **Remote Debugger** app
 
-Axer is inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [KtorMonitor](http://github.com/CosminMihuMDC/KtorMonitor/), [LensLogger](https://github.com/farhazulMullick/Lens-Logger) but adds multiplatform support and real-time database inspection, crashes, and logs.
+Axer is inspired by [Chucker](https://github.com/ChuckerTeam/chucker), [KtorMonitor](https://github.com/CosminMihuMDC/KtorMonitor/) and [LensLogger](https://github.com/farhazulMullick/Lens-Logger), but adds multiplatform support and real-time database inspection, crashes, and logs.
 
 ---
-
 
 ## Installation
 
@@ -101,13 +100,13 @@ Add the dependencies to your project (`2.0.0-beta08` is the latest version; chec
 implementation("io.github.orioneee:axer:2.0.0-beta08")
 ```
 
-For production, use the no-op variant to avoid runtime overhead and source changes:
+For production builds, use the no-op variant: it has no runtime overhead and needs no changes in your code:
 
 ```kotlin
 implementation("io.github.orioneee:axer-no-op:2.0.0-beta08")
 ```
 
-No-op maintains the same API, so switching in/out is seamless.
+It has the same API, so switching between the two is seamless.
 
 **Native iOS apps** in Swift use the Swift package: see [Native iOS (Swift)](#-native-ios-swift).
 
@@ -250,8 +249,8 @@ Axer now features **remote debugging**! You can run the Axer debugger app on you
 > ⚡️ **Download the remote debugger app in the [Releases section](https://github.com/orioneee/Axer/releases).**  
 > The standalone desktop debugger is distributed there.
 
-> **⚠️ On MacOS:**  
-> If you see a warning about "unsigned" applications when launching the remote debugger, see the [Opening Unsigned Applications on macOS Sequoia](https://wiki.hacks.guide/wiki/Open_unsigned_applications_on_macOS_Sequoia) section below.
+> **⚠️ On macOS:**  
+> If you see a warning about "unsigned" applications when launching the remote debugger, see [Opening Unsigned Applications on macOS Sequoia](https://wiki.hacks.guide/wiki/Open_unsigned_applications_on_macOS_Sequoia).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/orioneee/Axer/refs/heads/main/sample/screenshots/device_list.png" width="70%" />
@@ -265,59 +264,58 @@ Axer now features **remote debugging**! You can run the Axer debugger app on you
 
 ### Enabling Remote Debugging
 
-On your debuggable app (JVM/Android/iOS), manually start the Axer server:
+In your debuggable app (JVM/Android/iOS), manually start the Axer server:
 
 ```kotlin
-// for example, in an Android Activity or ViewModel
-// Also you can adjust port
-Axer.runServerIfNotRunning(lifecycleScope) // runs while the scope is active (pass an app-wide scope to keep it running); second parameter is a custom port
+// For example, in an Android Activity. The server runs while the scope is active:
+// pass an app-wide scope to keep it running
+Axer.runServerIfNotRunning(lifecycleScope)
 
-//if you want stop server from code, you can use
+// With a custom port
+Axer.runServerIfNotRunning(lifecycleScope, port = 12345)
+
+// To stop the server from code
 Axer.stopServerIfRunning()
 ```
 
-- **Note**: Both debugger and debuggable device **must be on the same network**.
-- **Only one server** can be runned on one device at same time (Axer uses port `53214` by default), so if you want monitor multiple apps set different ports for each app or ensure only one server is running.
+- The debugger and the debuggable device **must be on the same network**.
+- **Only one server** can use a port on a device at a time (`53214` by default). To monitor several apps at once, give each
+  one its own port.
 
 ---
 
 ### 🔌 Port Forwarding via ADB (for Android Devices)
 
-If your Android device is connected via ADB and you want to debug remotely from your PC avoid local network, you can **forward a port using ADB**:
+If your Android device is connected via ADB and you want to debug it from your PC without using the local network, you can **forward a port using ADB**:
 
 ```bash
 adb forward tcp:11111 tcp:53214
-````
+```
 
 - `11111` — port on your PC (you can choose any free port)
-- `53214` — default port used by Axer server on the device
+- `53214` — default port used by the Axer server on the device
 
 Now, in the Axer remote debugger app, connect to `127.0.0.1` (your local PC) and specify the chosen port (`11111`).  
 This will forward all traffic from your PC to the Axer server running on your Android device.
 
-Also this work with **emulators** so you need just forawrd port, its can be the same port on pc for example
+This also works with **emulators**: just forward the port. It can be the same port on your PC, for example:
 
 ```bash
 adb forward tcp:53214 tcp:53214
 ```
 
-And now you can add in axer remote debugger ip 127.0.0.1, port 53214 and use it.
+Now add the IP `127.0.0.1` and port `53214` in the Axer remote debugger.
 
-- If you run Axer server on a custom port, just forward to that port instead.
+- If you run the Axer server on a custom port, forward to that port instead.
 - If you run the server on a custom IP (e.g., on an emulator or in a specific network setup), specify that IP in the debugger app.
 
 **Summary table:**
 
-| Scenario                                | Connect to (host) | Port      |
-|------------------------------------------|-------------------|-----------|
-| ADB port forwarding (local PC)           | 127.0.0.1         | 11111     |
-| Same network (Wi-Fi/LAN)                 | Device's IP       | 53214     |
-| Custom port or IP                        | Custom IP         | (chosen)  |
-
----
-
-- **Note**: Both debugger and debuggable device **must be on the same network**.
-- **Only one server** can be runned on one device at same time (Axer uses port `53214`) so if you want monitor multiple app enshure only one server runned
+| Scenario                       | Connect to (host) | Port     |
+|--------------------------------|-------------------|----------|
+| ADB port forwarding (local PC) | 127.0.0.1         | 11111    |
+| Same network (Wi-Fi/LAN)       | Device's IP       | 53214    |
+| Custom port or IP              | Custom IP         | (chosen) |
 
 ---
 
@@ -508,9 +506,9 @@ fun main() = application {
 }
 ```
 
-#### Call UI
+#### Open the UI
 
-Programmatically open the Axer UI:
+Open the Axer UI from code:
 
 ```kotlin
 Axer.openAxerUI()
@@ -518,13 +516,13 @@ Axer.openAxerUI()
 
 #### UI Integration
 
-Integrate Axer UI directly:
+Embed the Axer UI in your own screen:
 
 ```kotlin
 AxerUIEntryPoint().Screen()
 ```
 
-Access the UI also from Android/iOS by clicking the notification (**requires notification permissions**).
+On Android and iOS you can also open the UI by tapping the Axer notification (**requires the notification permission**).
 
 ---
 
@@ -540,7 +538,7 @@ Axer logging is powered by [Napier](https://github.com/AAkira/Napier).
   ```
 
 - **Don't use Napier?**  
-  Use Axer logger directly:
+  Use the Axer logger directly:
 
   ```kotlin
   Axer.d("App", "Test debug log")
@@ -551,17 +549,17 @@ Axer logging is powered by [Napier](https://github.com/AAkira/Napier).
   Axer.wtf("App", "Test assert log")
   ```
 
-  > You can also log with exceptions and control saving with `record = false`.
+  > You can also pass an exception, or `record = false` to print a message without saving it in Axer.
 
 <div style="display: flex; justify-content: center; margin-top: 20px;">
   <table style="border-collapse: collapse; text-align: center;">
     <tr>
       <td>
-        <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_ide.png" alt="Logs Screenshot" width="500px" style="margin: 10px;" />
+        <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_ide.png" alt="Logs in the IDE" width="500px" style="margin: 10px;" />
         <div>In IDE</div>
       </td>
       <td>
-        <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_ui.png" alt="IDE Logs Screenshot" width="500px" style="margin: 10px;" />
+        <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_ui.png" alt="Logs in Axer" width="500px" style="margin: 10px;" />
         <div>In Axer</div>
       </td>
     </tr>
@@ -582,7 +580,7 @@ Axer captures fatal crashes and manually recorded exceptions.
 
 #### Fatal Crash Handling
 
-Install the error handler on your main thread:
+Install the error handler when the app starts:
 
 - **Android:**
 
@@ -614,11 +612,14 @@ Install the error handler on your main thread:
   }
   ```
 
-Customize crash handling by overriding `AxerUncaughtExceptionHandler`:
+On Android and JVM, customize crash handling by extending `AxerUncaughtExceptionHandler`:
 
 ```kotlin
-open class AxerUncaughtExceptionHandler : UncaughtExceptionHandler {
-  // Custom implementation
+class MyUncaughtExceptionHandler : AxerUncaughtExceptionHandler() {
+  override fun uncaughtException(p0: Thread, p1: Throwable) {
+    // Custom implementation
+    super.uncaughtException(p0, p1) // records the crash in Axer
+  }
 }
 ...
 Thread.setDefaultUncaughtExceptionHandler(MyUncaughtExceptionHandler())
@@ -637,7 +638,7 @@ Axer.recordAsFatal(Exception("Test fatal exception"))
 
 ### Room Database Inspection
 
-Axer supports live Room DB inspection and custom queries, with multiple DB support.
+Axer supports live inspection of Room databases and custom queries, and can work with several databases at once.
 
 #### Example Configuration
 
@@ -649,7 +650,7 @@ builder
   .build()
 ```
 
-Only required setup:
+The only required line is the driver:
 
 ```kotlin
 .setDriver(AxerBundledSQLiteDriver.getInstance())
@@ -720,7 +721,7 @@ Only Preferences DataStore can be shown: a Proto DataStore's schema is known onl
 
 ## Runtime Configuration
 
-Enable/disable monitoring options at runtime (all enabled by default):
+Turn monitors on and off at runtime. All of them are on by default, except secure storage:
 
 ```kotlin
 Axer.configure {
@@ -744,7 +745,7 @@ Axer.configure {
 ## Inspiration
 
 Axer is a lightweight, cross-platform HTTP logging library for Kotlin Multiplatform projects.  
-It’s inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [KtorMonitor](http://github.com/CosminMihuMDC/KtorMonitor/), [LensLogger](https://github.com/farhazulMullick/Lens-Logger) with added multiplatform and Room DB inspection support.
+It's inspired by [Chucker](https://github.com/ChuckerTeam/chucker), [KtorMonitor](https://github.com/CosminMihuMDC/KtorMonitor/) and [LensLogger](https://github.com/farhazulMullick/Lens-Logger), with added multiplatform support and Room database inspection.
 
 ---
 
@@ -766,6 +767,7 @@ It’s inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [KtorMo
 | Coil Compose          | 3.7.0            |
 | Navigation Compose    | 2.10.0      |
 | minSdk                | 24                         |
+
 ---
 
 ## 💡 Tips & Extras
