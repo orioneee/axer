@@ -43,6 +43,7 @@ import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
 import io.github.orioneee.internal.domain.requests.data.WebSocketStatus
 import io.github.orioneee.internal.domain.requests.data.lifetimeMs
 import io.github.orioneee.internal.domain.requests.data.webSocketStatus
+import io.github.orioneee.internal.presentation.screens.requests.mock.MockBadge
 import io.github.orioneee.internal.presentation.screens.requests.websocket.LiveDot
 import io.github.orioneee.internal.presentation.screens.requests.websocket.closedCleanly
 import io.github.orioneee.internal.presentation.screens.requests.websocket.rememberNow
@@ -154,6 +155,10 @@ internal fun RequestRow(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(AxerSpace.s))
+                (request as? TransactionShort)?.mock?.let {
+                    MockBadge(it)
+                    Spacer(Modifier.width(6.dp))
+                }
                 if (socket != null && socketStatus != null) {
                     SocketStatus(socket, socketStatus)
                 } else {

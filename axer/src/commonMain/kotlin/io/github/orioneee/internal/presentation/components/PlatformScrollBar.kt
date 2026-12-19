@@ -9,4 +9,7 @@ import androidx.compose.runtime.Composable
 internal expect fun BoxScope.PlatformVerticalScrollBar(state: LazyListState)
 
 @Composable
+internal expect fun BoxScope.PlatformVerticalScrollBar(state: ScrollState)
+
+@Composable
 internal expect fun PlatformHorizontalScrollBar(scrollState: ScrollState)

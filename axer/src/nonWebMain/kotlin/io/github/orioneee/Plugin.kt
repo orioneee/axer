@@ -1,10 +1,16 @@
 package io.github.orioneee
 
+import io.github.orioneee.internal.domain.mock.MockMark
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.domain.requests.formatters.BODY_TOO_LARGE_PREFIX
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
+import io.github.orioneee.internal.extentions.hostAndPort
 import io.github.orioneee.internal.extentions.isValidImage
 import io.github.orioneee.internal.extentions.toBodyType
 import io.github.orioneee.internal.logger.getSavableError
+import io.github.orioneee.internal.mock.MockPlan
+import io.github.orioneee.internal.mock.Mocks
+import io.github.orioneee.internal.mock.answer
 import io.github.orioneee.internal.processors.RecordHandle
 import io.github.orioneee.internal.processors.RequestProcessor
 import io.github.orioneee.internal.processors.SessionManager
@@ -26,6 +32,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentLength
 import io.ktor.http.contentType
+import io.ktor.http.isWebsocket
 import io.ktor.util.split
 import io.ktor.utils.io.InternalAPI
 import io.ktor.utils.io.discard
@@ -37,12 +44,12 @@ import kotlinx.io.readByteArray
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-private class KtorRecording(val transaction: TransactionFull, val handle: RecordHandle)
+private class KtorRecording(var transaction: TransactionFull, val handle: RecordHandle)
 
 private val RecordingKey = AttributeKey<KtorRecording>("AxerRecording")
 
 /**
- * Axer must never change or break the host's call:
+ * Axer must never change or break the host's call, except as a mock rule asks (see [Mocks]):
  * - request bodies backed by a channel/writer are never read (they are single-use);
  * - streaming responses are observed through a separate channel;
  * - every capture step is guarded, only exceptions from `proceed` reach the caller.
@@ -50,18 +57,30 @@ private val RecordingKey = AttributeKey<KtorRecording>("AxerRecording")
 internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
     createClientPlugin("Axer", ::AxerKtorPluginConfig) {
         on(Send) { request ->
+            // Rules see the request itself: recording may be filtered out, or reduced to hide secrets.
+            val plan = planMock(request)
             val recording = try {
-                startRecording(request, pluginConfig)
+                startRecording(request, pluginConfig, plan?.mark)
             } catch (e: Throwable) {
                 println("Axer: failed to capture request: $e")
                 null
-            } ?: return@on proceed(request)
-            request.attributes.put(RecordingKey, recording)
+            }
+            if (recording == null && plan == null) return@on proceed(request)
+            if (recording != null) request.attributes.put(RecordingKey, recording)
 
             val call = try {
-                proceed(request)
+                if (plan == null) {
+                    proceed(request)
+                } else {
+                    plan.answer(
+                        client = this@createClientPlugin.client,
+                        request = request,
+                        onProblem = { recording?.run { transaction = transaction.withMockProblem(it) } },
+                        proceed = { proceed(request) },
+                    )
+                }
             } catch (e: Throwable) {
-                try {
+                if (recording != null) try {
                     RequestProcessor.onFailed(
                         handle = recording.handle,
                         request = recording.transaction.updateToError(
@@ -74,6 +93,7 @@ internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
                 throw e
             }
 
+            if (recording == null) return@on call
             try {
                 captureResponse(recording, call, pluginConfig)
             } catch (e: CancellationException) {
@@ -100,15 +120,25 @@ internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
         }
     }
 
+private fun planMock(builder: HttpRequestBuilder): MockPlan? {
+    // An address that can't be built is for the client to report.
+    val url = runCatching { builder.url.build() }.getOrNull() ?: return null
+    if (url.protocol.isWebsocket()) return null
+    return Mocks.plan(builder.method.value, url) {
+        (builder.body as? OutgoingContent.ByteArrayContent)?.bytes()
+    }
+}
+
 @OptIn(ExperimentalTime::class)
 private fun startRecording(
     builder: HttpRequestBuilder,
     config: AxerKtorPluginConfig,
+    mock: MockMark?,
 ): KtorRecording? {
     if (!AxerSettings.enableRequestMonitor.get()) return null
 
     val url = builder.url.build()
-    val host = if (url.port != url.protocol.defaultPort) "${url.host}:${url.port}" else url.host
+    val host = url.hostAndPort()
     val content = builder.body as? OutgoingContent
 
     // Ktor keeps Content-Type/Length on the content, not in the request headers.
@@ -126,7 +156,8 @@ private fun startRecording(
         scheme = url.protocol.name,
         requestHeaders = headers,
         requestBody = captureRequestBody(content, config.maxBodySize),
-        sessionIdentifier = SessionManager.sessionId
+        sessionIdentifier = SessionManager.sessionId,
+        mock = mock,
     )
     val request = state.asRequest()
     if (!config.requestFilter.invoke(request)) return null
@@ -206,7 +237,7 @@ private suspend fun captureResponse(
     suspend fun record(channel: ByteReadChannel) {
         val bytes = channel.readForCapture(max)
         if (bytes.size > max) {
-            finish("Body is too large, current max size is $max bytes".encodeToByteArray(), BodyType.RAW_TEXT)
+            finish("$BODY_TOO_LARGE_PREFIX$max bytes".encodeToByteArray(), BodyType.RAW_TEXT)
         } else {
             finish(bytes, if (bytes.isValidImage()) BodyType.IMAGE else contentType.toBodyType())
         }
@@ -253,4 +284,4 @@ private fun MutableMap<String, String>.putIfMissing(name: String, value: String)
 }
 
 internal fun tooLarge(max: Long, size: Long): ByteArray =
-    "Body is too large, current max size is $max bytes but got $size bytes".encodeToByteArray()
+    "$BODY_TOO_LARGE_PREFIX$max bytes but got $size bytes".encodeToByteArray()

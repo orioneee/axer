@@ -92,7 +92,7 @@ internal fun Route.storageModule(
     }
 }
 
-private suspend inline fun <reified T : Any> RoutingContext.respondResult(block: () -> T) {
+internal suspend inline fun <reified T : Any> RoutingContext.respondResult(block: () -> T) {
     try {
         val data = block()
         call.respond(HttpStatusCode.OK, BaseResponse(status = HttpStatusCode.OK.description, data = data))
@@ -106,7 +106,7 @@ private suspend inline fun <reified T : Any> RoutingContext.respondResult(block:
 }
 
 /** Sends every value of [source] to the client until it disconnects; a failure closes the socket. */
-private suspend inline fun <reified T> DefaultWebSocketServerSession.stream(
+internal suspend inline fun <reified T> DefaultWebSocketServerSession.stream(
     onAddClient: (ApplicationCall) -> Unit,
     onRemoveClient: (ApplicationCall) -> Unit,
     crossinline source: suspend () -> Flow<T>,

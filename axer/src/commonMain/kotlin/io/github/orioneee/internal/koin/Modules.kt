@@ -10,6 +10,7 @@ import io.github.orioneee.internal.presentation.screens.exceptions.details.Excep
 import io.github.orioneee.internal.presentation.screens.logView.LogViewViewModel
 import io.github.orioneee.internal.presentation.screens.requests.details.RequestDetailsViewModel
 import io.github.orioneee.internal.presentation.screens.requests.list.RequestListViewModel
+import io.github.orioneee.internal.presentation.screens.requests.mock.MockRuleViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -32,6 +33,10 @@ internal object Modules {
                 dataProvider = provider,
                 requestId = requestId
             )
+        }
+        // By position: the rule and the request are both optional.
+        viewModel { parameters ->
+            MockRuleViewModel(parameters[0], parameters[1], parameters[2])
         }
         viewModel { (provider: AxerDataProvider) ->
             ExceptionListViewModel(provider)

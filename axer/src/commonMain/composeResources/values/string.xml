@@ -266,4 +266,63 @@
     <string name="storage_changed">changed</string>
     <string name="storage_saved">Saved</string>
     <string name="storage_details">Details</string>
+    <string name="mocks">Mocks</string>
+    <string name="mock_this">Mock</string>
+    <string name="mock_badge">mock</string>
+    <string name="mock_turn_off">Turn off</string>
+    <plurals name="mock_banner_rules">
+        <item quantity="one">%1$d mock</item>
+        <item quantity="other">%1$d mocks</item>
+    </plurals>
+    <string name="mock_note_delay">Delayed</string>
+    <string name="mock_note_edited">Edited</string>
+    <string name="mock_note_replaced">Mocked</string>
+    <string name="mock_note_failed">Failed by mock</string>
+    <string name="mock_note_problem">Mock not applied</string>
+    <string name="mock_enabled">Mocking</string>
+    <string name="mock_delay_all">Global delay</string>
+    <string name="mock_apply">Apply</string>
+    <string name="mock_rules">Rules</string>
+    <string name="mock_rules_order">first match</string>
+    <string name="mock_add">New rule</string>
+    <string name="mock_empty_title">No rules</string>
+    <string name="mock_fixed_response">Response %1$d</string>
+    <string name="mock_status_becomes">Status %1$d</string>
+    <plurals name="mock_body_changes">
+        <item quantity="one">%1$d edit</item>
+        <item quantity="other">%1$d edits</item>
+    </plurals>
+    <string name="mock_no_changes">No changes</string>
+    <string name="mock_new_rule">New rule</string>
+    <string name="mock_edit_rule">Edit rule</string>
+    <string name="mock_delete">Delete rule</string>
+    <string name="mock_optional">Optional</string>
+    <string name="mock_name">Name</string>
+    <string name="mock_method">Method</string>
+    <string name="mock_any_method">Any</string>
+    <string name="mock_url">URL</string>
+    <string name="mock_url_hint">host/path?query · * = any · /path = any host</string>
+    <string name="mock_body_contains">Request body contains</string>
+    <string name="mock_delay">Delay</string>
+    <string name="mock_kind_respond">Fixed response</string>
+    <string name="mock_kind_edit">Edit response</string>
+    <string name="mock_kind_fail">Error</string>
+    <string name="mock_status">Status</string>
+    <string name="mock_status_hint">Unchanged</string>
+    <string name="mock_headers">Headers</string>
+    <string name="mock_headers_hint">Empty value = remove</string>
+    <string name="mock_body">Body</string>
+    <string name="mock_changes">Body edits</string>
+    <string name="mock_path_hint">user.name · items[0].price · items[*].price</string>
+    <string name="mock_add_change">Add</string>
+    <string name="mock_remove_change">Remove</string>
+    <string name="mock_edit_json_set">Set JSON</string>
+    <string name="mock_edit_json_remove">Remove JSON</string>
+    <string name="mock_edit_regex">Regex</string>
+    <string name="mock_edit_value">Value</string>
+    <string name="mock_edit_with">Replacement, $1 = group</string>
+    <string name="mock_error_timeout">Timeout</string>
+    <string name="mock_error_offline">No internet</string>
+    <string name="mock_preview">Preview</string>
+    <string name="mock_preview_none">No recorded response</string>
 </resources>

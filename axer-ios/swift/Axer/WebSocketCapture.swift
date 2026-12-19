@@ -117,7 +117,8 @@ private final class WebSocketRecord: @unchecked Sendable {
                   headers: Redaction.apply(to: request.allHTTPHeaderFields ?? [:]),
                   body: nil,
                   bodySize: 0,
-                  maxBodySize: Int64(limit)
+                  maxBodySize: Int64(limit),
+                  mock: nil
               )
         else { return nil }
         self.task = task

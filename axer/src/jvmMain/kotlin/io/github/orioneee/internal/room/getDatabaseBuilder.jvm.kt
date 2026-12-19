@@ -17,7 +17,7 @@ internal fun getDatabaseBuilder(): RoomDatabase.Builder<AxerDatabase> {
  * working directory keeps different apps/projects apart, as before.
  * Override with `-Daxer.database.dir=/path`.
  */
-private fun databaseDirectory(): File {
+internal fun databaseDirectory(): File {
     System.getProperty("axer.database.dir")?.let { return File(it).apply { mkdirs() } }
     val home = System.getProperty("user.home")
     val os = System.getProperty("os.name").orEmpty().lowercase()

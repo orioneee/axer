@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileDownload
@@ -38,6 +39,7 @@ import io.github.orioneee.axer.generated.resources.Res
 import io.github.orioneee.axer.generated.resources.body_type_image
 import io.github.orioneee.axer.generated.resources.body_type_json
 import io.github.orioneee.axer.generated.resources.body_type_text
+import io.github.orioneee.axer.generated.resources.mocks
 import io.github.orioneee.axer.generated.resources.clear
 import io.github.orioneee.axer.generated.resources.clear_filters
 import io.github.orioneee.axer.generated.resources.clear_requests
@@ -51,6 +53,7 @@ import io.github.orioneee.axer.generated.resources.requests_load_error_title
 import io.github.orioneee.axer.generated.resources.requests_no_matches_body
 import io.github.orioneee.axer.generated.resources.requests_no_matches_title
 import io.github.orioneee.internal.domain.other.DataState
+import io.github.orioneee.internal.presentation.screens.requests.mock.MockBanner
 import io.github.orioneee.internal.domain.requests.data.Transaction
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.presentation.components.AxerLogoDialog
@@ -79,6 +82,7 @@ internal class RequestListScreen() {
         selectedRequestId: Long? = null,
         onClickToRequestDetails: (Transaction) -> Unit,
         onClearRequests: () -> Unit,
+        onOpenMocks: () -> Unit,
     ) {
         val dataProvider = LocalAxerDataProvider.current
         val viewModel: RequestListViewModel = koinViewModel {
@@ -93,6 +97,7 @@ internal class RequestListScreen() {
         val selectedMethods by viewModel.selectedMethods.collectAsStateWithLifecycle()
         val selectedBodyTypes by viewModel.selectedBodyType.collectAsStateWithLifecycle()
         val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+        val mocking by viewModel.mocking.collectAsStateWithLifecycle()
 
         val colors = AxerDesign.colors
         val isFiltered = selectedMethods.isNotEmpty() || selectedBodyTypes.isNotEmpty() ||
@@ -131,6 +136,14 @@ internal class RequestListScreen() {
                 },
                 actions = {
                     ServerRunStatus(dataProvider)
+                    mocking?.let {
+                        AxerIconButton(
+                            icon = Icons.AutoMirrored.Outlined.AltRoute,
+                            label = stringResource(Res.string.mocks),
+                            onClick = onOpenMocks,
+                            tint = if (it.config.isActive) colors.warning else colors.inkMuted,
+                        )
+                    }
                     AnimatedVisibility(
                         visible = allRequests.any { it.isFinished() },
                         enter = fadeIn(),
@@ -153,6 +166,9 @@ internal class RequestListScreen() {
                 },
             )
 
+            mocking?.let {
+                MockBanner(it.config, onClick = onOpenMocks, onTurnOff = viewModel::turnMocksOff.takeIf { _ -> it.canEdit })
+            }
             if (allRequests.isNotEmpty()) {
                 AxerSearchField(
                     value = searchQuery,

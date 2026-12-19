@@ -24,7 +24,7 @@ internal fun getDatabaseBuilder(): RoomDatabase.Builder<AxerDatabase> {
  * (Files app / iTunes sharing) and backed up to iCloud, which a debug log is not for.
  */
 @OptIn(ExperimentalForeignApi::class)
-private fun databaseDirectory(): String {
+internal fun databaseDirectory(): String {
     val fileManager = NSFileManager.defaultManager
     val support = fileManager.URLForDirectory(
         directory = NSApplicationSupportDirectory,

@@ -38,6 +38,7 @@ internal class RequestsMobileNavigation {
                     onClearRequests = {
 
                     },
+                    onOpenMocks = { navController.navigate(Routes.MOCKS.route) },
                 )
             }
             composable(
@@ -50,6 +51,7 @@ internal class RequestsMobileNavigation {
                     RequestDetailsScreen().Screen(navController, requestId)
                 }
             }
+            mockDestinations(navController)
         }
     }
 }

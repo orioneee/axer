@@ -16,6 +16,9 @@ import io.github.orioneee.internal.domain.database.RowItem
 import io.github.orioneee.internal.domain.exceptions.AxerException
 import io.github.orioneee.internal.domain.exceptions.SessionException
 import io.github.orioneee.internal.domain.logs.LogLine
+import io.github.orioneee.internal.domain.mock.MockConfig
+import io.github.orioneee.internal.domain.mock.MockRule
+import io.github.orioneee.internal.domain.mock.MockSettings
 import io.github.orioneee.internal.domain.other.AxerServerStatus
 import io.github.orioneee.internal.domain.other.BaseResponse
 import io.github.orioneee.internal.domain.other.DataState
@@ -307,10 +310,10 @@ class RemoteAxerDataProvider(
         webSocketFlow("/ws/storage/history" + (storeId?.let { "?id=${it.encodeURLParameter()}" } ?: ""))
 
     override suspend fun setStorageValue(edit: StorageEdit): Result<Unit> =
-        storageRequest("/storage/value", edit)
+        postJson("/storage/value", edit)
 
     override suspend fun deleteStorageKey(storeId: String, key: String): Result<Unit> =
-        storageRequest("/storage/delete", StorageEdit(storeId, key))
+        postJson("/storage/delete", StorageEdit(storeId, key))
 
     override suspend fun revealStorageValue(storeId: String, key: String): Result<StorageEntry> =
         safeRequest {
@@ -323,11 +326,20 @@ class RemoteAxerDataProvider(
     override suspend fun clearStorageHistory(): Result<Unit> =
         safeRequest<String> { client.delete("$serverUrl/storage/history") }.map { }
 
-    private suspend fun storageRequest(path: String, edit: StorageEdit): Result<Unit> =
+    override fun getMocks(): Flow<DataState<MockConfig>> = webSocketFlow("/ws/mocks")
+
+    override suspend fun saveMockRule(rule: MockRule): Result<Unit> = postJson("/mocks/rule", rule)
+
+    override suspend fun deleteMockRule(id: String): Result<Unit> =
+        safeRequest<String> { client.delete("$serverUrl/mocks/rule?id=${id.encodeURLParameter()}") }.map { }
+
+    override suspend fun saveMockSettings(settings: MockSettings): Result<Unit> = postJson("/mocks/settings", settings)
+
+    private suspend inline fun <reified T : Any> postJson(path: String, body: T): Result<Unit> =
         safeRequest<String> {
             client.post("$serverUrl$path") {
                 contentType(ContentType.Application.Json)
-                setBody(edit)
+                setBody(body)
             }
         }.map { }
 

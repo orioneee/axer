@@ -11,6 +11,8 @@ data class EnabledFeathers(
     val isReadOnly: Boolean,
     // Absent from older servers, which have no Storage tab.
     val isEnabledStorage: Boolean = false,
+    // Absent from older servers, which can't change the app's traffic.
+    val isMockingSupported: Boolean = false,
 ){
     companion object {
         val Default = EnabledFeathers(

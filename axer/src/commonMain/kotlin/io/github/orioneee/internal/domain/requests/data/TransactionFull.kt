@@ -7,6 +7,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.orioneee.Request
 import io.github.orioneee.Response
+import io.github.orioneee.internal.domain.mock.MockMark
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import kotlinx.serialization.Serializable
 
@@ -44,7 +45,11 @@ data class TransactionFull(
     val size: Long = 0,
 
 
-    override val sessionIdentifier: String
+    override val sessionIdentifier: String,
+
+    /** Set when a mock rule or the common delay applied. Absent from older servers. */
+    @Embedded("mock_")
+    val mock: MockMark? = null,
 ) : Transaction {
 
     @get:Ignore
@@ -78,7 +83,8 @@ data class TransactionFull(
                 importantInResponse == other.importantInResponse &&
                 isViewed == other.isViewed &&
                 size == other.size &&
-                sessionIdentifier == other.sessionIdentifier
+                sessionIdentifier == other.sessionIdentifier &&
+                mock == other.mock
     }
 
     override fun hashCode(): Int {
@@ -101,6 +107,7 @@ data class TransactionFull(
         result = 31 * result + isViewed.hashCode()
         result = 31 * result + size.hashCode()
         result = 31 * result + sessionIdentifier.hashCode()
+        result = 31 * result + (mock?.hashCode() ?: 0)
         return result
     }
 
@@ -130,6 +137,9 @@ data class TransactionFull(
         )
     }
 
+
+    /** The planned mock could not be applied: the app got the server's response as it was. */
+    fun withMockProblem(problem: String): TransactionFull = copy(mock = mock?.copy(problem = problem))
 
     fun asRequest(): Request {
         return Request(

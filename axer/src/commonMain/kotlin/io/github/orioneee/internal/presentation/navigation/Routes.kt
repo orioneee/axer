@@ -9,6 +9,8 @@ internal enum class Routes(val route: String) {
     REQUESTS_LIST("requests_list"),
     REQUEST_DETAIL("request_detail"),
     SANDBOX("sandbox"),
+    MOCKS("mocks"),
+    MOCK_RULE("mock_rule"),
 
     EXCEPTIONS_LIST("exceptions_list"),
     EXCEPTION_DETAIL("exception_detail"),

@@ -4,7 +4,7 @@ import Foundation
 
 /// Records `URLSession` requests by carrying them out itself, on a copy of the app's session.
 ///
-/// Axer must not change how the app's requests behave, so the copy keeps the session's configuration
+/// Axer must not change how the app's requests behave, unless a mock rule asks for it, so the copy keeps the session's configuration
 /// (cookies, cache, timeouts, proxies, other protocols), and the decisions and progress a session
 /// delegate may handle (redirects, certificates, upload progress) go to the app's own delegate.
 /// Background sessions and WebSockets never reach a `URLProtocol`.
@@ -19,6 +19,9 @@ final class AxerURLProtocol: URLProtocol, @unchecked Sendable {
     private var record: BridgeRequest?
     private var forwarding: ForwardingSession?
     private var forwardedTask: URLSessionDataTask?
+    private var mock: BridgeMock?
+    /// The server's body, held back until it is complete because a mock rule edits it.
+    private var heldBody: Data?
 
     // The client must be called on the thread that called startLoading().
     private var clientRunLoop: CFRunLoop?
@@ -70,7 +73,13 @@ final class AxerURLProtocol: URLProtocol, @unchecked Sendable {
               url.path != "/isAxerServer",
               AxerBridge.shared.isRecordingRequests
         else { return false }
-        return Runtime.shared.configuration.shouldRecord?(request) ?? true
+        // Mock rules apply to requests that are not recorded too.
+        return shouldRecord(request)
+            || AxerBridge.shared.mayMock(method: request.httpMethod ?? "GET", url: url.absoluteString)
+    }
+
+    private static func shouldRecord(_ request: URLRequest) -> Bool {
+        Runtime.shared.configuration.shouldRecord?(request) ?? true
     }
 
     override class func canInit(with task: URLSessionTask) -> Bool {
@@ -97,15 +106,37 @@ final class AxerURLProtocol: URLProtocol, @unchecked Sendable {
         request.timeoutInterval = timeout == Self.defaultTimeout
             ? forwarding.session.configuration.timeoutIntervalForRequest : timeout
         let sent = takeBody(of: &request)
-        record = AxerBridge.shared.startRequest(
-            method: request.httpMethod ?? "GET",
-            url: request.url?.absoluteString ?? "",
-            headers: Redaction.apply(to: forwarding.defaultHeaders.merging(request.allHTTPHeaderFields ?? [:]) { $1 }),
-            body: sent.data,
-            bodySize: sent.size,
-            maxBodySize: Int64(limit)
-        )
+        let method = request.httpMethod ?? "GET"
+        let url = request.url?.absoluteString ?? ""
+        mock = AxerBridge.shared.mock(method: method, url: url, body: sent.size > 0 ? sent.data : nil)
+        if Self.shouldRecord(self.request) {
+            record = AxerBridge.shared.startRequest(
+                method: method,
+                url: url,
+                headers: Redaction.apply(to: forwarding.defaultHeaders.merging(request.allHTTPHeaderFields ?? [:]) { $1 }),
+                body: sent.data,
+                bodySize: sent.size,
+                maxBodySize: Int64(limit),
+                mock: mock
+            )
+        }
 
+        guard let mock else { return forward(request, through: forwarding) }
+        after(milliseconds: mock.delayMillis) { [self, request] in
+            if let answer = mock.response {
+                deliver(head(answer, url: request.url))
+                if let body = answer.body { deliver(body) }
+                didComplete(nil)
+            } else if mock.isTimeout || mock.isNoInternet {
+                let info = [NSURLErrorFailingURLErrorKey: request.url as Any]
+                didComplete(URLError(mock.isTimeout ? .timedOut : .notConnectedToInternet, userInfo: info))
+            } else {
+                forward(request, through: forwarding)
+            }
+        }
+    }
+
+    private func forward(_ request: URLRequest, through forwarding: ForwardingSession) {
         let marked = (request as NSURLRequest).mutableCopy() as! NSMutableURLRequest
         URLProtocol.setProperty(true, forKey: Self.handledKey, in: marked)
         let task = forwarding.session.dataTask(with: marked as URLRequest)
@@ -117,7 +148,12 @@ final class AxerURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() {
         isStopped = true
-        forwardedTask?.cancel()
+        if let forwardedTask {
+            forwardedTask.cancel()
+        } else if record != nil {
+            // Cancelled while a mock rule was holding it back.
+            didComplete(URLError(.cancelled))
+        }
     }
 
     /// The app's body arrives as a stream that can be read once. One that fits the limit is read here and
@@ -164,29 +200,93 @@ final class AxerURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     private func onClient(_ action: @escaping (URLProtocolClient) -> Void) {
+        onClientThread { [self] in
+            if let client { action(client) }
+        }
+    }
+
+    /// Does nothing once the request is stopped.
+    private func onClientThread(_ action: @escaping () -> Void) {
         guard let clientRunLoop else { return }
         CFRunLoopPerformBlock(clientRunLoop, CFRunLoopMode.commonModes.rawValue) { [self] in
-            if !isStopped, let client { action(client) }
+            if !isStopped { action() }
         }
         CFRunLoopWakeUp(clientRunLoop)
+    }
+
+    private func after(milliseconds: Int64, _ action: @escaping () -> Void) {
+        guard milliseconds > 0 else { return action() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(Int(milliseconds))) { [self] in
+            onClientThread(action)
+        }
     }
 
     // MARK: Events of the forwarded task
 
     func didReceive(_ response: URLResponse) {
+        guard let mock, mock.editsResponse, let http = response as? HTTPURLResponse else { return deliver(response) }
+        if mock.needsBody(contentType: http.value(forHTTPHeaderField: "Content-Type"), size: http.expectedContentLength) {
+            self.response = response
+            heldBody = Data()
+        } else {
+            deliverEdited(http, body: nil)
+        }
+    }
+
+    func didReceive(_ data: Data) {
+        guard heldBody != nil, let http = response as? HTTPURLResponse else { return deliver(data) }
+        heldBody?.append(data)
+        if let held = heldBody, let mock, held.count > mock.maxEditedBody {
+            // Too large to edit: the app gets it as it is.
+            heldBody = nil
+            deliverEdited(http, body: nil)
+            deliver(held)
+        }
+    }
+
+    /// Without `body` only the status and headers can change.
+    private func deliverEdited(_ http: HTTPURLResponse, body: Data?) {
+        guard let mock else { return }
+        let edited = mock.edited(
+            status: Int32(http.statusCode),
+            headers: headers(of: http),
+            contentType: http.value(forHTTPHeaderField: "Content-Type"),
+            body: body
+        )
+        if let problem = edited.problem {
+            record?.onMockProblem(problem: problem)
+            deliver(http)
+        } else {
+            deliver(head(edited, url: http.url))
+        }
+        if let body = edited.body ?? body { deliver(body) }
+    }
+
+    private func head(_ response: BridgeResponse, url: URL?) -> URLResponse {
+        let url = url ?? URL(fileURLWithPath: "/")
+        return HTTPURLResponse(
+            url: url, statusCode: Int(response.status), httpVersion: "HTTP/1.1", headerFields: response.headers
+        ) ?? URLResponse(url: url, mimeType: nil, expectedContentLength: -1, textEncodingName: nil)
+    }
+
+    private func deliver(_ response: URLResponse) {
         self.response = response
         // An event stream may never end: show it as soon as it opens.
         if response.mimeType == "text/event-stream" { finishRecord() }
         onClient { $0.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed) }
     }
 
-    func didReceive(_ data: Data) {
+    private func deliver(_ data: Data) {
         bodySize += Int64(data.count)
         if body.count < limit { body.append(data.prefix(limit - body.count)) }
         onClient { $0.urlProtocol(self, didLoad: data) }
     }
 
     func didComplete(_ error: Error?) {
+        if let held = heldBody, let http = response as? HTTPURLResponse {
+            heldBody = nil
+            if error == nil { deliverEdited(http, body: held) }
+        }
         if let error {
             let description = ErrorDescription(error)
             record?.fail(name: description.name, message: description.message, stackTrace: String(describing: error))
@@ -200,16 +300,20 @@ final class AxerURLProtocol: URLProtocol, @unchecked Sendable {
 
     private func finishRecord() {
         let http = response as? HTTPURLResponse
-        var headers: [String: String] = [:]
-        for (name, value) in http?.allHeaderFields ?? [:] { headers["\(name)"] = "\(value)" }
         record?.finish(
             status: Int32(http?.statusCode ?? 0),
-            headers: Redaction.apply(to: headers),
+            headers: Redaction.apply(to: http.map(headers) ?? [:]),
             body: body,
             bodySize: bodySize,
             contentType: http?.value(forHTTPHeaderField: "Content-Type")
         )
         record = nil
+    }
+
+    private func headers(of response: HTTPURLResponse) -> [String: String] {
+        var headers: [String: String] = [:]
+        for (name, value) in response.allHeaderFields { headers["\(name)"] = "\(value)" }
+        return headers
     }
 
     func willRedirect(

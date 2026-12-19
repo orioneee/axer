@@ -21,6 +21,10 @@ import io.github.orioneee.internal.domain.storage.StorageEntry
 import io.github.orioneee.internal.storage.kv.StorageMonitor
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.catch
+import io.github.orioneee.internal.domain.mock.MockConfig
+import io.github.orioneee.internal.domain.mock.MockRule
+import io.github.orioneee.internal.domain.mock.MockSettings
+import io.github.orioneee.internal.mock.MockStore
 import io.github.orioneee.internal.domain.other.EnabledFeathers
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
@@ -157,6 +161,14 @@ internal class LocalAxerDataProvider(
     }
 
     override suspend fun clearStorageHistory(): Result<Unit> = runCatching { StorageMonitor.clearHistory() }
+
+    override fun getMocks(): Flow<DataState<MockConfig>> = MockStore.config.asDataState()
+
+    override suspend fun saveMockRule(rule: MockRule): Result<Unit> = runCatching { MockStore.save(rule) }
+
+    override suspend fun deleteMockRule(id: String): Result<Unit> = runCatching { MockStore.delete(id) }
+
+    override suspend fun saveMockSettings(settings: MockSettings): Result<Unit> = runCatching { MockStore.save(settings) }
 
     override fun getAllLogs(): Flow<DataState<List<LogLine>>> =
         logDao.getAll().map {
@@ -324,6 +336,7 @@ internal class LocalAxerDataProvider(
                 isEnabledDatabase = database,
                 isReadOnly = false,
                 isEnabledStorage = storage,
+                isMockingSupported = true,
             )
         }.map {
             DataState.Success(it)

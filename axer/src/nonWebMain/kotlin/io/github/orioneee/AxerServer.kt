@@ -23,6 +23,7 @@ import io.github.orioneee.internal.remote.server.getDeviceData
 import io.github.orioneee.internal.remote.server.getLocalIpAddress
 import io.github.orioneee.internal.remote.server.isPortInUse
 import io.github.orioneee.internal.remote.server.logsModule
+import io.github.orioneee.internal.remote.server.mocksModule
 import io.github.orioneee.internal.remote.server.requestsModule
 import io.github.orioneee.internal.remote.server.whileAppCanServe
 import io.github.orioneee.internal.room.dao.AxerExceptionDao
@@ -135,6 +136,7 @@ private fun getEntity(
         isEnabledDatabase = database,
         isReadOnly = isReadOnly,
         isEnabledStorage = storage,
+        isMockingSupported = true,
     )
 }
 
@@ -164,7 +166,7 @@ fun Axer.runServerIfNotRunning(
                 val webUiUrl = axerWebUiUrl(ip, port)
                 println("Axer server started, web UI: $webUiUrl")
                 if (sendInfoMessages) {
-                    serverNotify(getString(Res.string.server_started_web_ui, webUiUrl))
+                    runCatching { serverNotify(getString(Res.string.server_started_web_ui, webUiUrl)) }
                 }
                 whileAppCanServe {
                     coroutineScope {
@@ -408,6 +410,11 @@ internal fun CoroutineScope.getKtorServer(
             )
             storageModule(
                 isEnabledStorage = isEnabledStorage,
+                readOnly = readOnly,
+                onAddClient = ::onAddClient,
+                onRemoveClient = ::onRemoveClient,
+            )
+            mocksModule(
                 readOnly = readOnly,
                 onAddClient = ::onAddClient,
                 onRemoveClient = ::onRemoveClient,
