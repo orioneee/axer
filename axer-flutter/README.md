@@ -63,6 +63,11 @@ Call `Axer.start()` before the app creates HTTP clients, and after code that set
 
 Not recorded: web views, and traffic on raw sockets such as gRPC. `print` is not recorded either: use `debugPrint`.
 
+### Mock rules
+
+Rules made in Axer (a response of your own, an edited one, an error, a delay) apply to the same requests, also to those
+that `shouldRecord` leaves out. WebSockets are left alone, except that a rule with an error also stops their handshake.
+
 ### Databases
 
 `sqflite` uses the SQLite of the system, and so does Axer:
@@ -151,4 +156,8 @@ There is no authentication: anyone on the network can connect. Pass `readOnly: t
 ## Release builds
 
 On Android, profile and release builds contain nothing of Axer. On iOS every call does nothing, but the framework
-itself still ships in the app.
+itself still ships in the app. To leave it out, build with `AXER_NO_OP=1`:
+
+```bash
+AXER_NO_OP=1 flutter build ipa
+```

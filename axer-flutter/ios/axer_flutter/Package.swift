@@ -12,6 +12,10 @@ let axer: Package.Dependency = repository.map { .package(path: $0.path) }
     // The version in pubspec.yaml.
     ?? .package(url: "https://github.com/orioneee/Axer", exact: "2.0.0-beta10")
 
+// AXER_NO_OP=1 flutter build ipa
+// Leaves Axer out of the app. A manifest can't tell a release build by itself.
+let isNoOp = Context.environment["AXER_NO_OP"] == "1"
+
 let package = Package(
     name: "axer_flutter",
     platforms: [.iOS("15.0")],
@@ -20,17 +24,17 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
-        axer,
-    ],
+    ] + (isNoOp ? [] : [axer]),
     targets: [
         .target(
             name: "axer_flutter",
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
+            ] + (isNoOp ? [] : [
                 .product(name: "Axer", package: axerPackage),
                 .product(name: "AxerCore", package: axerPackage),
-            ],
-            swiftSettings: [.define("AXER_ENABLED", .when(configuration: .debug))]
+            ]),
+            swiftSettings: isNoOp ? [] : [.define("AXER_ENABLED", .when(configuration: .debug))]
         )
     ]
 )

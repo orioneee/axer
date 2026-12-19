@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'mock.dart';
+import 'mock_io.dart';
 import 'recorder.dart';
 import 'tap.dart';
 import 'web_socket_capture.dart';
@@ -45,12 +48,33 @@ final class CapturingHttpClient implements HttpClient {
   final Recorder _recorder;
 
   Future<HttpClientRequest> _open(String method, Uri url, Future<HttpClientRequest> Function() open) async {
-    if (Zone.current[_uncaptured] == true || !_recorder.shouldRecord(method, url)) return open();
+    if (Zone.current[_uncaptured] == true) return open();
+    final isRecorded = _recorder.shouldRecord(method, url);
+    final mock = await _recorder.mock(method, url);
+    if (!isRecorded && mock == null) return open();
+    RequestRecord? record;
+    // Without a connection there is no request to wrap.
+    RequestRecord start() => _recorder.start(method, url, const {}, BodyBuffer(0), mock: mock, isRecorded: isRecorded);
     try {
-      return _CapturingRequest(await open(), _recorder);
+      if (mock?.error case final error?) {
+        record = start();
+        // Here, where a real connection fails, so that clients take it for that.
+        await Future<void>.delayed(mock!.delay);
+        throw mockException(error, url);
+      }
+      if (mock != null && (mock.needsBody || mock.answer != null)) {
+        return _CapturingRequest(
+          await openNowhere(method, url, userAgent: userAgent),
+          _recorder,
+          isRecorded,
+          mock,
+          open,
+        );
+      }
+      return _CapturingRequest(await open(), _recorder, isRecorded, mock);
     } catch (error, stackTrace) {
-      // The connection could not be made, so there is no request to wrap.
-      _recorder.start(method, url, const {}, BodyBuffer(0)).fail(error, stackTrace);
+      (record ?? start()).fail(error, stackTrace);
+      if (mock != null) _recorder.mockDone(mock);
       rethrow;
     }
   }
@@ -144,72 +168,140 @@ Map<String, String> _flatten(HttpHeaders headers) {
 
 /// The record starts when the app closes the request: only then its headers and body are final.
 final class _CapturingRequest implements HttpClientRequest {
-  _CapturingRequest(this._inner, this._recorder) : _body = BodyBuffer(_recorder.config.maxBodySize);
+  _CapturingRequest(this._inner, this._recorder, this._isRecorded, this._mock, [this._open])
+    : _body = BodyBuffer(_recorder.config.maxBodySize),
+      _defaults = [if (_open != null) ..._flatten(_inner.headers).keys] {
+    _response.future.ignore(); // Whoever waits for it still gets the error.
+  }
 
-  final HttpClientRequest _inner;
+  HttpClientRequest _inner;
   final Recorder _recorder;
+  final bool _isRecorded;
+  final Mock? _mock;
   final BodyBuffer _body;
-  _CapturingResponse? _response;
+  RequestRecord? _record;
+
+  /// Opens the real request. Set while [_inner] leads nowhere, because a mock rule may answer itself.
+  Future<HttpClientRequest> Function()? _open;
+  final List<String> _defaults;
+  final _held = BytesBuilder();
+
+  final _response = Completer<HttpClientResponse>();
+  final _aborted = Completer<Never>()..future.ignore();
+  bool _isClosed = false;
 
   late final bool _isWebSocket = headers.value(HttpHeaders.upgradeHeader)?.toLowerCase() == 'websocket';
 
-  late final RequestRecord _record = _recorder.start(
+  RequestRecord _start([Mock? mock]) => _record ??= _recorder.start(
     method,
     // Axer tells sockets from requests by the scheme.
     _isWebSocket ? uri.replace(scheme: uri.isScheme('https') ? 'wss' : 'ws') : uri,
     _flatten(headers),
     _body,
+    mock: mock,
+    isRecorded: _isRecorded,
   );
-
-  HttpClientResponse _wrap(HttpClientResponse response) =>
-      _response ??= _CapturingResponse(response, _recorder, _record, uri, isWebSocket: _isWebSocket);
 
   @override
   Future<HttpClientResponse> close() async {
-    _record; // Starts it.
+    if (!_isClosed) {
+      _isClosed = true;
+      _response.complete(_send());
+    }
+    return _response.future;
+  }
+
+  Future<HttpClientResponse> _send() async {
+    var mock = _isWebSocket ? null : _mock;
+    if (mock != null && mock.needsBody) {
+      mock = await _recorder.mock(method, uri, body: _held.toBytes(), isBodyKnown: true);
+    }
+    final record = _start(mock);
     try {
-      return _wrap(await _inner.close());
+      final response = await (mock == null ? _forward() : _follow(mock));
+      return _CapturingResponse(response, _recorder, record, uri, _isRecorded, isWebSocket: _isWebSocket);
     } catch (error, stackTrace) {
-      _record.fail(error, stackTrace);
+      record.fail(error, stackTrace);
       rethrow;
+    } finally {
+      if (mock != null) _recorder.mockDone(mock);
     }
   }
 
+  Future<HttpClientResponse> _follow(Mock mock) async {
+    await _unlessAborted(Future<void>.delayed(mock.delay));
+    if (mock.error case final error?) throw mockException(error, uri);
+    if (mock.answer case final answer?) return MockedResponse.create(answer, Stream.value(answer.body ?? Uint8List(0)));
+    final response = await _forward();
+    if (!mock.editsResponse) return response;
+    final (answer, body) = await _unlessAborted(
+      mock.edit(response, response.headers.value(HttpHeaders.contentTypeHeader), response.contentLength),
+    );
+    return MockedResponse.create(answer, body, response);
+  }
+
+  Future<T> _unlessAborted<T>(Future<T> future) => Future.any([future, _aborted.future]);
+
+  Future<HttpClientResponse> _forward() async {
+    if (_open case final open?) {
+      final opening = open();
+      opening.then((request) {
+        if (_aborted.isCompleted) request.abort();
+      }).ignore();
+      final request = await _unlessAborted(opening);
+      copyRequest(_inner, request, _defaults);
+      request.add(_held.takeBytes());
+      _inner.abort();
+      _inner = request;
+      _open = null;
+    }
+    return _inner.close();
+  }
+
   @override
-  Future<HttpClientResponse> get done => _inner.done.then(_wrap);
+  Future<HttpClientResponse> get done => _response.future;
 
   @override
   void abort([Object? exception, StackTrace? stackTrace]) {
-    _record.fail(exception ?? const HttpException('Request has been aborted'), stackTrace ?? StackTrace.current);
-    _inner.abort(exception, stackTrace);
-  }
-
-  void _addText(String text) {
-    try {
-      _body.add(encoding.encode(text));
-    } catch (_) {
-      // The request itself reports text its encoding can't hold.
+    final error = exception ?? const HttpException('Request has been aborted');
+    _start().fail(error, stackTrace ?? StackTrace.current);
+    if (!_aborted.isCompleted) _aborted.completeError(error, stackTrace);
+    if (!_isClosed) {
+      _isClosed = true;
+      _response.completeError(error, stackTrace);
     }
+    _inner.abort(exception, stackTrace);
   }
 
   @override
   void add(List<int> data) {
     _body.add(data);
-    _inner.add(data);
+    if (_open == null) {
+      _inner.add(data);
+    } else if (_mock!.needsBody) {
+      _held.add(data);
+    }
   }
 
   @override
-  Future<void> addStream(Stream<List<int>> stream) => _inner.addStream(
-    stream.map((data) {
-      _body.add(data);
-      return data;
-    }),
-  );
+  Future<void> addStream(Stream<List<int>> stream) => _open != null
+      ? stream.forEach(add)
+      : _inner.addStream(
+          stream.map((data) {
+            _body.add(data);
+            return data;
+          }),
+        );
 
   @override
   void write(Object? object) {
     final text = '$object';
-    _addText(text);
+    if (_open != null) return add(encoding.encode(text));
+    try {
+      _body.add(encoding.encode(text));
+    } catch (_) {
+      // The request itself reports text its encoding can't hold.
+    }
     _inner.write(text);
   }
 
@@ -220,9 +312,10 @@ final class _CapturingRequest implements HttpClientRequest {
   @override
   void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
   @override
-  void addError(Object error, [StackTrace? stackTrace]) => _inner.addError(error, stackTrace);
+  void addError(Object error, [StackTrace? stackTrace]) =>
+      _open == null ? _inner.addError(error, stackTrace) : abort(error, stackTrace);
   @override
-  Future<void> flush() => _inner.flush();
+  Future<void> flush() async => _open == null ? _inner.flush() : null;
 
   @override
   Encoding get encoding => _inner.encoding;
@@ -261,7 +354,7 @@ final class _CapturingRequest implements HttpClientRequest {
 }
 
 final class _CapturingResponse extends Stream<List<int>> implements HttpClientResponse {
-  _CapturingResponse(this._inner, this._recorder, this._record, this._url, {this.isWebSocket = false})
+  _CapturingResponse(this._inner, this._recorder, this._record, this._url, this._isRecorded, {this.isWebSocket = false})
     : _body = BodyBuffer(_recorder.config.maxBodySize) {
     // An event stream may never end: show it as soon as it opens.
     if (_contentType?.startsWith('text/event-stream') ?? false) _finish();
@@ -271,6 +364,7 @@ final class _CapturingResponse extends Stream<List<int>> implements HttpClientRe
   final Recorder _recorder;
   final RequestRecord _record;
   final Uri _url;
+  final bool _isRecorded;
   final BodyBuffer _body;
   final bool isWebSocket;
 
@@ -321,9 +415,15 @@ final class _CapturingResponse extends Stream<List<int>> implements HttpClientRe
     _finish();
     final location = headers.value(HttpHeaders.locationHeader);
     final target = url ?? (location == null ? _url : _url.resolve(location));
-    final record = _recorder.start(method ?? 'GET', target, const {}, BodyBuffer(0));
+    final record = _recorder.start(method ?? 'GET', target, const {}, BodyBuffer(0), isRecorded: _isRecorded);
     try {
-      return _CapturingResponse(await _inner.redirect(method, url, followLoops), _recorder, record, target);
+      return _CapturingResponse(
+        await _inner.redirect(method, url, followLoops),
+        _recorder,
+        record,
+        target,
+        _isRecorded,
+      );
     } catch (error, stackTrace) {
       record.fail(error, stackTrace);
       rethrow;

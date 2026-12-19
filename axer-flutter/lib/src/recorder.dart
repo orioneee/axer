@@ -2,15 +2,18 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'axer_config.dart';
+import 'mock.dart';
 
 /// Hands an event to the native side. Never throws and is not waited for.
 typedef Send = void Function(String method, Map<String, Object?> arguments);
 
 /// Turns what the capture layers see into events for the native side. Knows nothing about `dart:io`.
 final class Recorder {
-  Recorder(this._send, this.config) : _redacted = {for (final name in config.redactedHeaders) name.toLowerCase()};
+  Recorder(this._send, this.config, {this._ask})
+    : _redacted = {for (final name in config.redactedHeaders) name.toLowerCase()};
 
   final Send _send;
+  final Ask? _ask;
   final AxerConfig config;
   final Set<String> _redacted;
 
@@ -26,8 +29,36 @@ final class Recorder {
     }
   }
 
-  RequestRecord start(String method, Uri url, Map<String, String> headers, BodyBuffer body) {
+  /// What the mock rules want done with a request. Null to leave it alone. They also apply to requests that
+  /// are not recorded.
+  Future<Mock?> mock(String method, Uri url, {Uint8List? body, bool isBodyKnown = false}) async {
+    final ask = _ask;
+    if (ask == null || !config.requests) return null;
     final id = _nextId++;
+    final plan = await ask('mock', {
+      'id': id,
+      'method': method.toUpperCase(),
+      'url': url.toString(),
+      'body': body,
+      'isBodyKnown': isBodyKnown,
+    });
+    return plan == null ? null : Mock(ask, id, plan);
+  }
+
+  /// The native side can forget the rule.
+  void mockDone(Mock mock) => _send('mockDone', {'id': mock.id});
+
+  /// Without [isRecorded] the result does nothing.
+  RequestRecord start(
+    String method,
+    Uri url,
+    Map<String, String> headers,
+    BodyBuffer body, {
+    Mock? mock,
+    bool isRecorded = true,
+  }) {
+    if (!isRecorded) return RequestRecord._(this, 0).._isOver = true;
+    final id = mock?.id ?? _nextId++;
     _send('requestStart', {
       'id': id,
       'method': method.toUpperCase(),

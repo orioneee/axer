@@ -12,6 +12,7 @@
 ![Android](https://img.shields.io/badge/Android-✔️-green?logo=android)
 ![iOS](https://img.shields.io/badge/iOS-✔️-lightgrey?logo=apple)
 [![Native iOS](https://img.shields.io/badge/Native%20iOS-✔️-F05138?logo=swift)](#-native-ios-swift)
+[![Flutter](https://img.shields.io/badge/Flutter-✔️-02569B?logo=flutter)](#-flutter)
 ![JVM](https://img.shields.io/badge/JVM-✔️-yellow?logo=java)
 ![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-orange?logo=kotlin)
 [![License](https://img.shields.io/github/license/orioneee/Axer)](https://github.com/orioneee/Axer/blob/main/LICENSE)
@@ -24,7 +25,7 @@
 - [📝 Overview](#overview)
 - [💾 Installation](#installation)
 - [🍏 Native iOS (Swift)](#-native-ios-swift)
-- [🐦 Flutter](#-flutter)
+- [<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="14"> Flutter](#-flutter)
 - [🚀 Remote Debugger Support](#-remote-debugger-support)
   - [🌐 Remote Debugger in the Browser](#-remote-debugger-in-the-browser)
 - [🤖 MCP Server for AI Agents](#-mcp-server-for-ai-agents)
@@ -246,7 +247,7 @@ to your release target instead and import `AxerNoOp` there: it has the same API.
 
 ---
 
-## 🐦 Flutter
+## <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="22"> Flutter
 
 For Flutter apps on Android and iOS. You get the same UI, remote debugger and MCP server as on the other platforms.
 
@@ -263,7 +264,10 @@ void main() {
 ```
 
 This records requests (`http`, `dio`, `WebSocket`), uncaught errors, `debugPrint` output and `SharedPreferences`.
-Databases and other stores take one more line. Axer works in debug builds; in the others every call does nothing.
+Databases and other stores take one more line. Mock rules apply to the requests too.
+
+Axer works in debug builds; in the others every call does nothing. `AXER_NO_OP=1 flutter build ipa` also leaves its
+framework out of the iOS app.
 
 Requirements, configuration and everything else are in the
 [plugin's README](https://github.com/orioneee/Axer/tree/main/axer-flutter).

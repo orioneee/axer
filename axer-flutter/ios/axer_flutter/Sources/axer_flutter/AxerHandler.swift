@@ -7,6 +7,7 @@ import Flutter
 final class AxerHandler: @unchecked Sendable {
     private let dart: Dart
     private var requests: [Int64: BridgeRequest] = [:]
+    private var mocks: [Int64: BridgeMock] = [:]
     private var sockets: [Int64: BridgeWebSocket] = [:]
     private var stores: [String: BridgeStore] = [:]
 
@@ -18,6 +19,10 @@ final class AxerHandler: @unchecked Sendable {
         let arguments = Arguments(call.arguments)
         if call.method == "localAddress" {
             result(Axer.localAddress)
+        } else if call.method == "mock" {
+            result(mock(arguments))
+        } else if call.method == "mockEdit" {
+            result(editResponse(arguments))
         } else if handle(call.method, arguments) || handleTraffic(call.method, arguments) {
             result(nil)
         } else {
@@ -80,8 +85,10 @@ final class AxerHandler: @unchecked Sendable {
                 method: arguments.string("method"), url: arguments.string("url"), headers: arguments.headers,
                 body: arguments.data("body"), bodySize: arguments.int64("bodySize"),
                 maxBodySize: arguments.int64("maxBodySize"),
-                mock: nil
+                mock: mocks[id]
             )
+        case "mockDone":
+            mocks[id] = nil
         case "requestFinish":
             requests.removeValue(forKey: id)?.finish(
                 status: arguments.int32("status"), headers: arguments.headers, body: arguments.data("body"),
@@ -115,6 +122,42 @@ final class AxerHandler: @unchecked Sendable {
         return true
     }
 
+    /// What the mock rules want done with a request, or nil to leave it alone.
+    private func mock(_ arguments: Arguments) -> [String: Any]? {
+        let axer = AxerBridge.shared
+        let method = arguments.string("method"), url = arguments.string("url")
+        if !arguments.bool("isBodyKnown"), axer.mockReadsBody(method: method, url: url) { return ["needsBody": true] }
+        guard let mock = axer.mock(method: method, url: url, body: arguments.data("body")) else { return nil }
+        mocks[arguments.int64("id")] = mock
+        var reply: [String: Any] = [
+            "delay": mock.delayMillis, "isTimeout": mock.isTimeout, "isNoInternet": mock.isNoInternet,
+            "editsResponse": mock.editsResponse,
+        ]
+        if let answer = mock.answer { reply["answer"] = describe(answer) }
+        return reply
+    }
+
+    /// Changes to the server's response, or how much of its body is needed to make them.
+    private func editResponse(_ arguments: Arguments) -> [String: Any]? {
+        let id = arguments.int64("id")
+        guard let mock = mocks[id] else { return nil }
+        let contentType = arguments.optionalString("contentType"), body = arguments.data("body")
+        if body == nil, mock.needsBody(contentType: contentType, size: arguments.int64("size")) {
+            return ["maxBodySize": mock.maxEditedBody]
+        }
+        let answer = mock.changes(contentType: contentType, body: body)
+        if let problem = answer.problem { requests[id]?.onMockProblem(problem: problem) }
+        return describe(answer)
+    }
+
+    private func describe(_ answer: BridgeAnswer) -> [String: Any] {
+        var result: [String: Any] = ["headers": answer.headers]
+        result["status"] = answer.status
+        result["reason"] = answer.reason
+        result["body"] = answer.body.map(FlutterStandardTypedData.init(bytes:))
+        return result
+    }
+
     private func start(_ arguments: Arguments) {
         // Dart starts again after a hot restart, and what the previous run was waiting for never comes.
         for request in requests.values {
@@ -122,6 +165,7 @@ final class AxerHandler: @unchecked Sendable {
         }
         for socket in sockets.values { socket.onFailure(message: "The app was restarted") }
         requests = [:]
+        mocks = [:]
         sockets = [:]
 
         Axer.start(.init {

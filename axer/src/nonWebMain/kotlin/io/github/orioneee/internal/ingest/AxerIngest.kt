@@ -8,7 +8,7 @@ import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.extentions.hostAndPort
 import io.github.orioneee.internal.extentions.isValidImage
 import io.github.orioneee.internal.extentions.toBodyType
-import io.github.orioneee.internal.mock.MockPlan
+import io.github.orioneee.internal.mock.Mocks
 import io.github.orioneee.internal.processors.AxerLogSaver
 import io.github.orioneee.internal.processors.ExceptionProcessor
 import io.github.orioneee.internal.processors.RecordHandle
@@ -54,6 +54,25 @@ object AxerIngest {
     val isRecordingRequests: Boolean
         get() = runCatching { AxerSettings.enableRequestMonitor.get() }.getOrDefault(false)
 
+    /** Whether [mock] may have something for this address; only [mock] looks at the body too. */
+    fun mayMock(method: String, url: String): Boolean = parse(url)?.let { Mocks.mayApply(method, it) } ?: false
+
+    /** Whether [mock] looks at the body of a request to this address. */
+    fun mockReadsBody(method: String, url: String): Boolean {
+        var isRead = false
+        mock(method, url) {
+            isRead = true
+            null
+        }
+        return isRead
+    }
+
+    /** What the mock rules want done with a request. Null to leave it alone. */
+    fun mock(method: String, url: String, body: () -> ByteArray?): IngestedMock? =
+        parse(url)?.let { Mocks.plan(method, it, body) }?.let(::IngestedMock)
+
+    private fun parse(url: String): Url? = runCatching { Url(url) }.getOrNull()
+
     /** Null when requests are not recorded or the URL can't be parsed. */
     fun startRequest(
         method: String,
@@ -61,7 +80,7 @@ object AxerIngest {
         headers: Map<String, String>,
         body: IngestedBody,
         maxBodySize: Long,
-        mock: MockPlan? = null,
+        mock: IngestedMock? = null,
     ): IngestedRequest? {
         if (!isRecordingRequests) return null
         return try {
@@ -75,7 +94,7 @@ object AxerIngest {
                 requestHeaders = headers,
                 requestBody = body.toStored(maxBodySize),
                 sessionIdentifier = SessionManager.sessionId,
-                mock = mock?.mark,
+                mock = mock?.plan?.mark,
             )
             val handle = RequestProcessor.onSend(transaction, 12.hours.inWholeSeconds, RETENTION_SIZE_BYTES)
             IngestedRequest(transaction, handle, maxBodySize)

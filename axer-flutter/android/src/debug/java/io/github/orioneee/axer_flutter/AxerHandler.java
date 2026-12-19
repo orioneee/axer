@@ -24,7 +24,9 @@ import io.github.orioneee.Axer;
 import io.github.orioneee.AxerDatabaseKt;
 import io.github.orioneee.Axer_jvmAndAndroidKt;
 import io.github.orioneee.internal.ingest.AxerIngest;
+import io.github.orioneee.internal.ingest.IngestedAnswer;
 import io.github.orioneee.internal.ingest.IngestedBody;
+import io.github.orioneee.internal.ingest.IngestedMock;
 import io.github.orioneee.internal.ingest.IngestedRequest;
 import io.github.orioneee.internal.ingest.IngestedRows;
 import io.github.orioneee.internal.ingest.IngestedStore;
@@ -40,6 +42,7 @@ public final class AxerHandler implements MethodChannel.MethodCallHandler {
     private final MethodChannel channel;
     private final Handler mainThread = new Handler(Looper.getMainLooper());
     private final Map<Long, IngestedRequest> requests = new ConcurrentHashMap<>();
+    private final Map<Long, IngestedMock> mocks = new ConcurrentHashMap<>();
     private final Map<Long, IngestedWebSocket> sockets = new ConcurrentHashMap<>();
     private final Map<String, IngestedStore> stores = new ConcurrentHashMap<>();
 
@@ -52,6 +55,10 @@ public final class AxerHandler implements MethodChannel.MethodCallHandler {
         try {
             if (call.method.equals("localAddress")) {
                 result.success(Axer_jvmAndAndroidKt.getServerDetails(Axer.INSTANCE));
+            } else if (call.method.equals("mock")) {
+                result.success(mock(call));
+            } else if (call.method.equals("mockEdit")) {
+                result.success(editResponse(call));
             } else if (handle(call)) {
                 result.success(null);
             } else {
@@ -115,8 +122,11 @@ public final class AxerHandler implements MethodChannel.MethodCallHandler {
             case "requestStart":
                 request = axer.startRequest(
                         text(call, "method"), text(call, "url"), headers(call), body(call), number(call, "maxBodySize"),
-                        null);
+                        mocks.get(id));
                 if (request != null) requests.put(id, request);
+                return true;
+            case "mockDone":
+                mocks.remove(id);
                 return true;
             case "requestFinish":
                 request = requests.remove(id);
@@ -164,6 +174,7 @@ public final class AxerHandler implements MethodChannel.MethodCallHandler {
         for (IngestedRequest request : requests.values()) request.fail("HotRestart", "The app was restarted", "");
         for (IngestedWebSocket socket : sockets.values()) socket.onFailure("The app was restarted");
         requests.clear();
+        mocks.clear();
         sockets.clear();
 
         boolean areLogsOn = flag(call, "logs");
@@ -180,6 +191,53 @@ public final class AxerHandler implements MethodChannel.MethodCallHandler {
             return Unit.INSTANCE;
         });
         if (flag(call, "nativeCrashes")) Axer_jvmAndAndroidKt.installErrorHandler(Axer.INSTANCE);
+    }
+
+    /** What the mock rules want done with a request, or null to leave it alone. */
+    @Nullable
+    private Map<String, Object> mock(MethodCall call) {
+        String method = text(call, "method");
+        String url = text(call, "url");
+        Map<String, Object> reply = new HashMap<>();
+        if (!flag(call, "isBodyKnown") && axer.mockReadsBody(method, url)) {
+            reply.put("needsBody", true);
+            return reply;
+        }
+        IngestedMock mock = axer.mock(method, url, () -> call.argument("body"));
+        if (mock == null) return null;
+        mocks.put(number(call, "id"), mock);
+        reply.put("delay", mock.getDelayMillis());
+        reply.put("isTimeout", mock.isTimeout());
+        reply.put("isNoInternet", mock.isNoInternet());
+        reply.put("editsResponse", mock.getEditsResponse());
+        if (mock.getAnswer() != null) reply.put("answer", describe(mock.getAnswer()));
+        return reply;
+    }
+
+    /** Changes to the server's response, or how much of its body is needed to make them. */
+    @Nullable
+    private Map<String, Object> editResponse(MethodCall call) {
+        long id = number(call, "id");
+        IngestedMock mock = mocks.get(id);
+        if (mock == null) return null;
+        String contentType = call.argument("contentType");
+        byte[] body = call.argument("body");
+        if (body == null && mock.needsBody(contentType, number(call, "size"))) {
+            return Collections.singletonMap("maxBodySize", mock.getMaxBodySize());
+        }
+        IngestedAnswer answer = mock.edit(contentType, body);
+        IngestedRequest request = requests.get(id);
+        if (request != null && answer.getProblem() != null) request.onMockProblem(answer.getProblem());
+        return describe(answer);
+    }
+
+    private static Map<String, Object> describe(IngestedAnswer answer) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", answer.getStatus());
+        result.put("reason", answer.getReason());
+        result.put("headers", answer.getHeaders());
+        result.put("body", answer.getBody());
+        return result;
     }
 
     private void registerDatabaseConnection(String name) {

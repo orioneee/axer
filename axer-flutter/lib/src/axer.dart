@@ -43,7 +43,7 @@ abstract final class Axer {
     WidgetsFlutterBinding.ensureInitialized();
     final bridge = _bridge ??= NativeBridge();
     bridge.send('start', config.toMap());
-    captureHttp(_recorder = Recorder(bridge.send, config));
+    captureHttp(_recorder = Recorder(bridge.send, config, ask: bridge.ask));
     if (config.errors) _captureErrors();
     if (config.debugPrint) _captureDebugPrint();
   }
@@ -54,12 +54,19 @@ abstract final class Axer {
     if (!isEnabled) return;
     BackgroundIsolateBinaryMessenger.ensureInitialized(token);
     // No NativeBridge: only the main isolate can be called back.
-    captureHttp(_recorder = Recorder(_sendFromIsolate, config));
+    captureHttp(_recorder = Recorder(_sendFromIsolate, config, ask: _askFromIsolate));
   }
 
-  static void _sendFromIsolate(String method, Map<String, Object?> arguments) => unawaited(
-    const MethodChannel('io.github.orioneee/axer').invokeMethod<void>(method, arguments).catchError((Object _) {}),
-  );
+  static void _sendFromIsolate(String method, Map<String, Object?> arguments) =>
+      unawaited(_askFromIsolate(method, arguments));
+
+  static Future<Map<Object?, Object?>?> _askFromIsolate(String method, Map<String, Object?> arguments) async {
+    try {
+      return await const MethodChannel('io.github.orioneee/axer').invokeMethod(method, arguments);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Shows Axer on top of the app.
   static Future<void> open() async => _bridge?.send('open');

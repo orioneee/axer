@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:http/http.dart';
 
 import 'axer.dart';
 import 'capture_stub.dart' if (dart.library.io) 'capture_io.dart';
+import 'mock.dart';
 import 'recorder.dart';
 import 'tap.dart';
 
@@ -23,25 +25,56 @@ class AxerHttpClient extends BaseClient {
   @override
   Future<StreamedResponse> send(BaseRequest request) async {
     final recorder = Axer.recorder;
-    if (recorder == null ||
-        defaultTargetPlatform != TargetPlatform.android ||
-        !recorder.shouldRecord(request.method, request.url)) {
-      return _inner.send(request);
-    }
+    if (recorder == null || defaultTargetPlatform != TargetPlatform.android) return _inner.send(request);
+    final isRecorded = recorder.shouldRecord(request.method, request.url);
+    // A streamed body can be read only once, so rules don't see it.
+    final body = request is Request ? request.bodyBytes : null;
+    final mock = await recorder.mock(request.method, request.url, body: body, isBodyKnown: true);
+    if (!isRecorded && mock == null) return _inner.send(request);
     final limit = recorder.config.maxBodySize;
     final record = recorder.start(
       request.method,
       request.url,
       request.headers,
-      BodyBuffer(limit)
-        ..add(request is Request ? request.bodyBytes : utf8.encode('(streamed request body is not captured)')),
+      BodyBuffer(limit)..add(body ?? utf8.encode('(streamed request body is not captured)')),
+      mock: mock,
+      isRecorded: isRecorded,
     );
     try {
-      return _TappedResponse(await withoutHttpCapture(() => _inner.send(request)), record, BodyBuffer(limit));
+      final response = await withoutHttpCapture(() => mock == null ? _inner.send(request) : _follow(mock, request));
+      return _TappedResponse(response, record, BodyBuffer(limit));
     } catch (error, stackTrace) {
       record.fail(error, stackTrace);
       rethrow;
+    } finally {
+      if (mock != null) recorder.mockDone(mock);
     }
+  }
+
+  Future<StreamedResponse> _follow(Mock mock, BaseRequest request) async {
+    await Future.any([
+      Future<void>.delayed(mock.delay),
+      if (request case Abortable(:final abortTrigger?))
+        abortTrigger.then((_) => throw RequestAbortedException(request.url)),
+    ]);
+    if (mock.error case final error?) {
+      throw ClientException(switch (error) {
+        MockError.timeout => 'Connection timed out',
+        MockError.noInternet => "Failed host lookup: '${request.url.host}'",
+      }, request.url);
+    }
+    if (mock.answer case final answer?) {
+      unawaited(request.finalize().drain<void>());
+      return _MockedResponse(answer, Stream.value(answer.body ?? const []), request);
+    }
+    final response = await _inner.send(request);
+    if (!mock.editsResponse) return response;
+    final (answer, body) = await mock.edit(
+      response.stream,
+      response.headers['content-type'],
+      response.contentLength ?? -1,
+    );
+    return _MockedResponse(answer, body, request, response);
   }
 
   @override
@@ -50,7 +83,7 @@ class AxerHttpClient extends BaseClient {
 
 class _TappedResponse extends StreamedResponse implements BaseResponseWithUrl {
   _TappedResponse(StreamedResponse inner, RequestRecord record, BodyBuffer body)
-    : url = inner is BaseResponseWithUrl ? (inner as BaseResponseWithUrl).url : inner.request!.url,
+    : url = _urlOf(inner),
       super(
         tap(
           inner.stream.map((chunk) => chunk is Uint8List ? chunk : Uint8List.fromList(chunk)),
@@ -74,3 +107,33 @@ class _TappedResponse extends StreamedResponse implements BaseResponseWithUrl {
   static void _finish(StreamedResponse response, RequestRecord record, BodyBuffer body) =>
       record.finish(response.statusCode, response.headers, body, contentType: response.headers['content-type']);
 }
+
+/// A response a mock rule made, or the one of [server] with its changes.
+class _MockedResponse extends StreamedResponse implements BaseResponseWithUrl {
+  _MockedResponse(MockAnswer answer, Stream<List<int>> body, BaseRequest request, [StreamedResponse? server])
+    : url = server == null ? request.url : _urlOf(server),
+      super(
+        body,
+        answer.status ?? server!.statusCode,
+        contentLength: answer.body?.length ?? server?.contentLength,
+        request: request,
+        headers: _headers(answer, server),
+        isRedirect: server?.isRedirect ?? false,
+        persistentConnection: server?.persistentConnection ?? true,
+        reasonPhrase: answer.reason ?? server?.reasonPhrase,
+      );
+
+  @override
+  final Uri url;
+
+  static Map<String, String> _headers(MockAnswer answer, StreamedResponse? server) {
+    final result = <String, String>{};
+    for (final (name, value) in answer.applyTo(server?.headers.entries.map((e) => (e.key, e.value)) ?? const [])) {
+      result.update(name.toLowerCase(), (other) => '$other, $value', ifAbsent: () => value);
+    }
+    return result;
+  }
+}
+
+Uri _urlOf(StreamedResponse response) =>
+    response is BaseResponseWithUrl ? (response as BaseResponseWithUrl).url : response.request!.url;

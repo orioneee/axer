@@ -32,6 +32,15 @@ final class NativeBridge {
     }
   }
 
+  Future<Map<Object?, Object?>?> ask(String method, Map<String, Object?> arguments) async {
+    try {
+      return await _channel.invokeMethod<Map<Object?, Object?>>(method, arguments);
+    } catch (error) {
+      debugPrintSynchronously('Axer: $method failed: $error');
+      return null;
+    }
+  }
+
   Future<T?> call<T>(String method, [Map<String, Object?>? arguments]) => _channel.invokeMethod<T>(method, arguments);
 
   Future<Object?> _onCall(MethodCall call) async {
