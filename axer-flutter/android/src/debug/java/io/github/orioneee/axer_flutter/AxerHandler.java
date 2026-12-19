@@ -114,7 +114,8 @@ public final class AxerHandler implements MethodChannel.MethodCallHandler {
         switch (call.method) {
             case "requestStart":
                 request = axer.startRequest(
-                        text(call, "method"), text(call, "url"), headers(call), body(call), number(call, "maxBodySize"));
+                        text(call, "method"), text(call, "url"), headers(call), body(call), number(call, "maxBodySize"),
+                        null);
                 if (request != null) requests.put(id, request);
                 return true;
             case "requestFinish":

@@ -15,6 +15,7 @@ import kotlin.time.ExperimentalTime
 private const val SHORT_COLUMNS =
     "t.id, t.method, t.sendTime, t.host, t.path, t.responseTime, t.responseStatus, t.error_name, " +
             "t.error_message, t.responseDefaultType, t.isViewed, t.sessionIdentifier, t.scheme, " +
+            "t.mock_rule, t.mock_ruleId, t.mock_effect, t.mock_delayMs, t.mock_problem, " +
             "w.transactionId AS ws_transactionId, w.openedTime AS ws_openedTime, " +
             "w.closedTime AS ws_closedTime, w.closeCode AS ws_closeCode, " +
             "w.closeReason AS ws_closeReason, w.closedByClient AS ws_closedByClient, " +

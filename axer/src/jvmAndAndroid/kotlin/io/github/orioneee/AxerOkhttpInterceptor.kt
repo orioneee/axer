@@ -1,10 +1,14 @@
 package io.github.orioneee
 
+import io.github.orioneee.internal.domain.mock.MockMark
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.extentions.isValidImage
 import io.github.orioneee.internal.extentions.toBodyType
 import io.github.orioneee.internal.logger.getSavableError
+import io.github.orioneee.internal.mock.MockPlan
+import io.github.orioneee.internal.mock.Mocks
+import io.github.orioneee.internal.mock.answer
 import io.github.orioneee.internal.okhttp.OkHttpWebSocketLink
 import io.github.orioneee.internal.processors.RecordHandle
 import io.github.orioneee.internal.processors.RequestProcessor
@@ -119,30 +123,37 @@ class AxerOkhttpInterceptor private constructor(
     }
 
     private class Recording(
-        val transaction: TransactionFull,
+        var transaction: TransactionFull,
         val handle: RecordHandle,
         /** Header names the app set itself, before reducers: anything else in the sent request was added by OkHttp. */
         val appHeaderNames: Set<String>,
     )
 
     /**
-     * Axer must never change or break the host's call: every capture step is
-     * guarded, and only exceptions thrown by [Interceptor.Chain.proceed] reach
-     * the caller (unchanged).
+     * Axer must never change or break the host's call, except as a mock rule asks (see [Mocks]):
+     * every capture step is guarded, and only exceptions thrown by [Interceptor.Chain.proceed]
+     * reach the caller (unchanged).
      */
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        // Rules see the request itself: recording may be filtered out, or reduced to hide secrets.
+        val plan = planMock(request)
         val recording = try {
-            startRecording(request)
+            startRecording(request, plan?.mark)
         } catch (e: Throwable) {
             println("Axer: failed to capture request: $e")
             null
-        } ?: return chain.proceed(request)
+        }
+        if (recording == null && plan == null) return chain.proceed(request)
 
         val response = try {
-            chain.proceed(request)
+            if (plan == null) {
+                chain.proceed(request)
+            } else {
+                plan.answer(chain) { recording?.run { transaction = transaction.withMockProblem(it) } }
+            }
         } catch (e: Exception) {
-            try {
+            if (recording != null) try {
                 RequestProcessor.onFailed(
                     recording.handle,
                     recording.transaction.updateToError(
@@ -155,6 +166,7 @@ class AxerOkhttpInterceptor private constructor(
             throw e
         }
 
+        if (recording == null) return response
         return try {
             captureResponse(recording, response, System.currentTimeMillis())
         } catch (e: Throwable) {
@@ -163,16 +175,19 @@ class AxerOkhttpInterceptor private constructor(
         }
     }
 
-    private fun startRecording(request: okhttp3.Request): Recording? {
+    private fun planMock(request: okhttp3.Request): MockPlan? {
+        if (request.header("Upgrade").equals("websocket", ignoreCase = true)) return null
+        return Mocks.plan(request.method, request.url.hostAndPort(), request.url.pathAndQuery()) {
+            request.body?.takeIf { !it.isOneShot() && !it.isDuplex() && it.contentLength() <= maxBodySize }
+                ?.let(::copyOf)?.takeIf { it.total <= maxBodySize }?.captured?.readByteArray()
+        }
+    }
+
+    private fun startRecording(request: okhttp3.Request, mock: MockMark?): Recording? {
         if (!AxerSettings.enableRequestMonitor.get()) return null
         val webSocket = request.tag(OkHttpWebSocketLink::class.java)
 
         val url = request.url
-        val host = if (url.port != HttpUrl.defaultPort(url.scheme)) {
-            "${url.host}:${url.port}"
-        } else {
-            url.host
-        }
         val headers = request.headers.toCaptured().toMutableMap()
         request.body?.contentType()?.let { type ->
             if (headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
@@ -183,8 +198,8 @@ class AxerOkhttpInterceptor private constructor(
         var transaction = TransactionFull(
             sendTime = System.currentTimeMillis(),
             method = request.method,
-            host = host,
-            path = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: ""),
+            host = url.hostAndPort(),
+            path = url.pathAndQuery(),
             // OkHttp turns ws:// into http:// on the request; keep what the app opened.
             scheme = when {
                 webSocket == null -> url.scheme
@@ -193,7 +208,8 @@ class AxerOkhttpInterceptor private constructor(
             },
             requestHeaders = headers,
             requestBody = captureRequestBody(request.body),
-            sessionIdentifier = SessionManager.sessionId
+            sessionIdentifier = SessionManager.sessionId,
+            mock = mock,
         )
 
         val requestModel = transaction.asRequest()
@@ -223,10 +239,12 @@ class AxerOkhttpInterceptor private constructor(
         val length = body.contentLength()
         if (length > maxBodySize) return tooLarge(length)
 
-        val sink = CappingSink(maxBodySize)
-        sink.buffer().use { body.writeTo(it) }
+        val sink = copyOf(body)
         return if (sink.total > maxBodySize) tooLarge(sink.total) else sink.captured.readByteArray()
     }
+
+    private fun copyOf(body: RequestBody): CappingSink =
+        CappingSink(maxBodySize).also { sink -> sink.buffer().use { body.writeTo(it) } }
 
     private fun captureResponse(recording: Recording, response: Response, responseTime: Long): Response {
         val headers = response.headers.toCaptured()
@@ -317,10 +335,12 @@ class AxerOkhttpInterceptor private constructor(
             .getOrDefault(emptyMap())
     }
 
-    private fun tooLarge(size: Long): ByteArray =
-        "Body is too large, current max size is $maxBodySize bytes but got $size bytes"
-            .encodeToByteArray()
+    private fun tooLarge(size: Long): ByteArray = tooLarge(maxBodySize, size)
 }
+
+private fun HttpUrl.hostAndPort() = if (port != HttpUrl.defaultPort(scheme)) "$host:$port" else host
+
+private fun HttpUrl.pathAndQuery() = encodedPath + (encodedQuery?.let { "?$it" } ?: "")
 
 /** Header map that keeps the original name casing (unlike [Headers.toMultimap]). */
 private fun Headers.toCaptured(): Map<String, String> =

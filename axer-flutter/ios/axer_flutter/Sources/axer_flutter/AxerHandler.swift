@@ -79,7 +79,8 @@ final class AxerHandler: @unchecked Sendable {
             requests[id] = AxerBridge.shared.startRequest(
                 method: arguments.string("method"), url: arguments.string("url"), headers: arguments.headers,
                 body: arguments.data("body"), bodySize: arguments.int64("bodySize"),
-                maxBodySize: arguments.int64("maxBodySize")
+                maxBodySize: arguments.int64("maxBodySize"),
+                mock: nil
             )
         case "requestFinish":
             requests.removeValue(forKey: id)?.finish(

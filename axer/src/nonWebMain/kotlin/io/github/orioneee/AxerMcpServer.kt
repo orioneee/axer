@@ -98,7 +98,9 @@ fun Axer.runMcpServerIfNotRunning(
                             _mcpStatus.value = AxerServerStatus.Started(port)
                             if (sendInfoMessages && !isAnnounced) {
                                 isAnnounced = true
-                                serverNotify(getString(Res.string.mcp_server_started, "${getLocalIpAddress() ?: "localhost"}:$port"))
+                                runCatching {
+                                    serverNotify(getString(Res.string.mcp_server_started, "${getLocalIpAddress() ?: "localhost"}:$port"))
+                                }
                             }
                             awaitCancellation()
                         } finally {

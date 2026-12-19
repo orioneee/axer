@@ -31,7 +31,7 @@ import kotlinx.coroutines.IO
         WebSocketConnection::class,
         WebSocketMessage::class,
     ],
-    version = 25
+    version = 26
 )
 @ConstructedBy(AxerDatabaseConstructor::class)
 @TypeConverters(MapConverter::class, ListConverter::class, LogLevelConverter::class)

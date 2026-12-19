@@ -129,28 +129,14 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (searching) {
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = palette.inkFaint)
-                BasicTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    modifier = Modifier.weight(1f).padding(horizontal = AxerSpace.s).focusRequester(focus),
-                    textStyle = AxerDesign.type.body.copy(color = palette.ink),
-                    cursorBrush = SolidColor(palette.accent),
-                    decorationBox = { inner ->
-                        if (query.isEmpty()) Text("Find", style = AxerDesign.type.body, color = palette.inkFaint)
-                        inner()
-                    }
+                FindBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    hit = hit,
+                    count = matches.size,
+                    onShow = { hit = it },
+                    onClose = { query = ""; searching = false },
                 )
-                Text(if (active == null) "0/0" else "${hit + 1}/${matches.size}",
-                    style = AxerDesign.type.numeric, color = palette.inkMuted)
-                AxerIconButton(Icons.Default.KeyboardArrowUp, "Previous match", enabled = matches.isNotEmpty(), onClick = {
-                    hit = (hit + matches.size - 1) % matches.size
-                })
-                AxerIconButton(Icons.Default.KeyboardArrowDown, "Next match", enabled = matches.isNotEmpty(), onClick = {
-                    hit = (hit + 1) % matches.size
-                })
-                AxerIconButton(Icons.Default.Close, "Close search", onClick = { query = ""; searching = false })
             } else {
                 if (doc.formatted || raw) {
                     AxerSegmented(
@@ -300,4 +286,38 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
             }
         }
     }
+}
+
+@Composable
+internal fun RowScope.FindBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    hit: Int,
+    count: Int,
+    onShow: (hit: Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    val palette = AxerDesign.colors
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = palette.inkFaint)
+    BasicTextField(
+        value = query, onValueChange = onQueryChange, singleLine = true,
+        modifier = Modifier.weight(1f).padding(horizontal = AxerSpace.s).focusRequester(focus),
+        textStyle = AxerDesign.type.body.copy(color = palette.ink),
+        cursorBrush = SolidColor(palette.accent),
+        decorationBox = { inner ->
+            if (query.isEmpty()) Text("Find", style = AxerDesign.type.body, color = palette.inkFaint)
+            inner()
+        }
+    )
+    Text(if (count == 0) "0/0" else "${hit + 1}/$count",
+        style = AxerDesign.type.numeric, color = palette.inkMuted)
+    AxerIconButton(Icons.Default.KeyboardArrowUp, "Previous match", enabled = count > 0, onClick = {
+        onShow((hit + count - 1) % count)
+    })
+    AxerIconButton(Icons.Default.KeyboardArrowDown, "Next match", enabled = count > 0, onClick = {
+        onShow((hit + 1) % count)
+    })
+    AxerIconButton(Icons.Default.Close, "Close search", onClick = onClose)
 }

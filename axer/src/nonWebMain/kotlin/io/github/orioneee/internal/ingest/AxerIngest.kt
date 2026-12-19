@@ -5,8 +5,10 @@ import io.github.orioneee.Axer
 import io.github.orioneee.internal.domain.requests.data.SavableErrorFull
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
+import io.github.orioneee.internal.extentions.hostAndPort
 import io.github.orioneee.internal.extentions.isValidImage
 import io.github.orioneee.internal.extentions.toBodyType
+import io.github.orioneee.internal.mock.MockPlan
 import io.github.orioneee.internal.processors.AxerLogSaver
 import io.github.orioneee.internal.processors.ExceptionProcessor
 import io.github.orioneee.internal.processors.RecordHandle
@@ -59,6 +61,7 @@ object AxerIngest {
         headers: Map<String, String>,
         body: IngestedBody,
         maxBodySize: Long,
+        mock: MockPlan? = null,
     ): IngestedRequest? {
         if (!isRecordingRequests) return null
         return try {
@@ -66,12 +69,13 @@ object AxerIngest {
             val transaction = TransactionFull(
                 sendTime = now(),
                 method = method,
-                host = if (parsed.port != parsed.protocol.defaultPort) "${parsed.host}:${parsed.port}" else parsed.host,
+                host = parsed.hostAndPort(),
                 path = parsed.encodedPathAndQuery,
                 scheme = parsed.protocol.name,
                 requestHeaders = headers,
                 requestBody = body.toStored(maxBodySize),
                 sessionIdentifier = SessionManager.sessionId,
+                mock = mock?.mark,
             )
             val handle = RequestProcessor.onSend(transaction, 12.hours.inWholeSeconds, RETENTION_SIZE_BYTES)
             IngestedRequest(transaction, handle, maxBodySize)
@@ -122,10 +126,15 @@ object AxerIngest {
 }
 
 class IngestedRequest internal constructor(
-    private val transaction: TransactionFull,
+    private var transaction: TransactionFull,
     private val handle: RecordHandle,
     private val maxBodySize: Long,
 ) {
+    /** The planned mock could not be applied. Call before [finish]. */
+    fun onMockProblem(problem: String) {
+        transaction = transaction.withMockProblem(problem)
+    }
+
     fun finish(status: Int, headers: Map<String, String>, body: IngestedBody, contentType: String?) {
         RequestProcessor.onFinished(handle, finished(status, headers, body, contentType))
     }

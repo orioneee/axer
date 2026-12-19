@@ -70,6 +70,7 @@ internal class RequestsDesktopNavigation {
                     RequestDetailsScreen().Screen(navController, requestId)
                 }
             }
+            mockDestinations(navController)
         }
     }
 }

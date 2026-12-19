@@ -2,6 +2,7 @@ package io.github.orioneee.internal.domain.requests.data
 
 import androidx.room.Embedded
 import androidx.room.Ignore
+import io.github.orioneee.internal.domain.mock.MockMark
 import io.github.orioneee.internal.domain.requests.RequestShort
 import io.github.orioneee.internal.domain.requests.ResponseShort
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
@@ -29,6 +30,9 @@ data class TransactionShort(
     /** Set for WebSockets: the connection's state and message counts. */
     @Embedded("ws_")
     val webSocket: WebSocketConnection? = null,
+    /** Set when a mock rule or the common delay applied. */
+    @Embedded("mock_")
+    val mock: MockMark? = null,
 ) : Transaction {
     @get:Ignore
     val isWebSocket: Boolean

@@ -1,6 +1,7 @@
 package io.github.orioneee.internal.utils
 
 import io.github.orioneee.axer.generated.configs.BuildKonfig
+import io.github.orioneee.internal.domain.mock.describe
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
@@ -43,6 +44,7 @@ internal data class HarEntry(
     /** Chrome DevTools' extension for WebSocket frames. */
     @SerialName("_webSocketMessages")
     val webSocketMessages: List<HarWebSocketMessage>? = null,
+    val comment: String? = null,
 )
 
 @Serializable
@@ -186,6 +188,7 @@ internal fun TransactionFull.toHarEntry(messages: List<WebSocketMessage>? = null
         response = response,
         timings = timings,
         webSocketMessages = messages?.map { it.toHar() },
+        comment = mock?.describe(),
     )
 }
 

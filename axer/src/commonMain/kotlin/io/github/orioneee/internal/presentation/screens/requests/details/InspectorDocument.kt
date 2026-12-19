@@ -203,6 +203,14 @@ private class JsonRows(private val source: String) : AbstractList<InspectorLine>
 
 private class InvalidJson(val position: Int) : Exception()
 
+/** Where [text] stops being JSON, or null. */
+internal suspend fun jsonErrorAt(text: String): Int? = try {
+    JsonIndex(text).parse()
+    null
+} catch (e: InvalidJson) {
+    e.position
+}
+
 // Iterative grammar. The stack holds the opening row of each unfinished container.
 private class JsonIndex(private val text: String) {
     private var p = if (text.startsWith('\uFEFF')) 1 else 0

@@ -1,5 +1,15 @@
 package io.github.orioneee.internal.mcp
 
+import io.github.orioneee.internal.domain.mock.BodyEdit
+import io.github.orioneee.internal.domain.mock.MockAction
+import io.github.orioneee.internal.domain.mock.MockDelay
+import io.github.orioneee.internal.domain.mock.MockError
+import io.github.orioneee.internal.domain.mock.MockException
+import io.github.orioneee.internal.domain.mock.MockHeader
+import io.github.orioneee.internal.domain.mock.MockRule
+import io.github.orioneee.internal.domain.mock.describe
+import io.github.orioneee.internal.mock.MockStore
+import kotlin.random.Random
 import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
 import io.github.orioneee.internal.domain.storage.StorageChange
 import io.github.orioneee.internal.domain.storage.StorageEdit
@@ -249,7 +259,47 @@ internal class McpTools(
                 Param("timeout_seconds", "integer", "How long to wait, default 30, up to 300."),
             )) { waitForStorageChange(it) })
 
+        // Mocking
+        add(Tool("list_mocks", "List mock rules",
+            "Rules that change the app's HTTP traffic: whether mocking is on, the delay of every request, and each rule with its id, matcher and effect. The first enabled rule that matches a request applies.",
+            emptyList()) { listMocks() })
+
         if (!readOnly) {
+            add(Tool("save_mock_rule", "Add or change a mock rule",
+                "Makes the app's matching HTTP requests get a fixed response, an edited server response, an error or a delay. A new rule goes on top; with id, the whole rule is replaced. Saving an enabled rule turns mocking on. Rules survive app restarts: delete_mock_rule when done.",
+                listOf(
+                    Param("id", "string", "Rule to replace, from list_mocks. Omit to add one."),
+                    Param("name", "string", "What the rule is for."),
+                    Param("enabled", "boolean", "Default true."),
+                    Param("method", "string", "HTTP method. Default: any."),
+                    Param("url", "string", "host/path, where * is any text. Start with / for any host; add ?name=value to require query parameters. Default: every request."),
+                    Param("body_contains", "string", "Text the request body must contain, e.g. a GraphQL operation name."),
+                    Param("action", "string", "respond: answer with status, headers and body without calling the server. edit: call the server and apply status, headers, json_set, json_remove and regex to its response; with none of them the rule only delays. timeout, no_internet: fail the request.",
+                        required = true, enum = listOf("respond", "edit", "timeout", "no_internet")),
+                    Param("status", "integer", "Response status. Default: 200 for respond, the server's for edit."),
+                    Param("headers", "array", "\"Name: value\" strings. For edit, an empty value removes the header.", itemsType = "string"),
+                    Param("body", "string", "Response body for respond."),
+                    Param("json_set", "array", "\"path=value\" strings, e.g. user.name=Ann, items[0].price=5, items[*].tags=[]. The value is JSON or plain text.", itemsType = "string"),
+                    Param("json_remove", "array", "Paths to remove.", itemsType = "string"),
+                    Param("regex", "string", "Pattern to replace in the response body, after the JSON changes."),
+                    Param("replacement", "string", "What regex matches become; $1 is a group. Default: nothing."),
+                    Param("delay_ms", "integer", "Delay before the response."),
+                    Param("max_delay_ms", "integer", "With delay_ms, makes the delay random between the two."),
+                ), readOnly = false, destructive = true) { saveMockRule(it) })
+            add(Tool("delete_mock_rule", "Delete a mock rule", "Deletes a rule from list_mocks.",
+                listOf(Param("id", "string", "Rule id.", required = true)),
+                readOnly = false, destructive = true) { args ->
+                val id = args.requireString("id")
+                if (MockStore.config.value.rules.none { it.id == id }) throw ToolFailure("No mock rule with id $id")
+                MockStore.delete(id)
+                done("Rule $id deleted.")
+            })
+            add(Tool("set_mocking", "Switch mocking", "Turns all rules and delays on or off, and sets the delay of every request.",
+                listOf(
+                    Param("enabled", "boolean", "Off keeps the rules and the delay but applies none. Default: on with a delay_ms above 0, else unchanged."),
+                    Param("delay_ms", "integer", "Delay of every request; 0 removes it. Default: unchanged."),
+                    Param("max_delay_ms", "integer", "With delay_ms, makes the delay random between the two."),
+                ), readOnly = false, destructive = true) { setMocking(it) })
             add(Tool("set_storage_value", "Set a key-value entry",
                 "Writes a value into a store, as the app would. Adds the key if it does not exist.",
                 listOf(
@@ -346,6 +396,77 @@ internal class McpTools(
                     "${provider.getAllLogs().awaitData().size} log lines"
             )
         })
+    }
+
+    // endregion
+
+    // region Mocking
+
+    private fun listMocks(): List<JsonObject> {
+        val config = MockStore.config.value
+        return done(buildString {
+            appendLine("Mocking is ${if (config.settings.isEnabled) "on" else "off: no rule or delay applies"}. Delay of every request: ${config.settings.delay ?: "none"}.")
+            if (config.rules.isEmpty()) append("No rules.")
+            config.rules.forEach { rule ->
+                appendLine()
+                appendLine("${rule.id} · ${rule.title}${if (rule.isEnabled) "" else " · disabled"}")
+                appendLine("  matches ${rule.method ?: "any method"} ${rule.url.ifBlank { "*" }}" + if (rule.bodyContains.isEmpty()) "" else ", body contains \"${rule.bodyContains}\"")
+                rule.delay?.let { appendLine("  delay $it") }
+                appendLine("  " + Json.encodeToString(MockAction.serializer(), rule.action).cut(1000))
+            }
+        }.trimEnd())
+    }
+
+    private fun saveMockRule(args: McpArgs): List<JsonObject> {
+        val status = args.long("status")?.toInt()
+        val headers = args.stringList("headers").map {
+            if (':' !in it) throw ToolFailure("Write headers as \"Name: value\"")
+            MockHeader(it.substringBefore(':').trim(), it.substringAfter(':').trim())
+        }
+        val action = when (val name = args.requireString("action")) {
+            "respond" -> MockAction.Respond(status ?: 200, headers, args.string("body").orEmpty())
+            "edit" -> MockAction.Edit(
+                status = status,
+                headers = headers,
+                body = args.stringList("json_set").map {
+                    if ('=' !in it) throw ToolFailure("Write json_set as \"path=value\"")
+                    BodyEdit.JsonSet(it.substringBefore('=').trim(), it.substringAfter('=').trim())
+                } + args.stringList("json_remove").map { BodyEdit.JsonRemove(it) } +
+                    listOfNotNull(args.string("regex")?.let { BodyEdit.Regex(it, args.string("replacement").orEmpty()) }),
+            )
+            "timeout" -> MockAction.Fail(MockError.TIMEOUT)
+            "no_internet" -> MockAction.Fail(MockError.NO_INTERNET)
+            else -> throw ToolFailure("action must be respond, edit, timeout or no_internet, not $name")
+        }
+        val id = args.string("id")
+        if (id != null && MockStore.config.value.rules.none { it.id == id }) throw ToolFailure("No mock rule with id $id. Omit id to add a rule.")
+        val rule = MockRule(
+            id = id ?: Random.nextLong().toULong().toString(16),
+            name = args.string("name").orEmpty(),
+            isEnabled = args.bool("enabled", true),
+            method = args.string("method")?.uppercase(),
+            url = args.string("url").orEmpty(),
+            bodyContains = args.string("body_contains").orEmpty(),
+            delay = args.delay(),
+            action = action,
+        )
+        saveMocks { MockStore.save(rule) }
+        return done("Rule ${rule.id} saved.")
+    }
+
+    private fun setMocking(args: McpArgs): List<JsonObject> {
+        val current = MockStore.config.value.settings
+        val settings = if (args.long("delay_ms") == null) current else current.withDelay(args.delay()?.takeIf { it.maxMs > 0 })
+        saveMocks { MockStore.save(settings.copy(isEnabled = args.bool("enabled", settings.isEnabled))) }
+        return listMocks()
+    }
+
+    private fun McpArgs.delay(): MockDelay? = long("delay_ms")?.let { MockDelay(it, long("max_delay_ms") ?: it) }
+
+    private fun saveMocks(save: () -> Unit) = try {
+        save()
+    } catch (e: MockException) {
+        throw ToolFailure(e.message.orEmpty())
     }
 
     // endregion
@@ -576,8 +697,9 @@ internal class McpTools(
             responseTime?.let { "${it - sendTime} ms" } ?: "-"
         }
         val counts = if (ws != null) "  ↑${ws.sentCount} ↓${ws.receivedCount}" else ""
+        val mocked = if (mock == null) "" else "  [mock]"
         return "#$id  ${method.padEnd(6)} ${statusLabel().padEnd(6)} ${duration.padStart(8)}  " +
-            "${sendTime.formateAsPreciseTime()}  ${scheme?.takeIf { isWebSocket }?.let { "$it://" } ?: ""}$host$path$counts"
+            "${sendTime.formateAsPreciseTime()}  ${scheme?.takeIf { isWebSocket }?.let { "$it://" } ?: ""}$host$path$counts$mocked"
     }
 
     private fun formatDuration(ms: Long): String = when {
@@ -651,6 +773,7 @@ internal class McpTools(
             append("   Sent: ${t.sendTime.formateAsDate()}")
             if (t.size > 0) append("   Size: ${t.size} bytes")
             appendLine()
+            t.mock?.let { appendLine("Mock: ${it.describe()}") }
             if (e != null) {
                 appendLine("Error: ${e.name}: ${e.message}")
                 appendLine(e.stackTrace.lineSequence().take(15).joinToString("\n"))
@@ -1059,6 +1182,11 @@ internal class McpArgs(private val obj: JsonObject) {
 
     fun bool(name: String, default: Boolean): Boolean =
         primitive(name)?.let { it.booleanOrNull ?: it.content.toBooleanStrictOrNull() } ?: default
+
+    fun stringList(name: String): List<String> = when (val value = obj[name]) {
+        is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        else -> listOfNotNull(string(name))
+    }
 
     fun longList(name: String): List<Long>? = (obj[name] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }
 }

@@ -29,6 +29,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Info
@@ -62,12 +63,16 @@ import io.github.orioneee.axer.generated.resources.Res
 import io.github.orioneee.axer.generated.resources.developer_mark_this_as_important
 import io.github.orioneee.axer.generated.resources.har
 import io.github.orioneee.axer.generated.resources.important
+import io.github.orioneee.axer.generated.resources.mock_this
 import io.github.orioneee.axer.generated.resources.no_request_found_with_id
 import io.github.orioneee.axer.generated.resources.request_tab
 import io.github.orioneee.axer.generated.resources.response_tab
 import io.github.orioneee.axer.generated.resources.share
 import io.github.orioneee.axer.generated.resources.what_is_important
 import io.github.orioneee.internal.domain.other.DataState
+import io.github.orioneee.internal.presentation.navigation.requests.navigateToMockRule
+import io.github.orioneee.internal.presentation.screens.requests.mock.MockNote
+import io.github.orioneee.internal.presentation.screens.requests.mock.mocking
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.presentation.components.MultiplatformAlertDialog
@@ -250,6 +255,7 @@ internal class RequestDetailsScreen {
         val clipboardManager = LocalClipboardManager.current
         val request by viewModel.requestByID.collectAsState(initial = null)
         val state by viewModel.requestByIDState.collectAsStateWithLifecycle(DataState.Loading())
+        val mocking by remember(provider) { provider.mocking() }.collectAsStateWithLifecycle(null)
         // WebSockets get a third tab with their messages, and open on it.
         val isWebSocket = request?.isWebSocket == true
         val pager = rememberPagerState(
@@ -283,6 +289,13 @@ internal class RequestDetailsScreen {
             },
             actions = {
                 if (request?.isInProgress() == false) {
+                    if (!isWebSocket && mocking?.canEdit == true) {
+                        AxerIconButton(
+                            icon = Icons.AutoMirrored.Outlined.AltRoute,
+                            label = stringResource(Res.string.mock_this),
+                            onClick = { navController.navigateToMockRule(requestId = requestId) },
+                        )
+                    }
                     AxerIconButton(
                         icon = Icons.Outlined.ContentCopy,
                         label = stringResource(Res.string.share),
@@ -330,6 +343,11 @@ internal class RequestDetailsScreen {
                             .padding(horizontal = AxerSpace.m)
                             .padding(bottom = AxerSpace.s),
                     )
+                }
+                request?.mock?.let { mark ->
+                    // The rule may have been deleted since.
+                    val rule = mocking?.takeIf { it.canEdit }?.config?.rules?.firstOrNull { it.id == mark.ruleId }
+                    MockNote(mark, onClick = rule?.let { { navController.navigateToMockRule(ruleId = it.id) } })
                 }
             }
         ) { request ->

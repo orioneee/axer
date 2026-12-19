@@ -14,5 +14,9 @@ actual fun BoxScope.PlatformVerticalScrollBar(state: LazyListState) {
 }
 
 @Composable
+internal actual fun BoxScope.PlatformVerticalScrollBar(state: ScrollState) {
+}
+
+@Composable
 actual fun PlatformHorizontalScrollBar(scrollState: ScrollState) {
 }

@@ -28,6 +28,17 @@ actual fun BoxScope.PlatformVerticalScrollBar(state: LazyListState) {
 }
 
 @Composable
+internal actual fun BoxScope.PlatformVerticalScrollBar(state: ScrollState) {
+    VerticalScrollbar(
+        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+        adapter = rememberScrollbarAdapter(
+            scrollState = state
+        ),
+        style = axerScrollbarStyle(),
+    )
+}
+
+@Composable
 actual fun PlatformHorizontalScrollBar(scrollState: ScrollState) {
     HorizontalScrollbar(
         modifier = Modifier

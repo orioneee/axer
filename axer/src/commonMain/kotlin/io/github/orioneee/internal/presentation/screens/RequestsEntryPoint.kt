@@ -38,12 +38,18 @@ internal object RequestsEntryPoint {
                                 onClearRequests = {
                                     val currentRoute =
                                         navController.currentBackStackEntry?.destination?.route
-                                    if (currentRoute != Routes.REQUESTS_LIST.route) {
+                                    if (currentRoute?.startsWith(Routes.REQUEST_DETAIL.route) == true) {
                                         navController.popBackStack()
                                     }
                                 },
                                 onClickToRequestDetails = {
                                     navController.navigate(Routes.REQUEST_DETAIL.route + "/${it.id}") {
+                                        launchSingleTop = true
+                                        popUpTo(Routes.REQUESTS_LIST.route)
+                                    }
+                                },
+                                onOpenMocks = {
+                                    navController.navigate(Routes.MOCKS.route) {
                                         launchSingleTop = true
                                         popUpTo(Routes.REQUESTS_LIST.route)
                                     }

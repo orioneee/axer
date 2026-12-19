@@ -6,12 +6,15 @@ import io.github.orioneee.internal.AxerDataProvider
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.extentions.successData
+import io.github.orioneee.internal.presentation.screens.requests.mock.Mocking
+import io.github.orioneee.internal.presentation.screens.requests.mock.mocking
 import io.github.orioneee.internal.snackbarProcessor.SnackBarController
 import io.github.orioneee.internal.utils.DataExporter
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -46,6 +49,17 @@ internal class RequestListViewModel(
     val requestsState = _requestsState
 
     val requests = requestsState.successData().filterNotNull()
+
+    val mocking: StateFlow<Mocking?> =
+        dataProvider.mocking().stateIn(viewModelScope, SharingStarted.WhileSubscribed(3.seconds), null)
+
+    fun turnMocksOff() {
+        val settings = mocking.value?.config?.settings ?: return
+        viewModelScope.launch {
+            dataProvider.saveMockSettings(settings.copy(isEnabled = false))
+                .onFailure { SnackBarController.showSnackBar(it.message ?: it.toString()) }
+        }
+    }
 
     val methodFilters = requests.map {
         it.map { it.method }

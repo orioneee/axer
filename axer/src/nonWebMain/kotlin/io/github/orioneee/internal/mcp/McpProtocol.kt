@@ -94,6 +94,7 @@ internal class McpProtocol(private val tools: McpTools) {
                 "get_websocket_messages returns. Large bodies come in slices: follow the hint at the end of " +
                 "a slice, or ask for the full body. After triggering something in the app, wait_for_request " +
                 "catches the call, wait_for_websocket_message the socket message and wait_for_storage_change " +
-                "a saved setting."
+                "a saved setting. save_mock_rule changes, replaces, delays or fails responses the app gets, to " +
+                "see how it copes; such requests are marked [mock]."
     }
 }

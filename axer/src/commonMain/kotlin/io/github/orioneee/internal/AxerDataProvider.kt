@@ -12,6 +12,9 @@ import io.github.orioneee.internal.domain.database.RowItem
 import io.github.orioneee.internal.domain.exceptions.AxerException
 import io.github.orioneee.internal.domain.exceptions.SessionException
 import io.github.orioneee.internal.domain.logs.LogLine
+import io.github.orioneee.internal.domain.mock.MockConfig
+import io.github.orioneee.internal.domain.mock.MockRule
+import io.github.orioneee.internal.domain.mock.MockSettings
 import io.github.orioneee.internal.domain.other.AxerServerStatus
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.other.EnabledFeathers
@@ -49,6 +52,13 @@ interface AxerDataProvider {
     /** Reads a locked value (a Keychain item behind Face ID), asking the user if needed. */
     suspend fun revealStorageValue(storeId: String, key: String): Result<StorageEntry>
     suspend fun clearStorageHistory(): Result<Unit>
+
+    /** The rules that change the app's traffic. Only when [EnabledFeathers.isMockingSupported]. */
+    fun getMocks(): Flow<DataState<MockConfig>>
+    /** Replaces the rule with the same id, or adds a new one on top. */
+    suspend fun saveMockRule(rule: MockRule): Result<Unit>
+    suspend fun deleteMockRule(id: String): Result<Unit>
+    suspend fun saveMockSettings(settings: MockSettings): Result<Unit>
 
     fun getAllLogs(): Flow<DataState<List<LogLine>>>
     suspend fun deleteAllLogs(): Result<Unit>
