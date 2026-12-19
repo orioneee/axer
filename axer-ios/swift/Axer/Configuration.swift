@@ -23,6 +23,9 @@ extension Axer {
         public var notifications = true
         /// Shown to the remote debugger and AI agents instead of the bundle name.
         public var appName: String?
+        /// Token that the remote debugger, browsers and AI agents must send to connect. `nil` keeps the one set
+        /// in Axer's server dialog, an empty string removes it. Use letters, digits and `-._~+/=`.
+        public var accessToken: String?
 
         public var networkCapture = NetworkCapture.automatic
         /// Larger bodies are not stored.

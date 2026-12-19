@@ -6,7 +6,7 @@
     <!--
         Android 17: an app targeting API 37 needs this runtime permission to exchange traffic with
         the local network, so the remote debugger on another device can reach Axer's server.
-        Without it connections from Wi-Fi time out. Axer asks for it when the server runs.
+        Without it connections from Wi-Fi time out. AxerActivity asks for both when it opens.
     -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 

@@ -57,6 +57,7 @@ class InspectionScreen {
     @Composable
     fun ConnectionLostDialog(
         isShown: Boolean,
+        isTokenRejected: Boolean,
         onDismiss: () -> Unit,
     ) {
         MultiplatformAlertDialog(
@@ -119,15 +120,18 @@ class InspectionScreen {
 
                     Text(
                         fontFamily = JetbrainsMonoFontFamily,
-                        text = "We're trying to reconnect. Please wait a moment.",
+                        text = if (isTokenRejected) "The access token was changed. Open the device again."
+                        else "We're trying to reconnect. Please wait a moment.",
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (!isTokenRejected) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                 }
             },
@@ -156,8 +160,11 @@ class InspectionScreen {
         deviceData: Device,
     ) {
         val provider =
-            remember(deviceData) { RemoteAxerDataProvider(deviceData.connection.toAddress()) }
+            remember(deviceData) {
+                RemoteAxerDataProvider(deviceData.connection.toAddress(), deviceData.connection.token)
+            }
         val isConnected = provider.isConnected().collectAsStateWithLifecycle(true)
+        val isTokenRejected = provider.tokenRejectedFlow.collectAsStateWithLifecycle(false)
         val ping = provider.pingFlow.collectAsStateWithLifecycle(0)
         var isDialogDismissed by remember { mutableStateOf(false) }
 
@@ -208,6 +215,7 @@ class InspectionScreen {
                 val scope = rememberCoroutineScope()
                 ConnectionLostDialog(
                     isShown = !isConnected.value && !isDialogDismissed,
+                    isTokenRejected = isTokenRejected.value,
                     onDismiss = {
                         scope.launch {
                             isDialogDismissed = true

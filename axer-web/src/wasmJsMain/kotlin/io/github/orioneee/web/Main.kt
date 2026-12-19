@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -18,6 +19,8 @@ import androidx.compose.ui.window.ComposeViewport
 import io.github.orioneee.AxerUIEntryPoint
 import io.github.orioneee.internal.remote.client.RemoteAxerDataProvider
 import kotlinx.browser.document
+import kotlinx.browser.window
+import kotlinx.coroutines.flow.first
 
 /** `?server=http://<ip>:<port>`: for opening the UI directly, e.g. from the dev server. */
 private fun serverFromQuery(): String? =
@@ -28,12 +31,20 @@ private fun serverFromDevicePage(): String? = js("window.axerServer || null")
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
-    val server = (serverFromQuery() ?: serverFromDevicePage())?.trimEnd('/')
+    val serverFromQuery = serverFromQuery()
+    val server = (serverFromQuery ?: serverFromDevicePage())?.trimEnd('/')
     ComposeViewport(document.body!!) {
         if (server == null) {
             NoDeviceHint()
         } else {
             val provider = remember(server) { RemoteAxerDataProvider(server) }
+            if (serverFromQuery == null) {
+                // The token was changed: the device's page asks for the new one.
+                LaunchedEffect(provider) {
+                    provider.tokenRejectedFlow.first { it }
+                    window.location.reload()
+                }
+            }
             AxerUIEntryPoint().Screen(provider)
         }
     }

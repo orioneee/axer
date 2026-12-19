@@ -39,6 +39,9 @@ class BridgeConfig {
     var secureStorage: Boolean = false
     var notifications: Boolean = true
     var appName: String? = null
+
+    /** Null keeps the stored one, empty removes it. */
+    var accessToken: String? = null
 }
 
 /**
@@ -59,6 +62,7 @@ object AxerBridge {
         enableSecureStorageMonitor = config.secureStorage
         isSendNotification = config.notifications
         appName = config.appName
+        config.accessToken?.let { accessToken = it }
     }
 
     fun openUI() = Axer.openAxerUI()

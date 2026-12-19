@@ -28,6 +28,7 @@ final class Runtime: @unchecked Sendable {
         config.secureStorage = configuration.secureStorage
         config.notifications = configuration.notifications
         config.appName = configuration.appName
+        config.accessToken = configuration.accessToken
         AxerBridge.shared.configure(config: config)
 
         guard isFirst else { return }

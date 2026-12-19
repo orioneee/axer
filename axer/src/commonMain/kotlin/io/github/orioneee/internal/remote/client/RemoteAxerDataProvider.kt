@@ -30,8 +30,10 @@ import io.github.orioneee.internal.remote.server.requestReplaceAll
 import io.github.orioneee.internal.remote.server.toSha256Hash
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -40,6 +42,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
@@ -79,6 +82,8 @@ import kotlin.time.Clock
 /** [AxerDataProvider] over a device's Axer server (the desktop debugger and the web UI). */
 class RemoteAxerDataProvider(
     private val serverUrl: String,
+    /** Not needed in a browser: there the login cookie goes with every request. */
+    accessToken: String? = null,
 ) : AxerDataProvider {
     val myJson = Json {
         prettyPrint = true
@@ -94,6 +99,7 @@ class RemoteAxerDataProvider(
         install(ContentNegotiation) {
             json(myJson)
         }
+        if (accessToken != null) defaultRequest { bearerAuth(accessToken) }
     }
 
     @OptIn(DelicateCoroutinesApi::class)
@@ -478,14 +484,25 @@ class RemoteAxerDataProvider(
 
     data class ConnectionState(
         val isConnected: Boolean,
-        val rtt: Long
+        val rtt: Long,
+        val isTokenRejected: Boolean = false,
     )
+
+    /** The server is there but doesn't let this client in: its token was set or changed. */
+    private suspend fun checkTokenRejected(): Boolean = try {
+        client.get("$serverUrl/auth/check").status == HttpStatusCode.Unauthorized
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
 
     @OptIn(DelicateCoroutinesApi::class)
     fun connectionFlow(): StateFlow<ConnectionState> = callbackFlow {
         val uri = Url(serverUrl)
 
         val job = launch {
+            var isTokenRejected = false
             while (isActive) {
                 try {
                     client.webSocket(
@@ -523,7 +540,10 @@ class RemoteAxerDataProvider(
                         break
                     } else {
                         println("connectionFlow error: ${e.message}, retrying in 2s")
-                        trySend(ConnectionState(false, 0L)).isSuccess
+                        // At once: the check below may wait for a device that is gone.
+                        trySend(ConnectionState(false, 0L, isTokenRejected)).isSuccess
+                        isTokenRejected = checkTokenRejected()
+                        trySend(ConnectionState(false, 0L, isTokenRejected)).isSuccess
                         delay(2_000)
                     }
                 }
@@ -542,6 +562,7 @@ class RemoteAxerDataProvider(
 
     @OptIn(FlowPreview::class)
     val connectedFlow: Flow<Boolean> = connection.map { it.isConnected }
+    val tokenRejectedFlow: Flow<Boolean> = connection.map { it.isTokenRejected }
     val pingFlow: Flow<Int> = connection
         .map { it.rtt.toDouble() }
         .filter { it != 0.0 }

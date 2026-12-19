@@ -11,6 +11,7 @@ import io.github.orioneee.internal.mcp.McpTools
 import io.github.orioneee.internal.remote.server.configureSockets
 import io.github.orioneee.internal.remote.server.getLocalIpAddress
 import io.github.orioneee.internal.remote.server.isPortInUse
+import io.github.orioneee.internal.remote.server.requireAccessToken
 import io.github.orioneee.internal.remote.server.whileAppCanServe
 import io.github.orioneee.internal.utils.AxerLock
 import io.github.orioneee.internal.utils.withLock
@@ -57,10 +58,12 @@ private val mcpLock = AxerLock()
 /**
  * Starts an MCP server (Model Context Protocol, Streamable HTTP) so AI agents can read this app's
  * requests, exceptions, logs and databases at `http://<device ip>:[port]/mcp`. It listens on every
- * interface without authentication, like the remote-debugger server: anyone on the network can use it.
+ * interface, like the remote-debugger server: anyone on the network can use it unless
+ * [AxerConfig.accessToken] is set.
  * On an emulator run `adb forward tcp:[port] tcp:[port]` and use localhost.
  *
- * Claude Code: `claude mcp add --transport http axer http://<device ip>:53215/mcp`.
+ * Claude Code: `claude mcp add --transport http axer http://<device ip>:53215/mcp`, with
+ * `--header "Authorization: Bearer <token>"` if a token is set.
  *
  * Runs as a child of [scope], like [runServerIfNotRunning]. With [readOnly], agents can't clear data
  * and SQL runs on a read-only connection.
@@ -138,6 +141,7 @@ fun Axer.stopMcpServerIfRunning() {
 }
 
 private fun Application.mcpModule(protocol: McpProtocol) {
+    requireAccessToken(openPaths = setOf("/"), acceptCookie = false)
     routing {
         post("/mcp") {
             if (!call.isLocalOrigin()) {

@@ -8,7 +8,11 @@ import io.github.orioneee.axer.generated.resources.axer_port_in_use
 import io.github.orioneee.axer.generated.resources.server_failed
 import io.github.orioneee.axer.generated.resources.server_started_web_ui
 import io.github.orioneee.internal.remote.axerWebUiUrl
+import io.github.orioneee.internal.remote.server.LOGIN_PATH
+import io.github.orioneee.internal.remote.server.accessTokenModule
 import io.github.orioneee.internal.remote.server.allowLocalDevOrigins
+import io.github.orioneee.internal.remote.server.requireAccessToken
+import io.github.orioneee.internal.remote.server.requiredAccessToken
 import io.github.orioneee.internal.remote.server.webUiModule
 import io.github.orioneee.axer.generated.resources.server_stopped
 import io.github.orioneee.internal.domain.other.AxerServerStatus
@@ -69,11 +73,13 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -146,6 +152,7 @@ private val serverLock = AxerLock()
 /**
  * Starts the server as a child of [scope]: it stops when that scope is cancelled
  * (e.g. `lifecycleScope`). Use an application-wide scope to keep it running.
+ * Anyone on the network can connect unless [AxerConfig.accessToken] is set.
  * Start/stop are synchronized; failures never propagate into [scope].
  */
 fun Axer.runServerIfNotRunning(
@@ -157,8 +164,6 @@ fun Axer.runServerIfNotRunning(
     serverLock.withLock {
         if (serverJob?.isActive == true) return
         val job = scope.launch(Dispatchers.IO) {
-            var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? =
-                null
             try {
                 if (!runChecksBeforeStartingServer(port)) return@launch
                 val ip = getLocalIpAddress() ?: "localhost"
@@ -169,10 +174,19 @@ fun Axer.runServerIfNotRunning(
                     runCatching { serverNotify(getString(Res.string.server_started_web_ui, webUiUrl)) }
                 }
                 whileAppCanServe {
-                    coroutineScope {
-                        getKtorServer(port, readOnly, sendInfoMessages)
-                            .also { server = it }
-                            .start(wait = true)
+                    // A new token restarts the server: connections made with the old one must not stay open.
+                    AxerSettings.accessToken.asFlow().distinctUntilChanged().collectLatest {
+                        coroutineScope {
+                            val server = getKtorServer(port, readOnly, sendInfoMessages)
+                            try {
+                                // Not wait = true: it blocks, and then a new token is never seen.
+                                server.start(wait = false)
+                                awaitCancellation()
+                            } finally {
+                                runCatching { server.stop(500, 1000) }
+                                connectedClients.value = emptyMap()
+                            }
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -192,7 +206,6 @@ fun Axer.runServerIfNotRunning(
             } finally {
                 _isServerRunning.value = AxerServerStatus.Stopped
                 connectedClients.value = emptyMap()
-                runCatching { server?.stop(1000, 1000) }
             }
         }
         serverJob = job
@@ -349,6 +362,8 @@ internal fun CoroutineScope.getKtorServer(
             header("Content-Type", "application/json")
         }
         allowLocalDevOrigins()
+        // Debuggers find devices by /isAxerServer, so it stays open and says that a token is needed.
+        requireAccessToken(openPaths = setOf("/", LOGIN_PATH, "/isAxerServer"), acceptCookie = true)
         var previousClients: Set<String> = emptySet()
 
         launch {
@@ -379,6 +394,7 @@ internal fun CoroutineScope.getKtorServer(
 
         routing {
             webUiModule()
+            accessTokenModule()
             requestsModule(
                 isEnabledRequests = isEnabledRequests,
                 requestsDao = requestDao,
@@ -423,7 +439,8 @@ internal fun CoroutineScope.getKtorServer(
             get("/isAxerServer") {
                 try {
                     val deviceData = getDeviceData(readOnly)
-                    call.respond(HttpStatusCode.OK, getDeviceData(readOnly))
+                        .copy(isTokenRequired = true.takeIf { requiredAccessToken() != null })
+                    call.respond(HttpStatusCode.OK, deviceData)
                 } catch (e: Exception) {
                     e.printStackTrace()
                     call.respond(HttpStatusCode.InternalServerError, "Error: ${e.message}")

@@ -23,6 +23,10 @@ import io.ktor.server.routing.get
  */
 internal fun Route.webUiModule() {
     get("/") {
+        if (!call.isLoggedIn()) {
+            call.respondLoginPage()
+            return@get
+        }
         // DefaultHeaders would otherwise label the page application/json.
         call.response.header(HttpHeaders.ContentType, "text/html; charset=UTF-8")
         call.respondText(webUiPage(), ContentType.Text.Html)

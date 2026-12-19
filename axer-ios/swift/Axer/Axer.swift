@@ -129,8 +129,8 @@ public enum Axer {
         #endif
     }
 
-    /// Lets the Axer remote debugger and browsers (`http://<address>:<port>/`) connect. There is no
-    /// authentication: anyone on the network can. iOS stops it while the app is in the background.
+    /// Lets the Axer remote debugger and browsers (`http://<address>:<port>/`) connect: anyone on the network,
+    /// unless ``Configuration/accessToken`` is set. iOS stops it while the app is in the background.
     public static func startServer(port: Int = 53214, readOnly: Bool = false) {
         #if AXER_ENABLED
         AxerBridge.shared.startServer(port: Int32(port), readOnly: readOnly)

@@ -22,4 +22,11 @@ class AxerConfig {
      * a desktop app should set it unless it is packaged with jpackage.
      */
     var appName: String? = null
+
+    /**
+     * Token that the remote debugger, browsers and AI agents (MCP) must send to connect, as
+     * `Authorization: Bearer <token>`. Null lets anyone on the network in. It is stored, and can also be
+     * set in the server dialog of Axer's UI. Use letters, digits and `-._~+/=`.
+     */
+    var accessToken: String? = null
 }

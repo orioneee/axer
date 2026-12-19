@@ -2,6 +2,7 @@
 import Axer
 import AxerCore
 import Flutter
+import UserNotifications
 
 /// Runs on the channel's serial queue.
 final class AxerHandler: @unchecked Sendable {
@@ -10,6 +11,7 @@ final class AxerHandler: @unchecked Sendable {
     private var mocks: [Int64: BridgeMock] = [:]
     private var sockets: [Int64: BridgeWebSocket] = [:]
     private var stores: [String: BridgeStore] = [:]
+    private var notifications = false
 
     init(_ channel: FlutterMethodChannel) {
         dart = Dart(channel)
@@ -36,6 +38,7 @@ final class AxerHandler: @unchecked Sendable {
         case "start":
             start(arguments)
         case "open":
+            if notifications { requestNotificationPermission() }
             Axer.open()
         case "startServer":
             Axer.startServer(port: arguments.int("port"), readOnly: arguments.bool("readOnly"))
@@ -158,6 +161,11 @@ final class AxerHandler: @unchecked Sendable {
         return result
     }
 
+    /// iOS shows the prompt once per install. It covers the app's own notifications too, so ask for all they may need.
+    private func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { _, _ in }
+    }
+
     private func start(_ arguments: Arguments) {
         // Dart starts again after a hot restart, and what the previous run was waiting for never comes.
         for request in requests.values {
@@ -168,6 +176,7 @@ final class AxerHandler: @unchecked Sendable {
         mocks = [:]
         sockets = [:]
 
+        notifications = arguments.bool("notifications")
         Axer.start(.init {
             $0.requests = arguments.bool("requests")
             $0.exceptions = arguments.bool("errors")
@@ -175,8 +184,9 @@ final class AxerHandler: @unchecked Sendable {
             $0.databases = arguments.bool("databases")
             $0.storage = arguments.bool("storage")
             $0.secureStorage = arguments.bool("secureStorage")
-            $0.notifications = arguments.bool("notifications")
+            $0.notifications = notifications
             $0.appName = arguments.optionalString("appName")
+            $0.accessToken = arguments.optionalString("accessToken")
             $0.networkCapture = arguments.bool("urlSession") ? .automatic : .off
             $0.maxBodySize = arguments.int("maxBodySize")
             $0.redactedHeaders = Set(arguments["redactedHeaders"] as? [String] ?? [])

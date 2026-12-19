@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.BrowserUpdated
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
@@ -227,6 +228,88 @@ class SelectDeviceScreen {
     }
 
 
+    @Composable
+    fun TokenDialog(
+        prompt: TokenPrompt?,
+        onDismiss: () -> Unit,
+        onSubmit: (Device, String) -> Unit,
+    ) {
+        // Keeps the text while the dialog fades out.
+        var lastPrompt by remember { mutableStateOf(prompt) }
+        if (prompt != null) lastPrompt = prompt
+        var token by remember(prompt?.device?.connection) { mutableStateOf("") }
+        val isChecking = prompt?.isChecking == true
+
+        MultiplatformAlertDialog(
+            isShowDialog = prompt != null,
+            onDismiss = onDismiss,
+            title = {
+                Text(
+                    text = "Access Token",
+                    fontFamily = JetbrainsMonoFontFamily,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            content = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = lastPrompt?.device?.data?.let { it.baseAppName ?: it.readableDeviceName }.orEmpty(),
+                        fontFamily = JetbrainsMonoFontFamily,
+                    )
+                    OutlinedTextField(
+                        enabled = !isChecking,
+                        value = token,
+                        onValueChange = { token = it.trim() },
+                        label = {
+                            Text(
+                                "Token",
+                                fontFamily = JetbrainsMonoFontFamily,
+                            )
+                        },
+                        isError = lastPrompt?.error != null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    lastPrompt?.error?.let {
+                        Text(
+                            text = it,
+                            fontFamily = JetbrainsMonoFontFamily,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            "Dismiss",
+                            fontFamily = JetbrainsMonoFontFamily,
+                        )
+                    }
+                    Button(
+                        onClick = { prompt?.let { onSubmit(it.device, token) } },
+                        enabled = !isChecking && token.isNotEmpty()
+                    ) {
+                        Text(
+                            "Connect",
+                            fontFamily = JetbrainsMonoFontFamily,
+                        )
+                    }
+                }
+            }
+        )
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun Screen(
@@ -246,7 +329,14 @@ class SelectDeviceScreen {
         val addedButNotAxer =
             viewModel.manuallyAddedButNotAxer.collectAsStateWithLifecycle(emptyList())
         val adbDevices = viewModel.adbDevices.collectAsStateWithLifecycle(emptyList())
+        val tokenPrompt = viewModel.tokenPrompt.collectAsStateWithLifecycle()
+        val openDevice: (Device) -> Unit = { navController.navigate(it.toNavArguments()) }
 
+        TokenDialog(
+            prompt = tokenPrompt.value,
+            onDismiss = viewModel::onDismissTokenPrompt,
+            onSubmit = { device, token -> viewModel.submitToken(device, token, openDevice) },
+        )
 
         DisposableEffect(Unit) {
             viewModel.startScanning()
@@ -411,14 +501,11 @@ class SelectDeviceScreen {
                         viewModel = viewModel,
                         devices = foundedDevices.value,
                         addedButNotAxer = addedButNotAxer.value,
-                        onDeviceClick = { device ->
-                            navController.navigate(device.toNavArguments())
-                        },
+                        onDeviceClick = { device -> viewModel.open(device, openDevice) },
                         onDelete = { conn ->
                             println("Deleting connection: $conn")
                             viewModel.onDeleteConnection(conn)
-                        },
-                        navController = navController
+                        }
                     )
                 }
             }
@@ -511,8 +598,7 @@ class SelectDeviceScreen {
         devices: List<Device>,
         onDeviceClick: (Device) -> Unit,
         addedButNotAxer: List<ConnectionInfo>,
-        onDelete: (ConnectionInfo) -> Unit,
-        navController: NavHostController
+        onDelete: (ConnectionInfo) -> Unit
     ) {
         val isShowingAddedButNotAxer = addedButNotAxer.isNotEmpty()
         val adbDevices = viewModel.adbDevices.collectAsStateWithLifecycle(emptyList())
@@ -619,7 +705,7 @@ class SelectDeviceScreen {
                     AdbDevice(
                         viewModel = viewModel,
                         device = it,
-                        navController = navController
+                        onFound = onDeviceClick
                     )
                 }
             }
@@ -630,7 +716,7 @@ class SelectDeviceScreen {
     fun AdbDevice(
         viewModel: DeviceScanViewModel,
         device: AdbDevice,
-        navController: NavHostController,
+        onFound: (Device) -> Unit,
     ) {
         var isShowSelectPortDialog by remember { mutableStateOf(false) }
         var port by remember { mutableStateOf(AXER_SERVER_PORT.toString()) }
@@ -640,7 +726,8 @@ class SelectDeviceScreen {
         LaunchedEffect(Unit) {
             for (connection in chanel) {
                 connection.onSuccess {
-                    navController.navigate(it.toNavArguments())
+                    isShowSelectPortDialog = false
+                    onFound(it)
                 }
                 connection.onFailure {
                     portError = "Axer server not found on this device at port $port"
@@ -832,15 +919,24 @@ class SelectDeviceScreen {
                     }
                 },
                 trailingContent = {
-                    if (device.connection.isCustomAdded) {
-                        IconButton(
-                            onClick = {
-                                onDelete()
-                            }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (device.data.isTokenRequired == true) {
                             Icon(
-                                Icons.Outlined.Delete,
-                                contentDescription = "Delete Device",
+                                Icons.Outlined.Lock,
+                                contentDescription = "Access token required",
+                                modifier = Modifier.size(20.dp)
                             )
+                        }
+                        if (device.connection.isCustomAdded) {
+                            IconButton(
+                                onClick = {
+                                    onDelete()
+                                }) {
+                                Icon(
+                                    Icons.Outlined.Delete,
+                                    contentDescription = "Delete Device",
+                                )
+                            }
                         }
                     }
                 })

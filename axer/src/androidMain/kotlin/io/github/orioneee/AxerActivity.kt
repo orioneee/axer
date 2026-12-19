@@ -2,12 +2,7 @@ package io.github.orioneee
 
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import io.github.orioneee.internal.LocalNetworkAccess
-import io.github.orioneee.internal.domain.other.AxerServerStatus
-import kotlinx.coroutines.launch
+import io.github.orioneee.internal.AxerPermissions
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -30,9 +25,8 @@ import io.github.orioneee.internal.storage.AxerSettings
 
 internal class AxerActivity : ComponentActivity() {
 
-    // Asked at most once per screen: a refusal is not repeated on every server restart.
-    private var askedLocalNetwork = false
-    private val localNetworkRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val permissionsRequest =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
 
     private fun getStatusBarStyle(
         isDark: Boolean
@@ -47,19 +41,10 @@ internal class AxerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        askedLocalNetwork = savedInstanceState?.getBoolean(ASKED_LOCAL_NETWORK) ?: false
-        // Android 17: without local network access the remote debugger can't reach the server.
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                isAxerServerRunning.collect { status ->
-                    if (status is AxerServerStatus.Started && !askedLocalNetwork &&
-                        !LocalNetworkAccess.isGranted(this@AxerActivity)
-                    ) {
-                        askedLocalNetwork = true
-                        localNetworkRequest.launch(LocalNetworkAccess.PERMISSION)
-                    }
-                }
-            }
+        // Once per opening: not repeated when the activity is recreated, e.g. on rotation.
+        if (savedInstanceState == null) {
+            val missing = AxerPermissions.missing(this)
+            if (missing.isNotEmpty()) permissionsRequest.launch(missing.toTypedArray())
         }
         setContent {
             val theme by AxerSettings.themeFlow
@@ -89,14 +74,5 @@ internal class AxerActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(ASKED_LOCAL_NETWORK, askedLocalNetwork)
-    }
-
-    private companion object {
-        const val ASKED_LOCAL_NETWORK = "axer_asked_local_network"
     }
 }

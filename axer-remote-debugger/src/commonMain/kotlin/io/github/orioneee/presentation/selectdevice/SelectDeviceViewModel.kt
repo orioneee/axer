@@ -14,9 +14,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.orioneee.axer.debugger.BuildKonfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -56,7 +59,69 @@ internal expect suspend fun DeviceScanViewModel.checkIsAxerOnAdb(
     localClient: HttpClient
 ): Result<Device>
 
+/** Asks for the access token of [device]. */
+data class TokenPrompt(
+    val device: Device,
+    val isChecking: Boolean = false,
+    val error: String? = null,
+)
+
 class DeviceScanViewModel : ViewModel() {
+    // By address, until the app is closed.
+    private val acceptedTokens = mutableMapOf<String, String>()
+    private val _tokenPrompt = MutableStateFlow<TokenPrompt?>(null)
+    val tokenPrompt = _tokenPrompt.asStateFlow()
+    private var tokenCheckJob: Job? = null
+
+    /** Calls [onReady] with a device that lets this app in, after asking for its token if needed. */
+    fun open(device: Device, onReady: (Device) -> Unit) {
+        tokenCheckJob?.cancel()
+        if (device.data.isTokenRequired != true) {
+            onReady(device)
+            return
+        }
+        val accepted = acceptedTokens[device.connection.toAddress()]
+        if (accepted == null) {
+            _tokenPrompt.value = TokenPrompt(device)
+        } else {
+            submitToken(device, accepted, onReady)
+        }
+    }
+
+    fun submitToken(device: Device, token: String, onReady: (Device) -> Unit) {
+        _tokenPrompt.update { it?.copy(isChecking = true, error = null) }
+        tokenCheckJob?.cancel()
+        tokenCheckJob = viewModelScope.launch {
+            val address = device.connection.toAddress()
+            val error = checkToken(address, token)
+            if (error == null) {
+                acceptedTokens[address] = token
+                _tokenPrompt.value = null
+                onReady(device.copy(connection = device.connection.copy(token = token)))
+            } else {
+                _tokenPrompt.value = TokenPrompt(device, error = error)
+            }
+        }
+    }
+
+    fun onDismissTokenPrompt() {
+        tokenCheckJob?.cancel()
+        _tokenPrompt.value = null
+    }
+
+    /** Null if the server accepts [token], otherwise why not. */
+    private suspend fun checkToken(address: String, token: String): String? = try {
+        when (val status = localClient.get("$address/auth/check") { bearerAuth(token) }.status) {
+            HttpStatusCode.OK -> null
+            HttpStatusCode.Unauthorized -> "Wrong token"
+            else -> "Server error: $status"
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        "Connection failed: ${e.message}"
+    }
+
     private val updateDeviceStateMutex = Mutex()
     private val allConnections = generateConnections()
     private val _isShowingNewVersionDialog = MutableStateFlow(false)

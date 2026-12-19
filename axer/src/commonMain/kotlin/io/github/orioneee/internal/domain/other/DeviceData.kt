@@ -13,6 +13,7 @@ data class DeviceData(
     val axerVersion: String,
     val baseAppName: String? = null,
     val isReadOnly: Boolean? = null,
+    val isTokenRequired: Boolean? = null,
 ){
     val readableDeviceName: String
         get() {

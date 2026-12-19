@@ -83,7 +83,7 @@
     <string name="logo_description">Logo</string>
     <string name="github_icon_description">GitHub</string>
 
-    <string name="axer_description">Axer is a lightweight Kotlin Multiplatform debugging library that provides real‑time HTTP monitoring (Ktor &amp; OkHttp), crash and exception capturing, live Room database inspection, and built‑in logging —all in one.</string>
+    <string name="axer_description">Lightweight debugging library for Kotlin Multiplatform, Android, iOS, Flutter and JVM. HTTP and WebSocket monitoring, request mocking, crashes, logs, live databases and key-value storage. Remote debugger and MCP server for AI agents.</string>
 
     <string name="github">GitHub</string>
     <string name="report_bug">Report a bug</string>

@@ -9,6 +9,7 @@ class AxerConfig {
     this.secureStorage = false,
     this.notifications = true,
     this.appName,
+    this.accessToken,
     this.maxBodySize = 250000,
     this.redactedHeaders = const {},
     this.shouldRecord,
@@ -33,6 +34,10 @@ class AxerConfig {
 
   /// Shown to the remote debugger and AI agents instead of the app's own name.
   final String? appName;
+
+  /// Token that the remote debugger, browsers and AI agents must send to connect. Null keeps the one set in
+  /// Axer's server dialog, an empty string removes it. Use letters, digits and `-._~+/=`.
+  final String? accessToken;
 
   /// Larger bodies and WebSocket messages are not stored in full, in bytes.
   final int maxBodySize;
@@ -64,6 +69,7 @@ class AxerConfig {
     'secureStorage': secureStorage,
     'notifications': notifications,
     'appName': appName,
+    'accessToken': accessToken,
     'maxBodySize': maxBodySize,
     'redactedHeaders': redactedHeaders.toList(),
     'nativeCrashes': nativeCrashes,

@@ -14,6 +14,8 @@ data class ConnectionInfo(
     val ip: String,
     val port: Int = AXER_SERVER_PORT,
     val isCustomAdded: Boolean = port != AXER_SERVER_PORT,
+    /** Set when the device is opened, if it asks for one. */
+    val token: String? = null,
 ){
     fun toAddress(): String {
         return "http://$ip:$port"
@@ -37,7 +39,8 @@ data class Device(
 
             info_ip = connection.ip,
             info_port = connection.port,
-            info_baseAppName = data.baseAppName
+            info_baseAppName = data.baseAppName,
+            info_token = connection.token
         )
     }
 }
@@ -55,12 +58,14 @@ data class NavArgumentsDTO(
     val info_ip: String,
     val info_port: Int,
     val info_baseAppName: String?,
+    val info_token: String? = null,
 ){
     fun toDevice(): Device {
         return Device(
             connection = ConnectionInfo(
                 ip = info_ip,
-                port = info_port
+                port = info_port,
+                token = info_token
             ),
             data = DeviceData(
                 isAxer = device_isAxer,

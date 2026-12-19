@@ -1,0 +1,9 @@
+<resources>
+    <string name="access_token">Access token</string>
+    <string name="access_token_on">Required for the debugger and MCP</string>
+    <string name="access_token_off">Off · open to the whole network</string>
+    <string name="access_token_generate">Generate</string>
+    <string name="access_token_turn_off">Turn off</string>
+    <string name="access_token_save">Save</string>
+    <string name="access_token_placeholder">Token</string>
+</resources>

@@ -28,6 +28,7 @@
 - [<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="14"> Flutter](#-flutter)
 - [🚀 Remote Debugger Support](#-remote-debugger-support)
   - [🌐 Remote Debugger in the Browser](#-remote-debugger-in-the-browser)
+  - [🔒 Access Token](#-access-token)
 - [🤖 MCP Server for AI Agents](#-mcp-server-for-ai-agents)
 - [✨ Features & Usage](#features--usage)
   - [🔍 HTTP Request Monitoring](#http-request-monitoring)
@@ -36,6 +37,7 @@
   - [🗄️ Room Database Inspection](#room-database-inspection)
   - [🔑 Key-Value Storage](#key-value-storage)
 - [⚙️ Runtime Configuration](#runtime-configuration)
+- [🔐 Permissions](#permissions)
 - [🍏 iOS Limitations](#ios-limitations)
 - [💭 Inspiration](#inspiration)
 - [📦 Dependency Versions](#-dependency-versions)
@@ -201,6 +203,7 @@ Every option has a default, so set only what you need:
 ```swift
 Axer.start(.init {
     $0.redactedHeaders = ["Authorization", "Cookie"]         // stored as ••••
+    $0.accessToken = "my-secret"                             // asked from the debugger, browsers and AI agents
     $0.shouldRecord = { $0.url?.host != "analytics.example.com" }
     $0.maxBodySize = 1_000_000                               // larger bodies are not stored, 250 KB by default
     $0.osLogSubsystems = [Bundle.main.bundleIdentifier!]     // copy os.Logger output to the Logs tab
@@ -235,7 +238,8 @@ The [desktop debugger](#-remote-debugger-support) connects to the same address a
 `Axer.localAddress` returns the device's IP. Simulators share the Mac's network, so give each app its own port when
 several run at once: `Axer.startServer(port: 53300)`.
 
-There is no authentication: anyone on the network can connect. Pass `readOnly: true` to forbid changes.
+Anyone on the network can connect unless you set an [access token](#-access-token). Pass `readOnly: true` to forbid
+changes.
 
 ### 6. Release builds
 
@@ -371,6 +375,32 @@ The address is printed to the console when the server starts and shown in the se
 
 ---
 
+### 🔒 Access Token
+
+By default anyone on the network can connect to the remote debugger and MCP servers. Set a token to let in only those
+who know it:
+
+```kotlin
+Axer.configure {
+  accessToken = "my-secret" // letters, digits and -._~+/= ; null lets everyone in again
+}
+```
+
+Or set it in the app: the server icon in Axer's UI → **Access token** → **Generate**, or type your own. One token
+protects both servers. It is stored on the device and can be changed while they run; a new one disconnects everybody.
+
+| Client | How it sends the token |
+|---|---|
+| Desktop and Android debugger | Asks for it when you open the device |
+| Browser | Login page at `http://<device ip>:53214/` |
+| AI agents, scripts | `Authorization: Bearer <token>` header |
+
+- Debuggers still find the device: its model, OS and app name are visible without the token.
+- The servers use plain HTTP. The token keeps others on the network out, but someone who can read the traffic can read
+  the token too.
+
+---
+
 ## 🤖 MCP Server for AI Agents
 
 Axer can run an [MCP](https://modelcontextprotocol.io) server (Streamable HTTP), so AI agents such as
@@ -397,6 +427,12 @@ Connect an agent, for example Claude Code:
 claude mcp add --transport http axer http://<device ip>:53215/mcp
 ```
 
+With an [access token](#-access-token):
+
+```bash
+claude mcp add --transport http axer http://<device ip>:53215/mcp --header "Authorization: Bearer <token>"
+```
+
 On an emulator, forward the port and use localhost:
 
 ```bash
@@ -412,8 +448,8 @@ Agents get tools to:
 - read key-value stores and their change history, wait for a change;
 - set and delete key-value entries, clear requests, exceptions, logs and tables (not in `readOnly` mode).
 
-> ⚠️ Like the remote debugger server, the MCP server listens on every network interface without
-> authentication: anyone on the same network can use it. Run it only in debug builds.
+> ⚠️ Like the remote debugger server, the MCP server listens on every network interface: without an
+> [access token](#-access-token) anyone on the same network can use it. Run it only in debug builds.
 
 ---
 
@@ -555,7 +591,7 @@ Embed the Axer UI in your own screen:
 AxerUIEntryPoint().Screen()
 ```
 
-On Android and iOS you can also open the UI by tapping the Axer notification (**requires the notification permission**).
+On Android and iOS you can also open the UI by tapping the Axer notification (**requires the [notification permission](#permissions)**).
 
 ---
 
@@ -769,6 +805,23 @@ Axer.configure {
 
 ---
 
+## Permissions
+
+**Android.** Axer's manifest already declares both permissions (`axer-no-op` declares neither). Axer asks for the
+missing ones when its UI opens as a separate screen: from the notification or with `Axer.openAxerUI()`.
+
+| Permission | Asked on | Without it |
+|---|---|---|
+| `POST_NOTIFICATIONS` | Android 13+, target SDK 33+ | No Axer notifications. Not asked with `isSendNotification = false` |
+| `ACCESS_LOCAL_NETWORK` | Android 17+, target SDK 37+ | The remote debugger, browser and MCP clients can't connect over Wi-Fi; [ADB port forwarding](#-port-forwarding-via-adb-for-android-devices) still works |
+
+If you embed `AxerUIEntryPoint().Screen()` in your own screen, request them yourself.
+
+**iOS.** Notifications need permission, which your app requests with `UNUserNotificationCenter`; the
+[Flutter plugin](#-flutter) requests it when Axer opens. The Axer server needs no local network permission.
+
+---
+
 ## iOS Limitations
 
 - The remote debugger and MCP servers run only while the app is in the foreground; they start again when it returns.
@@ -777,7 +830,7 @@ Axer.configure {
 
 ## Inspiration
 
-Axer is a lightweight, cross-platform HTTP logging library for Kotlin Multiplatform projects.  
+Axer is a lightweight debugging library for Kotlin Multiplatform, Android, iOS, Flutter and JVM apps.  
 It's inspired by [Chucker](https://github.com/ChuckerTeam/chucker), [KtorMonitor](https://github.com/CosminMihuMDC/KtorMonitor/) and [LensLogger](https://github.com/farhazulMullick/Lens-Logger), with added multiplatform support and Room database inspection.
 
 ---

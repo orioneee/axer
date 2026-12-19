@@ -497,7 +497,10 @@ internal fun ServerStatusDialog(
                         textAlign = TextAlign.Center
                     )
                 }
-                if (showMcp) McpSection(Modifier.padding(top = 4.dp))
+                if (showMcp) {
+                    AccessTokenSection(Modifier.padding(top = 4.dp))
+                    McpSection(Modifier.padding(top = 4.dp))
+                }
             }
         },
     )

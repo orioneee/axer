@@ -134,6 +134,7 @@ Axer.start(
     shouldRecord: (method, url) => url.host != 'analytics.example.com',
     maxBodySize: 1000000, // larger bodies are not stored, 250 KB by default
     secureStorage: true, // show the Keychain and the Keystore in the Storage tab
+    accessToken: 'my-secret', // asked from the debugger, browsers and AI agents
   ),
 );
 ```
@@ -151,7 +152,20 @@ Open `http://<device ip>:53214/` in a browser; `Axer.localAddress()` returns the
   another `port`.
 - For an Android emulator or a device on a cable, forward the ports first: `adb forward tcp:53214 tcp:53214`.
 
-There is no authentication: anyone on the network can connect. Pass `readOnly: true` to forbid changes.
+Anyone on the network can connect unless you set `accessToken`, in `AxerConfig` or in Axer's server dialog. Pass
+`readOnly: true` to forbid changes. More about the token is in the
+[main README](https://github.com/orioneee/Axer#-access-token).
+
+## Permissions
+
+Axer asks for the missing ones when it opens. There is nothing to add to the manifest or `Info.plist`.
+
+| | Asked on | Without it |
+|---|---|---|
+| Notifications | Android 13+ with `targetSdk` 33+, iOS | No Axer notifications. Not asked with `notifications: false` |
+| Local network | Android 17+ with `targetSdk` 37+ | The remote debugger, browser and MCP clients can't connect over Wi-Fi; `adb forward` still works |
+
+On Android only debug builds declare them.
 
 ## Release builds
 

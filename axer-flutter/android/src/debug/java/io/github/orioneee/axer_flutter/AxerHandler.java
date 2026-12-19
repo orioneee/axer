@@ -188,6 +188,8 @@ public final class AxerHandler implements MethodChannel.MethodCallHandler {
             config.setEnableSecureStorageMonitor(flag(call, "secureStorage"));
             config.setSendNotification(flag(call, "notifications"));
             config.setAppName(call.argument("appName"));
+            String accessToken = call.argument("accessToken");
+            if (accessToken != null) config.setAccessToken(accessToken);
             return Unit.INSTANCE;
         });
         if (flag(call, "nativeCrashes")) Axer_jvmAndAndroidKt.installErrorHandler(Axer.INSTANCE);

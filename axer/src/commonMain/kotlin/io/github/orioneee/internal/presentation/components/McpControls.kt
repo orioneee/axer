@@ -78,9 +78,11 @@ internal fun McpSection(modifier: Modifier = Modifier) {
             )
         }
         if (running != null) {
+            val token = accessTokenState()
             CommandLine(
                 caption = stringResource(Res.string.mcp_connect_hint),
-                command = "claude mcp add --transport http axer http://$address/mcp",
+                command = "claude mcp add --transport http axer http://$address/mcp" +
+                        if (token.isEmpty()) "" else " --header \"Authorization: Bearer $token\"",
             )
             CommandLine(
                 caption = stringResource(Res.string.mcp_adb_hint),

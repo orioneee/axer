@@ -231,8 +231,8 @@ abstract final class Axer {
   /// This device's address on the local network.
   static Future<String?> localAddress() async => _bridge?.call<String>('localAddress');
 
-  /// Lets the Axer remote debugger and browsers (`http://<address>:<port>/`) connect. There is no
-  /// authentication: anyone on the network can. iOS stops it while the app is in the background.
+  /// Lets the Axer remote debugger and browsers (`http://<address>:<port>/`) connect: anyone on the network,
+  /// unless [AxerConfig.accessToken] is set. iOS stops it while the app is in the background.
   static void startServer({int port = 53214, bool readOnly = false}) =>
       _bridge?.send('startServer', {'port': port, 'readOnly': readOnly});
 

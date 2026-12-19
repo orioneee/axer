@@ -24,6 +24,9 @@ object AxerSettings {
     internal val isRecordingLogs = BooleanSettingItem(settings, "isRecordingLogs")
     internal val isSendNotification = BooleanSettingItem(settings, "isSendNotification", true)
 
+    /** Empty: the servers let anyone in. */
+    internal val accessToken = StringSettingItem(settings, "accessToken")
+
     val theme: SettingItem<Theme> = EnumSettingsItem(
         settings,
         "theme",
@@ -49,6 +52,7 @@ object AxerSettings {
         config.enableSecureStorageMonitor = enableSecureStorageMonitor.get()
         config.isRecordingLogs = isRecordingLogs.get()
         config.isSendNotification = isSendNotification.get()
+        config.accessToken = accessToken.get().ifEmpty { null }
     }
 
     internal fun configure(config: AxerConfig) {
@@ -60,6 +64,7 @@ object AxerSettings {
         enableSecureStorageMonitor.set(config.enableSecureStorageMonitor)
         isRecordingLogs.set(config.isRecordingLogs)
         isSendNotification.set(config.isSendNotification)
+        accessToken.set(config.accessToken.orEmpty().trim())
     }
 }
 
