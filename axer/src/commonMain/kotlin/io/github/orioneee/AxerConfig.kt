@@ -25,8 +25,8 @@ class AxerConfig {
 
     /**
      * Token that the remote debugger, browsers and AI agents (MCP) must send to connect, as
-     * `Authorization: Bearer <token>`. Null lets anyone on the network in. It is stored, and can also be
-     * set in the server dialog of Axer's UI. Use letters, digits and `-._~+/=`.
+     * `Authorization: Bearer <token>`. Null: no token. It is stored, and can also be set in the server
+     * dialog of Axer's UI. Use letters, digits and `-._~+/=`.
      */
     var accessToken: String? = null
 }

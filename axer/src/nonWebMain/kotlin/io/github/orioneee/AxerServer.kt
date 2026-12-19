@@ -152,7 +152,7 @@ private val serverLock = AxerLock()
 /**
  * Starts the server as a child of [scope]: it stops when that scope is cancelled
  * (e.g. `lifecycleScope`). Use an application-wide scope to keep it running.
- * Anyone on the network can connect unless [AxerConfig.accessToken] is set.
+ * [AxerConfig.accessToken] limits access.
  * Start/stop are synchronized; failures never propagate into [scope].
  */
 fun Axer.runServerIfNotRunning(

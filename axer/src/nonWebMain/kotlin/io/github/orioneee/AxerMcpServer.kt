@@ -57,9 +57,8 @@ private val mcpLock = AxerLock()
 
 /**
  * Starts an MCP server (Model Context Protocol, Streamable HTTP) so AI agents can read this app's
- * requests, exceptions, logs and databases at `http://<device ip>:[port]/mcp`. It listens on every
- * interface, like the remote-debugger server: anyone on the network can use it unless
- * [AxerConfig.accessToken] is set.
+ * requests, exceptions, logs and databases at `http://<device ip>:[port]/mcp`.
+ * [AxerConfig.accessToken] limits access.
  * On an emulator run `adb forward tcp:[port] tcp:[port]` and use localhost.
  *
  * Claude Code: `claude mcp add --transport http axer http://<device ip>:53215/mcp`, with

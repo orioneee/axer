@@ -152,13 +152,12 @@ Open `http://<device ip>:53214/` in a browser; `Axer.localAddress()` returns the
   another `port`.
 - For an Android emulator or a device on a cable, forward the ports first: `adb forward tcp:53214 tcp:53214`.
 
-Anyone on the network can connect unless you set `accessToken`, in `AxerConfig` or in Axer's server dialog. Pass
-`readOnly: true` to forbid changes. More about the token is in the
-[main README](https://github.com/orioneee/Axer#-access-token).
+Pass `readOnly: true` to forbid changes. To limit access, set an
+[access token](https://github.com/orioneee/Axer#-access-token).
 
 ## Permissions
 
-Axer asks for the missing ones when it opens. There is nothing to add to the manifest or `Info.plist`.
+Axer asks for the missing ones when it opens.
 
 | | Asked on | Without it |
 |---|---|---|

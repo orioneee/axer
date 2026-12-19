@@ -238,8 +238,7 @@ The [desktop debugger](#-remote-debugger-support) connects to the same address a
 `Axer.localAddress` returns the device's IP. Simulators share the Mac's network, so give each app its own port when
 several run at once: `Axer.startServer(port: 53300)`.
 
-Anyone on the network can connect unless you set an [access token](#-access-token). Pass `readOnly: true` to forbid
-changes.
+Pass `readOnly: true` to forbid changes. To limit access, set an [access token](#-access-token).
 
 ### 6. Release builds
 
@@ -283,8 +282,7 @@ Requirements, configuration and everything else are in the
 
 Axer now features **remote debugging**! You can run the Axer debugger app on your desktop, discover debuggable apps (JVM, Android or iOS) on your local network, and inspect requests, exceptions, logs, databases, and more — all remotely.
 
-> ⚡️ **Download the remote debugger app in the [Releases section](https://github.com/orioneee/Axer/releases).**  
-> The standalone desktop debugger is distributed there.
+> ⚡️ **Download the remote debugger app in the [Releases section](https://github.com/orioneee/Axer/releases).**
 
 > **⚠️ On macOS:**  
 > If you see a warning about "unsigned" applications when launching the remote debugger, see [Opening Unsigned Applications on macOS Sequoia](https://wiki.hacks.guide/wiki/Open_unsigned_applications_on_macOS_Sequoia).
@@ -315,7 +313,6 @@ Axer.runServerIfNotRunning(lifecycleScope, port = 12345)
 Axer.stopServerIfRunning()
 ```
 
-- The debugger and the debuggable device **must be on the same network**.
 - **Only one server** can use a port on a device at a time (`53214` by default). To monitor several apps at once, give each
   one its own port.
 
@@ -333,7 +330,6 @@ adb forward tcp:11111 tcp:53214
 - `53214` — default port used by the Axer server on the device
 
 Now, in the Axer remote debugger app, connect to `127.0.0.1` (your local PC) and specify the chosen port (`11111`).  
-This will forward all traffic from your PC to the Axer server running on your Android device.
 
 This also works with **emulators**: just forward the port. It can be the same port on your PC, for example:
 
@@ -342,17 +338,6 @@ adb forward tcp:53214 tcp:53214
 ```
 
 Now add the IP `127.0.0.1` and port `53214` in the Axer remote debugger.
-
-- If you run the Axer server on a custom port, forward to that port instead.
-- If you run the server on a custom IP (e.g., on an emulator or in a specific network setup), specify that IP in the debugger app.
-
-**Summary table:**
-
-| Scenario                       | Connect to (host) | Port     |
-|--------------------------------|-------------------|----------|
-| ADB port forwarding (local PC) | 127.0.0.1         | 11111    |
-| Same network (Wi-Fi/LAN)       | Device's IP       | 53214    |
-| Custom port or IP              | Custom IP         | (chosen) |
 
 ---
 
@@ -370,24 +355,21 @@ The address is printed to the console when the server starts and shown in the se
 
 - With ADB port forwarding, open `http://localhost:<pc port>/` (for example `http://localhost:53214/`
   after `adb forward tcp:53214 tcp:53214`).
-- The device serves only a small entry page: the UI itself is loaded from GitHub Pages, so the computer
-  needs internet access.
+- The UI is loaded from GitHub Pages, so the computer needs internet access.
 
 ---
 
 ### 🔒 Access Token
 
-By default anyone on the network can connect to the remote debugger and MCP servers. Set a token to let in only those
-who know it:
+One token for the remote debugger and MCP servers:
 
 ```kotlin
 Axer.configure {
-  accessToken = "my-secret" // letters, digits and -._~+/= ; null lets everyone in again
+  accessToken = "my-secret" // letters, digits and -._~+/= ; null: no token
 }
 ```
 
-Or set it in the app: the server icon in Axer's UI → **Access token** → **Generate**, or type your own. One token
-protects both servers. It is stored on the device and can be changed while they run; a new one disconnects everybody.
+Or in the app: the server icon → **Access token**. A new token disconnects all clients.
 
 | Client | How it sends the token |
 |---|---|
@@ -395,9 +377,7 @@ protects both servers. It is stored on the device and can be changed while they 
 | Browser | Login page at `http://<device ip>:53214/` |
 | AI agents, scripts | `Authorization: Bearer <token>` header |
 
-- Debuggers still find the device: its model, OS and app name are visible without the token.
-- The servers use plain HTTP. The token keeps others on the network out, but someone who can read the traffic can read
-  the token too.
+Device model, OS and app name are visible without the token.
 
 ---
 
@@ -447,9 +427,6 @@ Agents get tools to:
 - list databases, describe and read tables, run SQL;
 - read key-value stores and their change history, wait for a change;
 - set and delete key-value entries, clear requests, exceptions, logs and tables (not in `readOnly` mode).
-
-> ⚠️ Like the remote debugger server, the MCP server listens on every network interface: without an
-> [access token](#-access-token) anyone on the same network can use it. Run it only in debug builds.
 
 ---
 
