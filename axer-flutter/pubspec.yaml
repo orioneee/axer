@@ -4,7 +4,7 @@ description: >-
   key-value storage, with a remote debugger and an MCP server for AI agents.
 # The same number as the Axer release it uses: android/build.gradle.kts reads it from here,
 # and ios/axer_flutter/Package.swift repeats it.
-version: 2.0.0-beta10
+version: 2.0.0-beta11
 homepage: https://github.com/orioneee/Axer
 repository: https://github.com/orioneee/Axer/tree/main/axer-flutter
 issue_tracker: https://github.com/orioneee/Axer/issues
