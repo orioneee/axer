@@ -12,6 +12,7 @@
 ![Android](https://img.shields.io/badge/Android-✔️-green?logo=android)
 ![iOS](https://img.shields.io/badge/iOS-✔️-lightgrey?logo=apple)
 [![Native iOS](https://img.shields.io/badge/Native%20iOS-✔️-F05138?logo=swift)](#-native-ios-swift)
+[![Flutter](https://img.shields.io/badge/Flutter-✔️-02569B?logo=flutter)](#-flutter)
 ![JVM](https://img.shields.io/badge/JVM-✔️-yellow?logo=java)
 ![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-orange?logo=kotlin)
 [![License](https://img.shields.io/github/license/orioneee/Axer)](https://github.com/orioneee/Axer/blob/main/LICENSE)
@@ -24,7 +25,7 @@
 - [📝 Overview](#overview)
 - [💾 Installation](#installation)
 - [🍏 Native iOS (Swift)](#-native-ios-swift)
-- [🐦 Flutter](#-flutter)
+- [<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="14"> Flutter](#-flutter)
 - [🚀 Remote Debugger Support](#-remote-debugger-support)
   - [🌐 Remote Debugger in the Browser](#-remote-debugger-in-the-browser)
 - [🤖 MCP Server for AI Agents](#-mcp-server-for-ai-agents)
@@ -96,16 +97,16 @@ Axer is inspired by [Chucker](https://github.com/ChuckerTeam/chucker), [KtorMoni
 
 ## Installation
 
-Add the dependencies to your project (`2.0.0-beta09` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
+Add the dependencies to your project (`2.0.0-beta10` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
 
 ```kotlin
-implementation("io.github.orioneee:axer:2.0.0-beta09")
+implementation("io.github.orioneee:axer:2.0.0-beta10")
 ```
 
 For production builds, use the no-op variant: it has no runtime overhead and needs no changes in your code:
 
 ```kotlin
-implementation("io.github.orioneee:axer-no-op:2.0.0-beta09")
+implementation("io.github.orioneee:axer-no-op:2.0.0-beta10")
 ```
 
 It has the same API, so switching between the two is seamless.
@@ -127,7 +128,7 @@ as on the other platforms. Requires iOS 15 or later; simulators need an Apple si
 ### 1. Add the package
 
 In Xcode open **File → Add Package Dependencies**, paste `https://github.com/orioneee/Axer` and link the `Axer`
-product to your app. While 2.0 is in beta, choose **Exact Version** `2.0.0-beta09`: Xcode's default rule picks 1.x,
+product to your app. While 2.0 is in beta, choose **Exact Version** `2.0.0-beta10`: Xcode's default rule picks 1.x,
 which has no package.
 
 ### 2. Start it
@@ -246,13 +247,13 @@ to your release target instead and import `AxerNoOp` there: it has the same API.
 
 ---
 
-## 🐦 Flutter
+## <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="22"> Flutter
 
 For Flutter apps on Android and iOS. You get the same UI, remote debugger and MCP server as on the other platforms.
 
 ```yaml
 dependencies:
-  axer_flutter: 2.0.0-beta09
+  axer_flutter: 2.0.0-beta10
 ```
 
 ```dart
@@ -263,7 +264,10 @@ void main() {
 ```
 
 This records requests (`http`, `dio`, `WebSocket`), uncaught errors, `debugPrint` output and `SharedPreferences`.
-Databases and other stores take one more line. Axer works in debug builds; in the others every call does nothing.
+Databases and other stores take one more line. Mock rules apply to the requests too.
+
+Axer works in debug builds; in the others every call does nothing. `AXER_NO_OP=1 flutter build ipa` also leaves its
+framework out of the iOS app.
 
 Requirements, configuration and everything else are in the
 [plugin's README](https://github.com/orioneee/Axer/tree/main/axer-flutter).
@@ -739,9 +743,9 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 DataStore support lives in its own artifact so `axer` does not pull DataStore into your app:
 
 ```kotlin
-implementation("io.github.orioneee:axer-datastore:2.0.0-beta09")
+implementation("io.github.orioneee:axer-datastore:2.0.0-beta10")
 // release builds
-implementation("io.github.orioneee:axer-datastore-no-op:2.0.0-beta09")
+implementation("io.github.orioneee:axer-datastore-no-op:2.0.0-beta10")
 ```
 
 Only Preferences DataStore can be shown: a Proto DataStore's schema is known only to the app.
