@@ -11,10 +11,11 @@
 ![Compose Multiplatform](https://img.shields.io/badge/Compose-Multiplatform-success?logo=jetpackcompose)
 ![Android](https://img.shields.io/badge/Android-✔️-green?logo=android)
 ![iOS](https://img.shields.io/badge/iOS-✔️-lightgrey?logo=apple)
+[![Native iOS](https://img.shields.io/badge/Native%20iOS-✔️-F05138?logo=swift)](#-native-ios-swift)
 ![JVM](https://img.shields.io/badge/JVM-✔️-yellow?logo=java)
 ![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-orange?logo=kotlin)
 [![License](https://img.shields.io/github/license/orioneee/Axer)](https://github.com/orioneee/Axer/blob/main/LICENSE)
-![Build and deploy Axer](https://github.com/orioneee/axer/actions/workflows/build-axer.yml/badge.svg)
+[![Build and deploy Axer](https://github.com/orioneee/axer/actions/workflows/build-axer.yml/badge.svg?event=release)](https://github.com/orioneee/axer/actions/workflows/build-axer.yml)
 [![Kotlin Multiplatform Tests](https://github.com/orioneee/axer/actions/workflows/gradle-test.yml/badge.svg)](https://github.com/orioneee/axer/actions/workflows/gradle-test.yml)
 
 
