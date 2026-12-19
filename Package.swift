@@ -23,6 +23,8 @@ let package = Package(
         .library(name: "Axer", targets: ["Axer"]),
         // The same API with nothing behind it and no AxerCore framework in the app.
         .library(name: "AxerNoOp", targets: ["AxerNoOp"]),
+        // For the Flutter plugin, which hands over what it captured in Dart. Not meant for apps.
+        .library(name: "AxerCore", targets: ["AxerCore"]),
     ],
     targets: [
         core,

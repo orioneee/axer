@@ -1,6 +1,7 @@
 package io.github.orioneee
 
 import io.github.orioneee.internal.room.RegisteredDatabases
+import io.github.orioneee.internal.room.SystemSQLite
 
 /**
  * Shows an SQLite file in the Database tab: Core Data, SwiftData, GRDB, FMDB or plain SQLite.
@@ -10,4 +11,4 @@ import io.github.orioneee.internal.room.RegisteredDatabases
  * a database your app opens with its own copy of SQLite (SQLCipher, a custom GRDB build): two copies
  * in one process break each other's file locks.
  */
-fun Axer.registerDatabase(path: String) = RegisteredDatabases.register(path)
+fun Axer.registerDatabase(path: String) = RegisteredDatabases.register(path, SystemSQLite::open)

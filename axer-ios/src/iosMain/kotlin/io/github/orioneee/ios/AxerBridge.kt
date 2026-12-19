@@ -5,24 +5,24 @@ import io.github.orioneee.Axer
 import io.github.orioneee.getServerDetails
 import io.github.orioneee.internal.ingest.AxerIngest
 import io.github.orioneee.internal.ingest.IngestedBody
+import io.github.orioneee.internal.ingest.IngestedDatabase
 import io.github.orioneee.internal.ingest.IngestedRequest
+import io.github.orioneee.internal.ingest.IngestedRows
+import io.github.orioneee.internal.ingest.IngestedStore
+import io.github.orioneee.internal.ingest.IngestedStoreWriter
 import io.github.orioneee.internal.ingest.IngestedWebSocket
 import io.github.orioneee.internal.presentation.axerViewController
-import io.github.orioneee.internal.processors.AxerLogSaver
 import io.github.orioneee.registerDatabase
 import io.github.orioneee.registerUserDefaults
-import io.github.orioneee.runMcpServerIfNotRunning
-import io.github.orioneee.runServerIfNotRunning
-import io.github.orioneee.stopMcpServerIfRunning
-import io.github.orioneee.stopServerIfRunning
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.SupervisorJob
 import platform.Foundation.NSData
+import platform.Foundation.NSNumber
+import platform.Foundation.create
+import platform.Foundation.numberWithBool
+import platform.Foundation.numberWithDouble
+import platform.Foundation.numberWithLongLong
 import platform.UIKit.UIViewController
 import platform.posix.memcpy
 
@@ -43,8 +43,6 @@ class BridgeConfig {
  * not meant for apps, they import the Swift module `Axer`.
  */
 object AxerBridge {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     val sessionId: String get() = AxerIngest.sessionId
     val isRecordingRequests: Boolean get() = AxerIngest.isRecordingRequests
 
@@ -64,11 +62,9 @@ object AxerBridge {
     fun viewController(): UIViewController = axerViewController()
 
     /** [level] is the index in verbose, debug, info, warning, error, assert. */
-    private fun levelAt(index: Int) = LogLevel.entries.getOrElse(index) { LogLevel.DEBUG }
-
     /** Prints and records. */
     fun log(level: Int, tag: String?, message: String) {
-        when (levelAt(level)) {
+        when (AxerIngest.levelAt(level)) {
             LogLevel.VERBOSE -> Axer.v(tag, message)
             LogLevel.DEBUG -> Axer.d(tag, message)
             LogLevel.INFO -> Axer.i(tag, message)
@@ -80,7 +76,7 @@ object AxerBridge {
 
     /** Only records: for lines another logger has printed. */
     fun recordLog(level: Int, tag: String?, message: String, timeMillis: Long) =
-        AxerLogSaver().saveLog(levelAt(level), tag, null, message, timeMillis)
+        AxerIngest.recordLog(level, tag, message, timeMillis)
 
     fun recordError(name: String, message: String, stackTrace: String) =
         AxerIngest.recordError(name, message, stackTrace, isFatal = false)
@@ -92,10 +88,30 @@ object AxerBridge {
     fun registerDatabase(path: String) = Axer.registerDatabase(path)
     fun registerUserDefaults(suiteName: String) = Axer.registerUserDefaults(suiteName)
 
-    fun startServer(port: Int, readOnly: Boolean) = Axer.runServerIfNotRunning(scope, port, readOnly)
-    fun stopServer() = Axer.stopServerIfRunning()
-    fun startMcpServer(port: Int, readOnly: Boolean) = Axer.runMcpServerIfNotRunning(scope, port, readOnly)
-    fun stopMcpServer() = Axer.stopMcpServerIfRunning()
+    /** Shows a database that only the app can query, through [database]. The same [name] again replaces it. */
+    fun registerDatabase(name: String, database: BridgeDatabase) =
+        AxerIngest.registerDatabase(name, IngestedDatabase { sql, arguments ->
+            val result = database.execute(sql, arguments.map(::toFoundation))
+            result.error?.let { throw IllegalStateException(it) }
+            IngestedRows(result.columns, result.rows.map { row -> row.map(::toKotlin) })
+        })
+
+    fun onDatabaseChanged(name: String) = AxerIngest.onDatabaseChanged(name)
+
+    /** Shows a key-value store the app keeps, once [BridgeStore.update] has given its content. */
+    fun registerStore(name: String, group: String, isEditable: Boolean, writer: BridgeStoreWriter): BridgeStore =
+        BridgeStore(AxerIngest.registerStore(name, group, isEditable, object : IngestedStoreWriter {
+            override fun set(key: String, value: Any) = check(writer.set(key, toFoundation(value)!!))
+            override fun remove(key: String) = check(writer.remove(key))
+            private fun check(error: String?) {
+                if (error != null) throw IllegalStateException(error)
+            }
+        }))
+
+    fun startServer(port: Int, readOnly: Boolean) = AxerIngest.startServer(port, readOnly)
+    fun stopServer() = AxerIngest.stopServer()
+    fun startMcpServer(port: Int, readOnly: Boolean) = AxerIngest.startMcpServer(port, readOnly)
+    fun stopMcpServer() = AxerIngest.stopMcpServer()
 
     /** This device's address on the local network. */
     fun localAddress(): String? = Axer.getServerDetails()
@@ -125,6 +141,10 @@ class BridgeRequest internal constructor(private val request: IngestedRequest) {
 class BridgeWebSocket internal constructor(private val socket: IngestedWebSocket) {
     fun onText(text: String, isOutgoing: Boolean) = socket.onText(text, isOutgoing)
 
+    /** [data] may be the start of a text of [totalSize] bytes. */
+    fun onText(data: NSData, totalSize: Int, isOutgoing: Boolean) =
+        socket.onText(data.toByteArray(), totalSize, isOutgoing)
+
     fun onBinary(data: NSData, totalSize: Int, isOutgoing: Boolean) =
         socket.onBinary(data.toByteArray(), totalSize, isOutgoing)
 
@@ -132,6 +152,52 @@ class BridgeWebSocket internal constructor(private val socket: IngestedWebSocket
     fun onClosed(code: Int, reason: String?) = socket.onClosed(code, reason)
     fun onFailure(message: String) = socket.onFailure(message)
 }
+
+/** Rows hold NSNull, NSNumber, NSString and NSData. With an [error] the rest is ignored. */
+class BridgeRows(val columns: List<String>, val rows: List<List<Any?>>, val error: String?)
+
+/** Implemented in Swift, where a thrown error would not reach Kotlin: failures are returned instead. */
+interface BridgeDatabase {
+    /** Called off the main thread; may block. */
+    fun execute(sql: String, arguments: List<Any?>): BridgeRows
+}
+
+/** Both methods return what went wrong, or null. Called off the main thread; may block. */
+interface BridgeStoreWriter {
+    fun set(key: String, value: Any): String?
+    fun remove(key: String): String?
+}
+
+class BridgeStore internal constructor(private val store: IngestedStore) {
+    fun update(entries: Map<String, Any?>) = store.update(entries.mapValues { toKotlin(it.value) })
+}
+
+/**
+ * Plain Foundation objects for other code in the app: a Kotlin number is an NSNumber of a class of its own,
+ * and a Kotlin Boolean is not a CFBoolean.
+ */
+private fun toFoundation(value: Any?): Any? = when (value) {
+    is Boolean -> NSNumber.numberWithBool(value)
+    is Double -> NSNumber.numberWithDouble(value)
+    is Float -> NSNumber.numberWithDouble(value.toDouble())
+    is Int -> NSNumber.numberWithLongLong(value.toLong())
+    is Long -> NSNumber.numberWithLongLong(value)
+    is ByteArray -> value.toNSData()
+    is Set<*> -> value.toList()
+    else -> value
+}
+
+private fun toKotlin(value: Any?): Any? = when (value) {
+    is Boolean, is Double -> value
+    is Float -> value.toDouble()
+    is Number -> value.toLong()
+    is NSData -> value.toByteArray()
+    else -> value
+}
+
+@OptIn(ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+private fun ByteArray.toNSData(): NSData =
+    if (isEmpty()) NSData() else usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }
 
 @OptIn(ExperimentalForeignApi::class)
 private fun NSData.toByteArray(): ByteArray {

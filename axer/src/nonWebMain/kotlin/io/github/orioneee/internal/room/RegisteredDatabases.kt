@@ -1,7 +1,6 @@
 package io.github.orioneee.internal.room
 
 import io.github.orioneee.AxerBundledSQLiteDriver
-import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -11,9 +10,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSFileModificationDate
-import platform.Foundation.NSFileSize
 
 /**
  * Databases the host app opens itself. Axer does not see their writes, so while somebody looks at
@@ -25,10 +21,11 @@ internal object RegisteredDatabases {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val registered = MutableStateFlow<Set<String>>(emptySet())
 
-    fun register(path: String) {
+    /** [opener] must use the same copy of SQLite as the host. */
+    fun register(path: String, opener: InspectorOpener) {
         if (path in registered.getAndUpdate { it + path }) return
         val driver = AxerBundledSQLiteDriver.instance
-        driver.register(path, SystemSQLite::open)
+        driver.register(path, opener)
         scope.launch {
             var last = stamp(path)
             driver._changeDataFlow.subscriptionCount.collectLatest { watchers ->
@@ -45,9 +42,8 @@ internal object RegisteredDatabases {
     }
 
     /** In WAL mode writes land in the -wal file first. */
-    @OptIn(ExperimentalForeignApi::class)
-    private fun stamp(path: String): List<Any?> = listOf(path, "$path-wal").flatMap { file ->
-        val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(file, error = null)
-        listOf(attributes?.get(NSFileModificationDate), attributes?.get(NSFileSize))
-    }
+    private fun stamp(path: String): List<Any?> = listOf(path, "$path-wal").map(::fileStamp)
 }
+
+/** Changes whenever the file is written to: its modification time and size. */
+internal expect fun fileStamp(path: String): Any?

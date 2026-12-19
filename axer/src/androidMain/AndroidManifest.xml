@@ -18,6 +18,7 @@
             android:label="Axer"
             android:launchMode="singleTask"
             android:taskAffinity="io.github.orioneee.axer"
+            android:theme="@style/AxerActivityTheme"
             android:enableOnBackInvokedCallback="false"
             tools:targetApi="34" />
 

@@ -15,6 +15,8 @@ import io.github.orioneee.internal.domain.database.RowItem
 import io.github.orioneee.internal.domain.database.SQLiteColumnType
 import io.github.orioneee.internal.domain.database.SchemaItem
 import io.github.orioneee.internal.domain.database.Table
+import io.github.orioneee.internal.room.HostConnection
+import io.github.orioneee.internal.room.HostDatabases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -66,19 +68,19 @@ internal class RoomReader {
         val iterator = connections.entries.iterator()
         while (iterator.hasNext()) {
             val (file, connection) = iterator.next()
-            if (!fileExists(file)) {
+            if (!isAvailable(file)) {
                 runCatching { connection.close() }
                 iterator.remove()
             }
         }
         for (file in axerDriver.dbFiles) {
-            if (file in connections || !isInspectable(file) || !fileExists(file)) continue
+            if (file in connections || !isAvailable(file)) continue
             val connection = try {
                 axerDriver.openForInspection(file, SQLITE_OPEN_READWRITE or SQLITE_OPEN_FULLMUTEX)
             } catch (e: Exception) {
                 continue
             }
-            runCatching {
+            if (connection !is HostConnection) runCatching {
                 connection.execSQL("PRAGMA foreign_keys = ON")
                 connection.execSQL("PRAGMA busy_timeout = 3000")
             }
@@ -223,7 +225,9 @@ internal class RoomReader {
      * inside one) run as written; if they fail midway the app is still told about the rows that changed.
      */
     private fun runWritable(path: String, connection: SQLiteConnection, statements: List<String>): RawQueryResult {
-        val atomic = statements.size > 1 && statements.none { TRANSACTION_SENSITIVE.containsMatchIn(it) }
+        // On the app's own connection a savepoint would also roll back what the app wrote meanwhile.
+        val atomic = statements.size > 1 && connection !is HostConnection &&
+                statements.none { TRANSACTION_SENSITIVE.containsMatchIn(it) }
         if (atomic) {
             connection.execSQL("SAVEPOINT axer_script")
             val result = try {
@@ -377,6 +381,8 @@ internal class RoomReader {
         )
 
         fun displayName(file: String): String = file.substringAfterLast('/').removeSuffix(".db")
+
+        private fun isAvailable(file: String) = file in HostDatabases || isInspectable(file) && fileExists(file)
 
         private fun isInspectable(file: String) = file.isNotBlank() && !file.contains(":memory:")
 

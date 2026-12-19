@@ -1,0 +1,36 @@
+name: axer_flutter
+description: >-
+  Axer for Flutter: an on-device inspector for HTTP traffic, WebSockets, errors, logs, databases and
+  key-value storage, with a remote debugger and an MCP server for AI agents.
+# The same number as the Axer release it uses: android/build.gradle.kts reads it from here,
+# and ios/axer_flutter/Package.swift repeats it.
+version: 2.0.0-beta10
+homepage: https://github.com/orioneee/Axer
+repository: https://github.com/orioneee/Axer/tree/main/axer-flutter
+issue_tracker: https://github.com/orioneee/Axer/issues
+topics: [debugging, logging, network, inspector, mcp]
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.5.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  assets:
+    - assets/logo.png
+  plugin:
+    platforms:
+      android:
+        package: io.github.orioneee.axer_flutter
+        pluginClass: AxerFlutterPlugin
+      ios:
+        pluginClass: AxerFlutterPlugin

@@ -148,6 +148,7 @@ kotlin {
                 implementation(libs.ktor.client.okhttp)
                 implementation(libs.koin.android)
                 implementation(libs.androidx.startup.runtime)
+                implementation(libs.sqlite.framework)
 
 
             }

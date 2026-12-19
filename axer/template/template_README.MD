@@ -23,6 +23,7 @@
 - [📝 Overview](#overview)
 - [💾 Installation](#installation)
 - [🍏 Native iOS (Swift)](#-native-ios-swift)
+- [🐦 Flutter](#-flutter)
 - [🚀 Remote Debugger Support](#-remote-debugger-support)
   - [🌐 Remote Debugger in the Browser](#-remote-debugger-in-the-browser)
 - [🤖 MCP Server for AI Agents](#-mcp-server-for-ai-agents)
@@ -81,7 +82,7 @@
 
 **Axer** is a modern, multiplatform library for advanced runtime inspection and debugging in Android, iOS, JVM and Kotlin Multiplatform projects. It enables you to:
 
-- Monitor **HTTP requests** with deep inspection and redaction capabilities (Ktor, OkHttp and `URLSession` in Swift apps)
+- Monitor **HTTP requests** with deep inspection and redaction capabilities (Ktor, OkHttp, `URLSession` in Swift apps and `dart:io` in Flutter apps)
 - Record and inspect **exceptions** (both fatal and non-fatal), and customize crash handling
 - View and edit **Room databases** in real time, run custom queries, and manage multiple databases
 - Browse and edit **key-value storage** (SharedPreferences, UserDefaults, DataStore, Keychain, Keystore) with a change history
@@ -109,6 +110,8 @@ implementation("io.github.orioneee:axer-no-op:{{AXER_VERSION}}")
 It has the same API, so switching between the two is seamless.
 
 **Native iOS apps** in Swift use the Swift package: see [Native iOS (Swift)](#-native-ios-swift).
+
+**Flutter apps** use the plugin: see [Flutter](#-flutter).
 
 ---
 
@@ -239,6 +242,31 @@ removed from the code. The Axer framework itself still ships in the app. To leav
 to your release target instead and import `AxerNoOp` there: it has the same API.
 
 [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/swiftApp) is a complete example.
+
+---
+
+## 🐦 Flutter
+
+For Flutter apps on Android and iOS. You get the same UI, remote debugger and MCP server as on the other platforms.
+
+```yaml
+dependencies:
+  axer_flutter: {{AXER_VERSION}}
+```
+
+```dart
+void main() {
+  Axer.start();
+  runApp(MaterialApp(builder: (context, child) => AxerFab(child: child!), home: const HomePage()));
+}
+```
+
+This records requests (`http`, `dio`, `WebSocket`), uncaught errors, `debugPrint` output and `SharedPreferences`.
+Databases and other stores take one more line. Axer works in debug builds; in the others every call does nothing.
+
+Requirements, configuration and everything else are in the
+[plugin's README](https://github.com/orioneee/Axer/tree/main/axer-flutter).
+[`sample/flutterApp`](https://github.com/orioneee/Axer/tree/main/sample/flutterApp) is a complete example.
 
 ---
 

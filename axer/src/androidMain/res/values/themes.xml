@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Without it the activity takes the theme of the app, which may have an action bar (as in Flutter apps). -->
+    <style name="AxerActivityTheme" parent="@android:style/Theme.Material.Light.NoActionBar" />
+</resources>

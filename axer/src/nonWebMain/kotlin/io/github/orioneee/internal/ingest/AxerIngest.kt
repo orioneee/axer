@@ -1,16 +1,25 @@
 package io.github.orioneee.internal.ingest
 
+import io.github.aakira.napier.LogLevel
+import io.github.orioneee.Axer
 import io.github.orioneee.internal.domain.requests.data.SavableErrorFull
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.extentions.isValidImage
 import io.github.orioneee.internal.extentions.toBodyType
+import io.github.orioneee.internal.processors.AxerLogSaver
 import io.github.orioneee.internal.processors.ExceptionProcessor
 import io.github.orioneee.internal.processors.RecordHandle
 import io.github.orioneee.internal.processors.RequestProcessor
 import io.github.orioneee.internal.processors.SessionManager
 import io.github.orioneee.internal.processors.WebSocketProcessor
+import io.github.orioneee.internal.room.HostDatabases
 import io.github.orioneee.internal.storage.AxerSettings
+import io.github.orioneee.registerKeyValueStore
+import io.github.orioneee.runMcpServerIfNotRunning
+import io.github.orioneee.runServerIfNotRunning
+import io.github.orioneee.stopMcpServerIfRunning
+import io.github.orioneee.stopServerIfRunning
 import io.github.orioneee.tooLarge
 import io.ktor.http.ContentType
 import io.ktor.http.Url
@@ -32,8 +41,8 @@ class IngestedBody(val bytes: ByteArray?, val size: Long = bytes?.size?.toLong()
 }
 
 /**
- * Where adapters for non-Kotlin clients (the Swift package in :axer-ios) hand over what they
- * captured. Like the Ktor plugin, nothing here throws or blocks.
+ * Where adapters for non-Kotlin clients (the Swift package in :axer-ios, the Flutter plugin in
+ * axer-flutter) hand over what they captured. Like the Ktor plugin, nothing here throws or blocks.
  */
 object AxerIngest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -88,6 +97,28 @@ object AxerIngest {
             ExceptionProcessor().record({ SavableErrorFull(name, message, stackTrace) }, isFatal, time, sessionId)
         }
     }
+
+    /** [level] is the index in verbose, debug, info, warning, error, assert. */
+    fun levelAt(level: Int): LogLevel = LogLevel.entries.getOrElse(level) { LogLevel.DEBUG }
+
+    /** Only records: for lines another logger has printed. */
+    fun recordLog(level: Int, tag: String?, message: String, time: Long) =
+        AxerLogSaver().saveLog(levelAt(level), tag, null, message, time)
+
+    /** Shows a database that only the host can query. The same [name] again replaces it. */
+    fun registerDatabase(name: String, database: IngestedDatabase) = HostDatabases.register(name, database)
+
+    /** The host wrote to a database registered as [name]. */
+    fun onDatabaseChanged(name: String) = HostDatabases.onChanged(name)
+
+    /** Shows a key-value store the host keeps. It appears once [IngestedStore.update] gives its content. */
+    fun registerStore(name: String, group: String, isEditable: Boolean, writer: IngestedStoreWriter): IngestedStore =
+        IngestedStore(name, group, isEditable, writer).also { Axer.registerKeyValueStore(it) }
+
+    fun startServer(port: Int, readOnly: Boolean) = Axer.runServerIfNotRunning(scope, port, readOnly)
+    fun stopServer() = Axer.stopServerIfRunning()
+    fun startMcpServer(port: Int, readOnly: Boolean) = Axer.runMcpServerIfNotRunning(scope, port, readOnly)
+    fun stopMcpServer() = Axer.stopMcpServerIfRunning()
 }
 
 class IngestedRequest internal constructor(
@@ -130,6 +161,10 @@ class IngestedWebSocket internal constructor(
     private val recorder: io.github.orioneee.internal.processors.WebSocketRecorder,
 ) {
     fun onText(text: String, isOutgoing: Boolean) = recorder.record(recorder.captureText(isOutgoing, text))
+
+    /** For an adapter that cuts messages itself: [bytes] may be the start of a text of [totalSize] bytes. */
+    fun onText(bytes: ByteArray, totalSize: Int, isOutgoing: Boolean) =
+        recorder.record(recorder.capture(isOutgoing, isBinary = false, data = bytes, totalSize = totalSize))
 
     fun onBinary(bytes: ByteArray, totalSize: Int, isOutgoing: Boolean) =
         recorder.record(recorder.capture(isOutgoing, isBinary = true, data = bytes, totalSize = totalSize))
