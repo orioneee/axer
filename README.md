@@ -4,9 +4,11 @@
 
 # Axer
 
-**See what your app is doing: on the device, on your computer, from an AI agent.**
+**Debugger for Kotlin Multiplatform, Android, iOS, JVM and Flutter apps:<br>on the device, on your computer, over MCP**
 
 HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
+
+![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin_Multiplatform-7F52FF?logo=kotlin&logoColor=white) ![Android](https://img.shields.io/badge/Android-34A853?logo=android&logoColor=white) ![iOS](https://img.shields.io/badge/iOS-000000?logo=apple&logoColor=white) ![JVM](https://img.shields.io/badge/JVM-ED8B00?logo=openjdk&logoColor=white) ![Swift](https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white) ![Flutter](https://img.shields.io/badge/Flutter-02569B?logo=flutter&logoColor=white)
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.orioneee/axer?label=Maven%20Central&logo=kotlin&logoColor=white&color=7F52FF)](https://central.sonatype.com/artifact/io.github.orioneee/axer) [![Swift Package](https://img.shields.io/github/v/release/orioneee/axer?include_prereleases&label=Swift%20Package&logo=swift&logoColor=white&color=F05138)](#-native-ios-swift) [![pub.dev](https://img.shields.io/pub/v/axer_flutter?include_prereleases&label=pub.dev&logo=flutter&logoColor=white&color=02569B)](https://pub.dev/packages/axer_flutter) [![Build](https://github.com/orioneee/axer/actions/workflows/gradle-test.yml/badge.svg)](https://github.com/orioneee/axer/actions/workflows/gradle-test.yml) [![License](https://img.shields.io/github/license/orioneee/axer)](https://github.com/orioneee/Axer/blob/main/LICENSE)
 
@@ -37,10 +39,10 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 
 ## 🧩 Platforms
 
-| | Kotlin<br><sub>Android · iOS · JVM</sub> | Swift<br><sub>iOS</sub> | Flutter<br><sub>Android · iOS</sub> |
+| | Kotlin Multiplatform<br><sub>Android · iOS · JVM</sub> | Swift<br><sub>iOS</sub> | Flutter<br><sub>Android · iOS</sub> |
 |---|---|---|---|
-| **HTTP** | Ktor, OkHttp | `URLSession`, Alamofire | `http`, `dio`, anything on `dart:io` |
-| **WebSockets** | Ktor, OkHttp | `URLSessionWebSocketTask` | `WebSocket` |
+| **HTTP** | Ktor; OkHttp on Android and JVM | `URLSession`, Alamofire | `http`, `dio`, anything on `dart:io` |
+| **WebSockets** | Ktor; OkHttp on Android and JVM | `URLSessionWebSocketTask` | `WebSocket` |
 | **Mock rules** | ✅ | ✅ | ✅ |
 | **Crashes & errors** | ✅ | ✅ | ✅ Dart and native |
 | **Logs** | `Axer`, Napier | `Axer`, `os.Logger` | `Axer`, `debugPrint` |
@@ -50,33 +52,36 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 
 ## 🚀 Quick start
 
-[Kotlin](#kotlin) · [Swift](#-native-ios-swift) · [Flutter](#-flutter)
+[Kotlin Multiplatform and Android](#kotlin-multiplatform) · [Swift](#-native-ios-swift) · [Flutter](#-flutter)
 
-### Kotlin
+### Kotlin Multiplatform
 
 ```kotlin
-// Android
+kotlin {
+  sourceSets {
+    commonMain.dependencies {
+      implementation("io.github.orioneee:axer:2.0.0-beta11") // axer-no-op for release
+    }
+  }
+}
+
+// Android without KMP
 debugImplementation("io.github.orioneee:axer:2.0.0-beta11")
 releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-beta11")
-
-// Kotlin Multiplatform, axer-no-op for release
-implementation("io.github.orioneee:axer:2.0.0-beta11")
 ```
 
 ```kotlin
-// Ktor
+// commonMain
 val client = HttpClient { install(Axer.ktorPlugin) }
+roomBuilder.setDriver(AxerBundledSQLiteDriver.getInstance())
 
-// OkHttp
+// androidMain, iosMain, jvmMain
+Axer.installErrorHandler()
+
+// androidMain, jvmMain
 val client = OkHttpClient.Builder()
   .addInterceptor(AxerOkhttpInterceptor.Builder().build())
   .build()
-
-// Room
-builder.setDriver(AxerBundledSQLiteDriver.getInstance())
-
-// Crashes
-Axer.installErrorHandler()
 ```
 
 | Open Axer | |
@@ -171,7 +176,7 @@ let session = URLSession(configuration: configuration)
 
 </details>
 
-If the app already has a Kotlin Multiplatform framework, add Axer to it [with Gradle](#kotlin) instead.
+If the app already has a Kotlin Multiplatform framework, add Axer to it [with Gradle](#kotlin-multiplatform) instead.
 
 Sample: [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/swiftApp)
 
