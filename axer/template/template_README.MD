@@ -46,7 +46,7 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 | **Mock rules** | ✅ | ✅ | ✅ |
 | **Crashes & errors** | ✅ | ✅ | ✅ Dart and native |
 | **Logs** | `Axer`, Napier | `Axer`, `os.Logger` | `Axer`, `debugPrint` |
-| **Databases** | Room, SQLite files | Core Data, SwiftData, GRDB, SQLite files | `sqflite`, `sqlite3`, `drift` |
+| **Databases** | Room, SQLDelight, SQLite files | Core Data, SwiftData, GRDB, SQLite files | `sqflite`, `sqlite3`, `drift` |
 | **Storage** | SharedPreferences, UserDefaults, DataStore, Keystore, Keychain | UserDefaults, Keychain | SharedPreferences, Keystore, Keychain |
 | **Your own stores** | ✅ | — | ✅ |
 
@@ -328,14 +328,24 @@ Napier.base(AxerLogSaver())              // if you use Napier
 
 ### Databases
 
-Live tables, editing and SQL with suggestions.
+Live tables, editing, SQL with suggestions, CSV export and a query log grouped by transaction.
 
 ```kotlin
 // Room
 builder.setDriver(AxerBundledSQLiteDriver.getInstance())
+builder.setDriver(AndroidSQLiteDriver().withAxer())    // any SQLiteDriver
+builder.withAxer()                                     // Room without a driver, Android
+
+// SQLDelight, with the axer-sqldelight artifact
+val driver = AndroidSqliteDriver(Database.Schema, context, "app.db").withAxer()
 
 // Android and iOS: a file opened with the system's SQLite
 Axer.registerDatabase(path)
+```
+
+```kotlin
+debugImplementation("io.github.orioneee:axer-sqldelight:{{AXER_VERSION}}")
+releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:{{AXER_VERSION}}")
 ```
 
 <table>

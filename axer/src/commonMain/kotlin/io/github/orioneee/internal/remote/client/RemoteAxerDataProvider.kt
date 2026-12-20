@@ -1,5 +1,11 @@
 package io.github.orioneee.internal.remote.client
 
+import io.github.orioneee.internal.domain.database.SqlQuery
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.parameter
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
 import io.github.orioneee.internal.domain.storage.StorageChange
 import io.github.orioneee.internal.domain.storage.StorageEdit
@@ -107,6 +113,7 @@ class RemoteAxerDataProvider(
     private inline fun <reified T> webSocketFlowWithSendChannel(
         path: String,
         crossinline dataMapper: (T) -> T = { it },
+        noinline request: HttpRequestBuilder.() -> Unit = {},
     ): Pair<Flow<DataState<T>>, SendChannel<String>> {
         val sendChannel = Channel<String>(Channel.UNLIMITED)
         val flow = callbackFlow {
@@ -120,7 +127,8 @@ class RemoteAxerDataProvider(
                             method = HttpMethod.Get,
                             host = uri.host,
                             port = uri.port,
-                            path = path
+                            path = path,
+                            request = request,
                         ) {
                             val incomingFrames: ReceiveChannel<Frame> = incoming
                             val outgoingJob = launch {
@@ -380,9 +388,21 @@ class RemoteAxerDataProvider(
         }
     }
 
-    override fun getAllQueries(): Flow<DataState<String>> {
+    override fun getAllQueries(): Flow<DataState<SqlQuery>> {
         // Not webSocketFlow: it skips repeats, and the same query run twice is two queries.
-        return webSocketFlowWithSendChannel<String>("/ws/db_queries").first
+        return webSocketFlowWithSendChannel<JsonElement>("/ws/db_queries") { parameter("format", "log") }
+            .first
+            .map { state ->
+                when (state) {
+                    is DataState.Success -> DataState.Success(
+                        (state.data as? JsonPrimitive)?.let { SqlQuery(it.content) }
+                            ?: myJson.decodeFromJsonElement<SqlQuery>(state.data)
+                    )
+
+                    is DataState.Error -> DataState.Error(state.message)
+                    is DataState.Loading -> DataState.Loading()
+                }
+            }
     }
 
     override suspend fun updateCell(

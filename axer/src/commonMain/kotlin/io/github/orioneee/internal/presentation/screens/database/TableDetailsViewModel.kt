@@ -1,5 +1,8 @@
 package io.github.orioneee.internal.presentation.screens.database
 
+import io.github.orioneee.internal.utils.DataExporter
+import io.github.orioneee.internal.utils.toCsv
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.orioneee.internal.AxerDataProvider
@@ -92,6 +95,15 @@ internal class TableDetailsViewModel(
                     _itemsOnPage.value = content
                     _totalTotalItems.value = totalItems
                 }
+        }
+    }
+
+    fun exportCsv() {
+        viewModelScope.launch(Dispatchers.IO) {
+            dataProvider.executeRawQueryAndGetUpdates(file, "SELECT * FROM \"${tableName.replace("\"", "\"\"")}\"")
+                .first()
+                .onSuccess { DataExporter.exportText(it.toCsv(), "$tableName.csv") }
+                .onFailure { _message.value = it.message }
         }
     }
 

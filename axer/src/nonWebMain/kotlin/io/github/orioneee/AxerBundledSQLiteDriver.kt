@@ -3,6 +3,7 @@ package io.github.orioneee
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import io.github.orioneee.internal.domain.database.SqlQuery
 import io.github.orioneee.internal.room.AxerSQLiteConnection
 import io.github.orioneee.internal.room.InspectorOpener
 import kotlinx.coroutines.FlowPreview
@@ -33,7 +34,7 @@ class AxerBundledSQLiteDriver private constructor() : SQLiteDriver {
         registeredOpeners.value[fileName]?.open(fileName, flags) ?: driver.open(fileName, flags)
 
     /** A listener that falls behind skips to the latest queries; the others still get all of them. */
-    internal val allQueryFlow = MutableSharedFlow<String>(
+    internal val allQueryFlow = MutableSharedFlow<SqlQuery>(
         extraBufferCapacity = 1_000,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
@@ -45,15 +46,20 @@ class AxerBundledSQLiteDriver private constructor() : SQLiteDriver {
     @OptIn(FlowPreview::class)
     internal val changeDataFlow = _changeDataFlow.asSharedFlow().sample(500)
 
-    override fun open(fileName: String): SQLiteConnection {
+    override fun open(fileName: String): SQLiteConnection = connect(fileName, driver.open(fileName), opener = null)
+
+    internal fun connect(fileName: String, connection: SQLiteConnection, opener: InspectorOpener?): SQLiteConnection {
+        if (opener != null && fileName !in registeredOpeners.value) {
+            registeredOpeners.update { if (fileName in it) it else it + (fileName to opener) }
+        }
         if (fileName !in _dbFiles.value) {
             _dbFiles.update { it + fileName }
             _changeDataFlow.tryEmit(fileName)
         }
         return AxerSQLiteConnection(
-            connection = driver.open(fileName),
+            connection = connection,
             isQueryLogEnabled = { allQueryFlow.subscriptionCount.value > 0 },
-            onQuery = { sql -> allQueryFlow.tryEmit(sql) },
+            onQuery = { query -> allQueryFlow.tryEmit(query) },
             onChangeData = { _changeDataFlow.tryEmit(fileName) },
         )
     }

@@ -145,6 +145,10 @@
     <string name="requests_filter_hint">Filter by URL, host, method or status</string>
     <string name="requests_count_filtered">%1$d of %2$d</string>
     <string name="export_har">Export as HAR</string>
+    <string name="export_csv">Export as CSV</string>
+    <string name="sql_tx_commit">Committed</string>
+    <string name="sql_tx_rollback">Rolled back</string>
+    <string name="sql_tx_open">Open</string>
     <string name="copy_curl">Copy as cURL</string>
     <string name="clear_requests">Clear requests</string>
     <string name="requests_empty_title">No requests yet</string>

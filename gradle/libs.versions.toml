@@ -25,6 +25,7 @@ permissionsCompose = "0.20.1"
 room = "2.8.5"
 ksp = "2.3.16"
 sqlite = "2.7.1"
+sqldelight = "2.4.1"
 androidx-lifecycle = "2.11.0"
 navigationCompose = "2.10.0"
 
@@ -88,6 +89,7 @@ permissions-notifications = { module = "dev.icerock.moko:permissions-notificatio
 permissions = { module = "dev.icerock.moko:permissions", version.ref = "permissions" }
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 sqlite-framework = { module = "androidx.sqlite:sqlite-framework", version.ref = "sqlite" }
+sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
 
 koin-android = { module = "io.insert-koin:koin-android", version.ref = "koin" }
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }

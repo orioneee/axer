@@ -1,5 +1,6 @@
 package io.github.orioneee.internal
 
+import io.github.orioneee.internal.domain.database.SqlQuery
 import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
 import io.github.orioneee.isAxerServerRunning
 import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
@@ -257,7 +258,7 @@ internal class LocalAxerDataProvider(
     }
 
     @OptIn(FlowPreview::class)
-    override fun getAllQueries(): Flow<DataState<String>> {
+    override fun getAllQueries(): Flow<DataState<SqlQuery>> {
         return reader.axerDriver.allQueryFlow
             .map { query ->
                 DataState.Success(query)

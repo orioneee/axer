@@ -254,10 +254,11 @@ internal fun Route.databaseModule(
 
     webSocket("/ws/db_queries") {
         onAddClient(call)
+        val isStructured = call.request.queryParameters["format"] == "log"
         reader.axerDriver.allQueryFlow
             .onEach {
                 if (isEnabledDatabase.first()) {
-                    sendSerialized(it)
+                    if (isStructured) sendSerialized(it) else sendSerialized(it.sql)
                 }
             }
             .launchIn(this)

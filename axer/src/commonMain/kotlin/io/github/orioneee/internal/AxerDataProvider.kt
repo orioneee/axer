@@ -1,5 +1,6 @@
 package io.github.orioneee.internal
 
+import io.github.orioneee.internal.domain.database.SqlQuery
 import io.github.orioneee.internal.domain.storage.StorageEntry
 import io.github.orioneee.internal.domain.storage.StorageEdit
 import io.github.orioneee.internal.domain.storage.StorageChange
@@ -78,7 +79,7 @@ interface AxerDataProvider {
         tableName: String,
     ): Result<String>
 
-    fun getAllQueries(): Flow<DataState<String>>
+    fun getAllQueries(): Flow<DataState<SqlQuery>>
 
     suspend fun updateCell(file: String, tableName: String, editableItem: EditableRowItem): Result<Unit>
     suspend fun deleteRow(file: String, tableName: String, row: RowItem): Result<Unit>

@@ -2,12 +2,13 @@ package io.github.orioneee.internal.room
 
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
+import io.github.orioneee.internal.domain.database.SqlQuery
 import kotlin.concurrent.Volatile
 
 internal class AxerSQLiteConnection(
     private val connection: SQLiteConnection,
     private val isQueryLogEnabled: () -> Boolean,
-    private val onQuery: (String) -> Unit,
+    private val onQuery: (SqlQuery) -> Unit,
     private val onChangeData: () -> Unit,
 ) : SQLiteConnection {
 
@@ -17,11 +18,14 @@ internal class AxerSQLiteConnection(
 
     // Change detection and query logging happen per execution in the statement
     // (not here): Room reuses cached statements without re-preparing them.
+    private val transactions = SqlTransactionTracker()
+
     override fun prepare(sql: String): SQLiteStatement = AxerSqlStatement(
         originalStatement = connection.prepare(sql),
         sql = sql,
         isQueryLogEnabled = isQueryLogEnabled,
         onQuery = onQuery,
+        transactions = transactions,
         onWrite = { hasUnreportedChanges = true },
         onFinished = ::reportCommittedChanges,
     )

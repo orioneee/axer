@@ -92,7 +92,7 @@ internal class McpTools(
         scope.launch {
             provider.getAllQueries().collect { state ->
                 if (state is DataState.Success) journalLock.withLock {
-                    journal.addLast(Clock.System.now().toEpochMilliseconds() to state.data)
+                    journal.addLast(Clock.System.now().toEpochMilliseconds() to state.data.sql)
                     while (journal.size > MAX_JOURNAL) journal.removeFirst()
                 }
             }
