@@ -1,144 +1,100 @@
 <div align="center">
-  <picture>
-    <img width="200px" alt="Axer logo" src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logo.svg">
-  </picture>
+
+<img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logo.svg" width="120" alt="Axer logo">
+
+# Axer
+
+**See what your app is doing: on the device, on your computer, from an AI agent.**
+
+HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
+
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.orioneee/axer?label=Maven%20Central&logo=kotlin&logoColor=white&color=7F52FF)](https://central.sonatype.com/artifact/io.github.orioneee/axer) [![Swift Package](https://img.shields.io/github/v/release/orioneee/axer?include_prereleases&label=Swift%20Package&logo=swift&logoColor=white&color=F05138)](#-native-ios-swift) [![pub.dev](https://img.shields.io/pub/v/axer_flutter?include_prereleases&label=pub.dev&logo=flutter&logoColor=white&color=02569B)](https://pub.dev/packages/axer_flutter) [![Build](https://github.com/orioneee/axer/actions/workflows/gradle-test.yml/badge.svg)](https://github.com/orioneee/axer/actions/workflows/gradle-test.yml) [![License](https://img.shields.io/github/license/orioneee/axer)](https://github.com/orioneee/Axer/blob/main/LICENSE)
+
+[**Quick start**](#-quick-start) · [**Features**](#-features) · [**Remote debugger**](#-remote-debugger-support) · [**MCP**](#-mcp-server-for-ai-agents) · [**API docs**](https://orioneee.github.io/axer/-axer/io.github.orioneee/index.html) · [**Releases**](https://github.com/orioneee/Axer/releases)
+
+<br>
+
+<img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/request.png" width="92%" alt="Requests in the remote debugger">
+
 </div>
 
-# Axer Library
+<br>
 
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.orioneee/axer?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.orioneee/axer)
-[![Kotlin Docs](https://img.shields.io/badge/docs-kotlin-blue?logo=kotlin)](https://orioneee.github.io/axer/-axer/io.github.orioneee/index.html)
-![Compose Multiplatform](https://img.shields.io/badge/Compose-Multiplatform-success?logo=jetpackcompose)
-![Android](https://img.shields.io/badge/Android-✔️-green?logo=android)
-![iOS](https://img.shields.io/badge/iOS-✔️-lightgrey?logo=apple)
-[![Native iOS](https://img.shields.io/badge/Native%20iOS-✔️-F05138?logo=swift)](#-native-ios-swift)
-[![Flutter](https://img.shields.io/badge/Flutter-✔️-02569B?logo=flutter)](#-flutter)
-![JVM](https://img.shields.io/badge/JVM-✔️-yellow?logo=java)
-![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-orange?logo=kotlin)
-[![License](https://img.shields.io/github/license/orioneee/Axer)](https://github.com/orioneee/Axer/blob/main/LICENSE)
-[![Build and deploy Axer](https://github.com/orioneee/axer/actions/workflows/build-axer.yml/badge.svg?event=release)](https://github.com/orioneee/axer/actions/workflows/build-axer.yml)
-[![Kotlin Multiplatform Tests](https://github.com/orioneee/axer/actions/workflows/gradle-test.yml/badge.svg)](https://github.com/orioneee/axer/actions/workflows/gradle-test.yml)
+<table>
+  <tr>
+    <td align="center" width="25%"><b>Requests</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/requests_mobile.jpg" alt="Request list"></td>
+    <td align="center" width="25%"><b>WebSockets</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/websocket_mobile.jpg" alt="WebSocket messages"></td>
+    <td align="center" width="25%"><b>Crashes</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/exception_details_mobile.jpg" alt="Stack trace of a crash"></td>
+    <td align="center" width="25%"><b>Logs</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_mobile.jpg" alt="Logs"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Databases</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_mobile.jpg" alt="Database table"></td>
+    <td align="center"><b>Storage</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_mobile.jpg" alt="Key-value stores"></td>
+    <td align="center"><b>Change history</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_history_mobile.jpg" alt="History of storage changes"></td>
+    <td align="center"><b>Server &amp; MCP</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/server_info_mobile.jpg" alt="Server dialog"></td>
+  </tr>
+</table>
 
+## 🧩 Platforms
 
-## 📑 Summary
+| | Kotlin<br><sub>Android · iOS · JVM</sub> | Swift<br><sub>iOS</sub> | Flutter<br><sub>Android · iOS</sub> |
+|---|---|---|---|
+| **HTTP** | Ktor, OkHttp | `URLSession`, Alamofire | `http`, `dio`, anything on `dart:io` |
+| **WebSockets** | Ktor, OkHttp | `URLSessionWebSocketTask` | `WebSocket` |
+| **Mock rules** | ✅ | ✅ | ✅ |
+| **Crashes & errors** | ✅ | ✅ | ✅ Dart and native |
+| **Logs** | `Axer`, Napier | `Axer`, `os.Logger` | `Axer`, `debugPrint` |
+| **Databases** | Room, SQLite files | Core Data, SwiftData, GRDB, SQLite files | `sqflite`, `sqlite3`, `drift` |
+| **Storage** | SharedPreferences, UserDefaults, DataStore, Keystore, Keychain | UserDefaults, Keychain | SharedPreferences, Keystore, Keychain |
+| **Your own stores** | ✅ | — | ✅ |
 
-- [📝 Overview](#overview)
-- [💾 Installation](#installation)
-- [🍏 Native iOS (Swift)](#-native-ios-swift)
-- [<img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="14"> Flutter](#-flutter)
-- [🚀 Remote Debugger Support](#-remote-debugger-support)
-  - [🌐 Remote Debugger in the Browser](#-remote-debugger-in-the-browser)
-  - [🔒 Access Token](#-access-token)
-- [🤖 MCP Server for AI Agents](#-mcp-server-for-ai-agents)
-- [✨ Features & Usage](#features--usage)
-  - [🔍 HTTP Request Monitoring](#http-request-monitoring)
-  - [📋 Logger](#logger)
-  - [⚠️ Exception Handling](#exception-handling)
-  - [🗄️ Room Database Inspection](#room-database-inspection)
-  - [🔑 Key-Value Storage](#key-value-storage)
-- [⚙️ Runtime Configuration](#runtime-configuration)
-- [🔐 Permissions](#permissions)
-- [🍏 iOS Limitations](#ios-limitations)
-- [💭 Inspiration](#inspiration)
-- [📦 Dependency Versions](#-dependency-versions)
-- [💡 Tips & Extras](#-tips--extras)
-- [📄 License](#license)
+## 🚀 Quick start
 
----
+[Kotlin](#kotlin) · [Swift](#-native-ios-swift) · [Flutter](#-flutter)
 
-<div align="center">
-  <!-- Mobile: 4 in one line -->
-  <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px;">
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/requests_mobile.jpg" width="22%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/request_details_mobile.jpg" width="22%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/websocket_mobile.jpg" width="22%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/exceptions_mobile.jpg" width="22%" />
-  </div>
-  <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_mobile.jpg" width="22%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_mobile.jpg" width="22%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_mobile.jpg" width="22%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/server_info_mobile.jpg" width="22%" />
-  </div>
-
-  <!-- Screenshots: 2 per line -->
-  <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 20px;">
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/request.png" width="45%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/axer_overview.png" width="45%" />
-  </div>
-  <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_ui.png" width="45%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_list.png" width="45%" />
-  </div>
-  <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_view.png" width="45%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_query.png" width="45%" />
-  </div>
-  <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage.png" width="45%" />
-    <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_history.png" width="45%" />
-  </div>
-</div>
-
----
-
-## Overview
-
-**Axer** is a modern, multiplatform library for advanced runtime inspection and debugging in Android, iOS, JVM and Kotlin Multiplatform projects. It enables you to:
-
-- Monitor **HTTP requests** with deep inspection and redaction capabilities (Ktor, OkHttp, `URLSession` in Swift apps and `dart:io` in Flutter apps)
-- Record and inspect **exceptions** (both fatal and non-fatal), and customize crash handling
-- View and edit **Room databases** in real time, run custom queries, and manage multiple databases
-- Browse and edit **key-value storage** (SharedPreferences, UserDefaults, DataStore, Keychain, Keystore) with a change history
-- Capture and display **logs**, powered by [Napier](https://github.com/AAkira/Napier)
-- Use all these features locally or remotely via the **Remote Debugger** app
-
-Axer is inspired by [Chucker](https://github.com/ChuckerTeam/chucker), [KtorMonitor](https://github.com/CosminMihuMDC/KtorMonitor/) and [LensLogger](https://github.com/farhazulMullick/Lens-Logger), but adds multiplatform support and real-time database inspection, crashes, and logs.
-
----
-
-## Installation
-
-Add the dependencies to your project (`{{AXER_VERSION}}` is the latest version; check [Releases](https://github.com/orioneee/Axer/releases)):
+### Kotlin
 
 ```kotlin
+// Android
+debugImplementation("io.github.orioneee:axer:{{AXER_VERSION}}")
+releaseImplementation("io.github.orioneee:axer-no-op:{{AXER_VERSION}}")
+
+// Kotlin Multiplatform, axer-no-op for release
 implementation("io.github.orioneee:axer:{{AXER_VERSION}}")
 ```
 
-For production builds, use the no-op variant: it has no runtime overhead and needs no changes in your code:
-
 ```kotlin
-implementation("io.github.orioneee:axer-no-op:{{AXER_VERSION}}")
+// Ktor
+val client = HttpClient { install(Axer.ktorPlugin) }
+
+// OkHttp
+val client = OkHttpClient.Builder()
+  .addInterceptor(AxerOkhttpInterceptor.Builder().build())
+  .build()
+
+// Room
+builder.setDriver(AxerBundledSQLiteDriver.getInstance())
+
+// Crashes
+Axer.installErrorHandler()
 ```
 
-It has the same API, so switching between the two is seamless.
+| Open Axer | |
+|---|---|
+| `ContentWithAxerFab { App() }` | Floating button, Android and iOS |
+| `Axer.openAxerUI()` | From code |
+| `AxerUIEntryPoint().Screen()` | In your own screen |
+| `AxerTrayWindow()`, `AxerWindows()` | JVM tray or window |
+| Notification | Android, iOS |
 
-**Native iOS apps** in Swift use the Swift package: see [Native iOS (Swift)](#-native-ios-swift).
+Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/composeApp)
 
-**Flutter apps** use the plugin: see [Flutter](#-flutter).
+### 🍏 Native iOS (Swift)
 
----
+iOS 15 or later; simulators need an Apple silicon Mac.
 
-## 🍏 Native iOS (Swift)
-
-For apps written in Swift, with no Kotlin in the project. You get the same UI, remote debugger and MCP server
-as on the other platforms. Requires iOS 15 or later; simulators need an Apple silicon Mac.
-
-> Does the app already contain a Kotlin Multiplatform framework? Then add Axer to that framework
-> [with Gradle](#installation) and not as a package: two Kotlin frameworks can't see each other's data.
-
-### 1. Add the package
-
-In Xcode open **File → Add Package Dependencies**, paste `https://github.com/orioneee/Axer` and link the `Axer`
-product to your app. While 2.0 is in beta, choose **Exact Version** `{{AXER_VERSION}}`: Xcode's default rule picks 1.x,
-which has no package.
-
-### 2. Start it
-
-Call `Axer.start()` once, before the app creates its `URLSession`s.
-
-**SwiftUI**: `ContentWithAxerFab` adds a floating button that opens Axer. It can be dragged, and hidden with
-`showFAB: false`.
+**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `{{AXER_VERSION}}`, product
+`Axer`.
 
 ```swift
 import Axer
@@ -147,7 +103,7 @@ import SwiftUI
 @main
 struct MyApp: App {
     init() {
-        Axer.start()
+        Axer.start() // before the first URLSession
     }
 
     var body: some Scene {
@@ -158,22 +114,11 @@ struct MyApp: App {
 }
 ```
 
-**UIKit**: start it in the app delegate and open it from anywhere, for example a button in your debug menu.
+Or `Axer.open()`, `AxerView()`, `Axer.makeViewController()`.
 
-```swift
-func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-) -> Bool {
-    Axer.start()
-    return true
-}
-```
-
-`Axer.open()` shows Axer on top of the current screen, sheets included. To place the UI yourself, use `AxerView()` in
-SwiftUI or `Axer.makeViewController()` in UIKit.
-
-### 3. What is recorded
+<details>
+<summary><b>What is recorded</b></summary>
+<br>
 
 | | Without any setup | With one more line |
 |---|---|---|
@@ -183,7 +128,7 @@ SwiftUI or `Axer.makeViewController()` in UIKit.
 | **Database** | | `Axer.registerDatabase(at: url)` for Core Data, SwiftData, GRDB or any SQLite file |
 | **Storage** | Standard `UserDefaults` and suites written by the app | `Axer.registerUserDefaults(suiteName:)` for an app group; Keychain with `secureStorage` |
 
-For Core Data, register the store once it is loaded:
+Core Data, once the store is loaded:
 
 ```swift
 container.loadPersistentStores { description, _ in
@@ -192,13 +137,15 @@ container.loadPersistentStores { description, _ in
 ```
 
 Not recorded: background sessions, sessions created before `Axer.start()`, bodies of uploads of unknown length, and
-traffic that doesn't go through `URLSession` (`WKWebView`, Network.framework, gRPC).
+traffic outside `URLSession` (`WKWebView`, Network.framework, gRPC).
 
-> Xcode's debugger stops the app before Axer sees a crash. To try crash reports, launch the app from the Home Screen.
+Crashes are not caught with Xcode's debugger attached.
 
-### 4. Configure it
+</details>
 
-Every option has a default, so set only what you need:
+<details>
+<summary><b>Configuration</b></summary>
+<br>
 
 ```swift
 Axer.start(.init {
@@ -212,7 +159,7 @@ Axer.start(.init {
 })
 ```
 
-To record only the sessions you choose, turn automatic capture off. WebSockets are recorded only in automatic mode.
+Only the sessions you choose, without WebSockets:
 
 ```swift
 Axer.start(.init { $0.networkCapture = .manual })
@@ -222,529 +169,196 @@ Axer.capture(configuration) // before the session is created
 let session = URLSession(configuration: configuration)
 ```
 
-### 5. Debug from your computer
+</details>
 
-```swift
-Axer.startServer()    // remote debugger and browser, port 53214
-Axer.startMCPServer() // AI agents, port 53215
-```
+If the app already has a Kotlin Multiplatform framework, add Axer to it [with Gradle](#kotlin) instead.
 
-| App runs on | Browser | MCP |
-|---|---|---|
-| Simulator | `http://localhost:53214/` | `http://localhost:53215/mcp` |
-| iPhone on the same Wi-Fi | `http://<iPhone ip>:53214/` | `http://<iPhone ip>:53215/mcp` |
+Sample: [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/swiftApp)
 
-The [desktop debugger](#-remote-debugger-support) connects to the same address and port as the browser.
-`Axer.localAddress` returns the device's IP. Simulators share the Mac's network, so give each app its own port when
-several run at once: `Axer.startServer(port: 53300)`.
-
-Pass `readOnly: true` to forbid changes. To limit access, set an [access token](#-access-token).
-
-### 6. Release builds
-
-In Release every call is an empty function and `ContentWithAxerFab` is just your content, so nothing has to be
-removed from the code. The Axer framework itself still ships in the app. To leave it out, link the `AxerNoOp` product
-to your release target instead and import `AxerNoOp` there: it has the same API.
-
-[`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/swiftApp) is a complete example.
-
----
-
-## <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="22"> Flutter
-
-For Flutter apps on Android and iOS. You get the same UI, remote debugger and MCP server as on the other platforms.
+### <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="20"> Flutter
 
 ```yaml
 dependencies:
-  axer_flutter: {{AXER_VERSION}}
+  axer_flutter: ^{{AXER_VERSION}}
 ```
 
 ```dart
 void main() {
   Axer.start();
-  runApp(MaterialApp(builder: (context, child) => AxerFab(child: child!), home: const HomePage()));
+  runApp(MaterialApp(
+    builder: (context, child) => AxerFab(child: child!),
+    home: const HomePage(),
+  ));
 }
 ```
 
-This records requests (`http`, `dio`, `WebSocket`), uncaught errors, `debugPrint` output and `SharedPreferences`.
-Databases and other stores take one more line. Mock rules apply to the requests too.
-
-Axer works in debug builds; in the others every call does nothing. `AXER_NO_OP=1 flutter build ipa` also leaves its
-framework out of the iOS app.
-
-Requirements, configuration and everything else are in the
+Requirements, databases, stores, isolates and configuration:
 [plugin's README](https://github.com/orioneee/Axer/tree/main/axer-flutter).
-[`sample/flutterApp`](https://github.com/orioneee/Axer/tree/main/sample/flutterApp) is a complete example.
 
----
+Sample: [`sample/flutterApp`](https://github.com/orioneee/Axer/tree/main/sample/flutterApp)
 
-## 🚀 Remote Debugger Support
+## ✨ Features
 
-Axer now features **remote debugging**! You can run the Axer debugger app on your desktop, discover debuggable apps (JVM, Android or iOS) on your local network, and inspect requests, exceptions, logs, databases, and more — all remotely.
+### HTTP
 
-> ⚡️ **Download the remote debugger app in the [Releases section](https://github.com/orioneee/Axer/releases).**
+Headers, formatted JSON, images, timing, search, filters and HAR export.
 
-> **⚠️ On macOS:**  
-> If you see a warning about "unsigned" applications when launching the remote debugger, see [Opening Unsigned Applications on macOS Sequoia](https://wiki.hacks.guide/wiki/Open_unsigned_applications_on_macOS_Sequoia).
+<details>
+<summary><b>Redact, highlight and limit what is stored</b></summary>
+<br>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/orioneee/Axer/refs/heads/main/sample/screenshots/device_list.png" width="70%" />
-</p>
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/orioneee/Axer/refs/heads/main/sample/screenshots/remote_debugger_android.jpg" width="22%" />
-  &nbsp; <!-- Optional spacing -->
-  <img src="https://raw.githubusercontent.com/orioneee/Axer/refs/heads/main/sample/screenshots/no_devices_remote.jpg" width="22%" />
-</p>
-
-### Enabling Remote Debugging
-
-In your debuggable app (JVM/Android/iOS), manually start the Axer server:
+Ktor:
 
 ```kotlin
-// For example, in an Android Activity. The server runs while the scope is active:
-// pass an app-wide scope to keep it running
-Axer.runServerIfNotRunning(lifecycleScope)
+install(Axer.ktorPlugin) {
+  requestReducer = { request ->
+    request.copy(headers = request.headers.mapValues { (key, value) ->
+      if (key.equals("Authorization", ignoreCase = true)) "Bearer ***" else value
+    })
+  }
+  responseReducer = { response -> response.copy(headers = response.headers - "Set-Cookie") }
 
-// With a custom port
-Axer.runServerIfNotRunning(lifecycleScope, port = 12345)
+  // Highlighted in the request's details
+  requestImportantSelector = { request -> listOf("Authorization: ${request.headers["Authorization"] ?: "Not set"}") }
+  responseImportantSelector = { response -> listOf("status: ${response.status}") }
 
-// To stop the server from code
-Axer.stopServerIfRunning()
-```
-
-- **Only one server** can use a port on a device at a time (`53214` by default). To monitor several apps at once, give each
-  one its own port.
-
----
-
-### 🔌 Port Forwarding via ADB (for Android Devices)
-
-If your Android device is connected via ADB and you want to debug it from your PC without using the local network, you can **forward a port using ADB**:
-
-```bash
-adb forward tcp:11111 tcp:53214
-```
-
-- `11111` — port on your PC (you can choose any free port)
-- `53214` — default port used by the Axer server on the device
-
-Now, in the Axer remote debugger app, connect to `127.0.0.1` (your local PC) and specify the chosen port (`11111`).  
-
-This also works with **emulators**: just forward the port. It can be the same port on your PC, for example:
-
-```bash
-adb forward tcp:53214 tcp:53214
-```
-
-Now add the IP `127.0.0.1` and port `53214` in the Axer remote debugger.
-
----
-
-### 🌐 Remote Debugger in the Browser
-
-No app to install: while the Axer server runs, open its address in any browser on your computer:
-
-```
-http://<device ip>:53214/
-```
-
-You get the same Requests, Exceptions, Logs, Database and Storage screens as in the desktop debugger.
-The address is printed to the console when the server starts and shown in the server dialog
-(the server icon in Axer's in-app UI).
-
-- With ADB port forwarding, open `http://localhost:<pc port>/` (for example `http://localhost:53214/`
-  after `adb forward tcp:53214 tcp:53214`).
-- The UI is loaded from GitHub Pages, so the computer needs internet access.
-
----
-
-### 🔒 Access Token
-
-One token for the remote debugger and MCP servers:
-
-```kotlin
-Axer.configure {
-  accessToken = "my-secret" // letters, digits and -._~+/= ; null: no token
+  retentionPeriodInSeconds = 60 * 60
+  retentionSizeInBytes = 10 * 1024 * 1024
 }
 ```
 
-Or in the app: the server icon → **Access token**. A new token disconnects all clients.
-
-| Client | How it sends the token |
-|---|---|
-| Desktop and Android debugger | Asks for it when you open the device |
-| Browser | Login page at `http://<device ip>:53214/` |
-| AI agents, scripts | `Authorization: Bearer <token>` header |
-
-Device model, OS and app name are visible without the token.
-
----
-
-## 🤖 MCP Server for AI Agents
-
-Axer can run an [MCP](https://modelcontextprotocol.io) server (Streamable HTTP), so AI agents such as
-Claude Code can read the app's requests, WebSocket messages, exceptions, logs, databases and key-value
-stores while you work on it.
-
-Start it in your debuggable app (JVM/Android/iOS):
+OkHttp:
 
 ```kotlin
-Axer.runMcpServerIfNotRunning(lifecycleScope) // port 53215 by default, so it can run next to the remote debugger server
-
-// agents can only read: no clearing data, no editing values, SQL runs on a read-only connection
-Axer.runMcpServerIfNotRunning(lifecycleScope, readOnly = true)
-
-Axer.stopMcpServerIfRunning()
-```
-
-You can also start and stop it from the server dialog (the server icon in Axer's in-app UI), which
-shows the command to connect.
-
-Connect an agent, for example Claude Code:
-
-```bash
-claude mcp add --transport http axer http://<device ip>:53215/mcp
-```
-
-With an [access token](#-access-token):
-
-```bash
-claude mcp add --transport http axer http://<device ip>:53215/mcp --header "Authorization: Bearer <token>"
-```
-
-On an emulator, forward the port and use localhost:
-
-```bash
-adb forward tcp:53215 tcp:53215
-claude mcp add --transport http axer http://localhost:53215/mcp
-```
-
-Agents get tools to:
-
-- list and read requests, wait for a new request, read WebSocket messages and export HAR;
-- read exceptions and logs;
-- list databases, describe and read tables, run SQL;
-- read key-value stores and their change history, wait for a change;
-- set and delete key-value entries, clear requests, exceptions, logs and tables (not in `readOnly` mode).
-
----
-
-## Features & Usage
-
-### HTTP Request Monitoring
-
-Axer monitors HTTP requests and highlights important data using customizable selectors.  
-Supports **Ktor** and **OkHttp** out of the box.
-
-#### Ktor Example
-
-```kotlin
-val client = HttpClient {
-  install(DefaultRequest) {
-    contentType(ContentType.Application.Json)
-    if (!headers.contains("Authorization")) {
-      header("Authorization", "Bearer your_token_here")
-    }
+AxerOkhttpInterceptor.Builder()
+  .setRequestReducer { request ->
+    request.copy(headers = request.headers.mapValues { (key, value) ->
+      if (key.equals("Authorization", ignoreCase = true)) "Bearer ***" else value
+    })
   }
-  install(Axer.ktorPlugin) {
-    requestReducer = { request ->
-      val redactedHeaders = request.headers.mapValues { (key, value) ->
-        if (key.equals("Authorization", ignoreCase = true)) "Bearer ***" else value
-      }
-      request.copy(headers = redactedHeaders)
-    }
-    responseReducer = { response ->
-      response.copy(
-        headers = response.headers.mapValues { (key, value) ->
-          if (key.equals("Content-Type", ignoreCase = true)) "application/json" else value
-        }
-      )
-    }
-    requestImportantSelector = { request ->
-      listOf("Authorization: ${request.headers["Authorization"] ?: "Not set"}")
-    }
-    responseImportantSelector = { response ->
-      listOf("status: ${response.status}", "content-type: ${response.headers["Content-Type"]}")
-    }
-    retentionPeriodInSeconds = 60 * 60 * 1
-    retentionSizeInBytes = 10 * 1024 * 1024
-  }
-}
-```
-
-#### OkHttp Example
-
-```kotlin
-val client = OkHttpClient.Builder()
-  .addInterceptor(
-    AxerOkhttpInterceptor.Builder()
-      .setRequestReducer { request ->
-        val redactedHeaders = request.headers.mapValues { (key, value) ->
-          if (key.equals("Authorization", ignoreCase = true)) "Bearer ***" else value
-        }
-        request.copy(headers = redactedHeaders)
-      }
-      .setResponseReducer { response ->
-        response.copy(
-          headers = response.headers.mapValues { (key, value) ->
-            if (key.equals("Content-Type", ignoreCase = true)) "application/json" else value
-          }
-        )
-      }
-      .setRequestImportantSelector { request ->
-        listOf("Authorization: ${request.headers["Authorization"] ?: "Not set"}")
-      }
-      .setResponseImportantSelector { response ->
-        listOf("status: ${response.status}", "content-type: ${response.headers["Content-Type"]}")
-      }
-      .setRetentionTime(60 * 60 * 1)
-      .setRetentionSize(10 * 1024 * 1024)
-      .build()
-  )
+  .setResponseReducer { response -> response.copy(headers = response.headers - "Set-Cookie") }
+  .setRequestImportantSelector { request -> listOf("Authorization: ${request.headers["Authorization"] ?: "Not set"}") }
+  .setResponseImportantSelector { response -> listOf("status: ${response.status}") }
+  .setRetentionTime(60 * 60)
+  .setRetentionSize(10 * 1024 * 1024)
   .build()
 ```
 
-#### WebSockets
+</details>
 
-WebSocket connections show up in the request list with their status (open, closed, failed),
-message counts and lifetime; the request's **Messages** tab shows every frame as a chat timeline.
+### WebSockets
 
-**Ktor**: nothing to add. Install `WebSockets` next to `Axer.ktorPlugin` and every `webSocket { }` session is recorded:
-
-```kotlin
-val client = HttpClient {
-  install(WebSockets)
-  install(Axer.ktorPlugin)
-}
-client.webSocket("wss://echo.websocket.org") {
-  send("hello")
-  val reply = incoming.receive()
-}
-```
-
-**OkHttp**: open sockets through `Axer.okHttpWebSocketFactory(client)` instead of the client itself:
+Status, lifetime and every frame as a chat timeline: the last 2000 messages or 10 MB per connection.
 
 ```kotlin
-val sockets = Axer.okHttpWebSocketFactory(client)
-val socket = sockets.newWebSocket(Request.Builder().url("wss://echo.websocket.org").build(), listener)
+// Ktor: next to Axer.ktorPlugin
+install(WebSockets)
+
+// OkHttp
+Axer.okHttpWebSocketFactory(client).newWebSocket(request, listener)
 ```
 
-Each connection keeps its last 2000 messages (10 MB); messages larger than `maxBodySize` are cut.
+### Mock rules
 
-#### JVM Window
+From the UI, the remote debugger or MCP. Matched by method, URL (`api.example.com/users/*?page=1`) and request body text.
 
-Display the Axer UI in your JVM app:
+| Effect | What it sets |
+|---|---|
+| **Fixed response** | Status, headers, body |
+| **Edit response** | Status, headers, JSON by path (`items[*].price`), regex |
+| **Error** | Timeout, no internet |
+| **Delay** | Fixed or random, per rule or global |
+
+### Crashes and exceptions
 
 ```kotlin
-fun main() = application {
-  AxerTrayWindow()
-  ...
-}
+Axer.installErrorHandler()                  // uncaught exceptions
+Axer.recordException(Exception("Handled"))
+Axer.recordAsFatal(Exception("Fatal"))
 ```
 
-Or manually control the window:
-
-```kotlin
-fun main() = application {
-  AxerWindows()
-  ...
-}
-```
-
-#### Open the UI
-
-Open the Axer UI from code:
-
-```kotlin
-Axer.openAxerUI()
-```
-
-#### UI Integration
-
-Embed the Axer UI in your own screen:
-
-```kotlin
-AxerUIEntryPoint().Screen()
-```
-
-On Android and iOS you can also open the UI by tapping the Axer notification (**requires the [notification permission](#permissions)**).
-
----
-
-### Logger
-
-Axer logging is powered by [Napier](https://github.com/AAkira/Napier).
-
-- **Already use Napier?**  
-  Just install the Axer log saver:
-
-  ```kotlin
-  Napier.base(AxerLogSaver())
-  ```
-
-- **Don't use Napier?**  
-  Use the Axer logger directly:
-
-  ```kotlin
-  Axer.d("App", "Test debug log")
-  Axer.e("App", "Test error log")
-  Axer.i("App", "Test info log")
-  Axer.w("App", "Test warning log")
-  Axer.v("App", "Test verbose log")
-  Axer.wtf("App", "Test assert log")
-  ```
-
-  > You can also pass an exception, or `record = false` to print a message without saving it in Axer.
-
-<div style="display: flex; justify-content: center; margin-top: 20px;">
-  <table style="border-collapse: collapse; text-align: center;">
-    <tr>
-      <td>
-        <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_ide.png" alt="Logs in the IDE" width="500px" style="margin: 10px;" />
-        <div>In IDE</div>
-      </td>
-      <td>
-        <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_ui.png" alt="Logs in Axer" width="500px" style="margin: 10px;" />
-        <div>In Axer</div>
-      </td>
-    </tr>
-  </table>
-</div>
-
----
-
-### Exception Handling
-
-Axer captures fatal crashes and manually recorded exceptions.
-
-<p align="center">
-  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/exceptions_mobile.jpg" width="22%" />
-  &nbsp;
-  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/exception_details_mobile.jpg" width="22%" />
-</p>
-
-#### Fatal Crash Handling
-
-Install the error handler when the app starts:
-
-- **Android:**
-
-  ```kotlin
-  class MainActivity : ComponentActivity() {
-      override fun onCreate(savedInstanceState: Bundle?) {
-          super.onCreate(savedInstanceState)
-          Axer.installErrorHandler()
-          ...
-      }
-  }
-  ```
-
-- **JVM:**
-
-  ```kotlin
-  fun main() = application {
-      Axer.installErrorHandler()
-      ...
-  }
-  ```
-
-- **iOS:**
-
-  ```kotlin
-  fun MainViewController(): UIViewController {
-      Axer.installErrorHandler()
-      ...
-  }
-  ```
-
-On Android and JVM, customize crash handling by extending `AxerUncaughtExceptionHandler`:
+<details>
+<summary><b>Your own uncaught exception handler on Android and JVM</b></summary>
+<br>
 
 ```kotlin
 class MyUncaughtExceptionHandler : AxerUncaughtExceptionHandler() {
   override fun uncaughtException(p0: Thread, p1: Throwable) {
-    // Custom implementation
+    // ...
     super.uncaughtException(p0, p1) // records the crash in Axer
   }
 }
-...
+
 Thread.setDefaultUncaughtExceptionHandler(MyUncaughtExceptionHandler())
 ```
 
-#### Manual Exception Recording
+</details>
 
-Record exceptions manually:
+### Logs
 
 ```kotlin
-Axer.recordException(Exception("Test exception"))
-Axer.recordAsFatal(Exception("Test fatal exception"))
+Axer.d("Auth", "Logged in")              // also v, i, w, e, wtf
+Axer.e("Auth", "Login failed", exception)
+Axer.d("Auth", "Only in the console", record = false)
+
+Napier.base(AxerLogSaver())              // if you use Napier
 ```
 
----
+<div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/logs_ui.png" width="85%" alt="Logs"></div>
 
-### Room Database Inspection
+### Databases
 
-Axer supports live inspection of Room databases and custom queries, and can work with several databases at once.
-
-#### Example Configuration
+Live tables, editing and SQL with suggestions.
 
 ```kotlin
-builder
-  .setDriver(AxerBundledSQLiteDriver.getInstance())
-  .setQueryCoroutineContext(Dispatchers.IO)
-  .fallbackToDestructiveMigration(false)
-  .build()
+// Room
+builder.setDriver(AxerBundledSQLiteDriver.getInstance())
+
+// Android and iOS: a file opened with the system's SQLite
+Axer.registerDatabase(path)
 ```
 
-The only required line is the driver:
+<table>
+  <tr>
+    <td width="50%"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_view.png" alt="Table"></td>
+    <td width="50%"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_query.png" alt="SQL query"></td>
+  </tr>
+</table>
+
+### Key-value storage
+
+Values with editing, and a diff of every change since launch.
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage.png" alt="Stores"></td>
+    <td width="50%"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_history.png" alt="Change history"></td>
+  </tr>
+</table>
+
+| | Found without any setup | With `enableSecureStorageMonitor = true` |
+|---|---|---|
+| **Android** | Every SharedPreferences file | Keystore: key properties, no values |
+| **iOS** | Standard `UserDefaults` and suites written by the app | Keychain passwords |
+
+<details>
+<summary><b>DataStore, EncryptedSharedPreferences and other stores</b></summary>
+<br>
 
 ```kotlin
-.setDriver(AxerBundledSQLiteDriver.getInstance())
-```
-
----
-
-### Key-Value Storage
-
-The **Storage** tab lists the app's key-value stores, lets you edit, add and delete values (Boolean
-values toggle in place), and records every change since app start as a diff (−old / +new), per store
-or for all stores at once. It works in the app, in the remote debugger and over MCP.
-
-<p align="center">
-  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_prefs_mobile.jpg" width="22%" />
-  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_history_mobile.jpg" width="22%" />
-  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_datastore_mobile.jpg" width="22%" />
-  <img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_keystore_mobile.jpg" width="22%" />
-</p>
-
-Found without any setup:
-
-| Platform | Stores |
-|----------|--------|
-| Android  | Every SharedPreferences file (`shared_prefs/*.xml`); Android Keystore keys* |
-| iOS      | Standard `UserDefaults` and suites written by the app; Keychain passwords* |
-
-\* Secure stores are off by default: turn them on with `enableSecureStorageMonitor = true`.
-Keystore keys can't be read, even by the app, so Axer lists their properties (algorithm, size,
-purposes, StrongBox/TEE, user authentication) and can delete them. Keychain items behind Face ID are
-shown locked and read only when you tap **Reveal**.
-
-Register anything else:
-
-```kotlin
-// Jetpack DataStore (Preferences), with the axer-datastore artifact
+// Preferences DataStore, with the axer-datastore artifact
 Axer.registerDataStore("settings", context.dataStore)
 
-// EncryptedSharedPreferences: the file only holds ciphertext, register the instance to see values
+// EncryptedSharedPreferences
 Axer.registerSharedPreferences("secure_prefs", encryptedPrefs)
 
-// java.util.prefs on desktop (it is shared by every Java app, so nothing is found by itself)
+// java.util.prefs on desktop
 Axer.registerPreferences("Settings", Preferences.userRoot().node("com/example/app"))
 
-// A UserDefaults suite before its first write, or one shared through an app group
+// UserDefaults app group
 Axer.registerUserDefaults("group.com.example.shared")
 
-// Anything else: MMKV, an in-memory cache, your own wrapper
+// MMKV, an in-memory cache, your own wrapper
 Axer.registerKeyValueStore(object : AxerKeyValueStore {
   override val name = "Session cache"
   override val entries: Flow<Map<String, Any?>> = cache.state
@@ -753,21 +367,77 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 })
 ```
 
-DataStore support lives in its own artifact so `axer` does not pull DataStore into your app:
-
 ```kotlin
-implementation("io.github.orioneee:axer-datastore:{{AXER_VERSION}}")
-// release builds
-implementation("io.github.orioneee:axer-datastore-no-op:{{AXER_VERSION}}")
+debugImplementation("io.github.orioneee:axer-datastore:{{AXER_VERSION}}")
+releaseImplementation("io.github.orioneee:axer-datastore-no-op:{{AXER_VERSION}}")
 ```
 
-Only Preferences DataStore can be shown: a Proto DataStore's schema is known only to the app.
+</details>
 
----
+## 💻 Remote debugger support
 
-## Runtime Configuration
+<div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/device_list.png" width="60%" alt="Devices on the network and over ADB"></div>
 
-Turn monitors on and off at runtime. All of them are on by default, except secure storage:
+From the server icon in Axer's UI or from code:
+
+| | Debugger and browser, port `53214` | AI agents, port `53215` |
+|---|---|---|
+| **Kotlin** | `Axer.runServerIfNotRunning(scope)` | `Axer.runMcpServerIfNotRunning(scope)` |
+| **Swift** | `Axer.startServer()` | `Axer.startMCPServer()` |
+| **Flutter** | `Axer.startServer()` | `Axer.startMcpServer()` |
+
+Options: `port`, `readOnly`. On iOS the servers run only in the foreground.
+
+**macOS, Windows, Linux, Android:** [Releases](https://github.com/orioneee/Axer/releases)
+([unsigned app on macOS](https://wiki.hacks.guide/wiki/Open_unsigned_applications_on_macOS_Sequoia))
+
+**Browser:**
+
+| App runs on | Address |
+|---|---|
+| Phone or tablet | `http://<device ip>:53214/` |
+| iOS simulator, desktop | `http://localhost:53214/` |
+| Android emulator or USB | `http://localhost:53214/` after `adb forward tcp:53214 tcp:53214` |
+
+### 🔒 Access token
+
+For both servers:
+
+```kotlin
+Axer.configure {
+  accessToken = "my-secret" // letters, digits and -._~+/= ; null: no token
+}
+```
+
+Or in the server dialog. Agents and scripts send it as `Authorization: Bearer <token>`. Device model, OS and app name are
+visible without it.
+
+## 🤖 MCP server for AI agents
+
+[MCP](https://modelcontextprotocol.io) over Streamable HTTP.
+
+```bash
+claude mcp add --transport http axer http://<device ip>:53215/mcp
+
+# with an access token
+claude mcp add --transport http axer http://<device ip>:53215/mcp --header "Authorization: Bearer <token>"
+
+# Android emulator or USB
+adb forward tcp:53215 tcp:53215
+claude mcp add --transport http axer http://localhost:53215/mcp
+```
+
+| | Read | Change |
+|---|---|---|
+| **Requests** | List, details, WebSocket messages, HAR, wait for a new one | Clear |
+| **Mocks** | List rules | Add, change, delete, switch on and off, delay |
+| **Exceptions, logs** | List, details | Clear |
+| **Databases** | Tables, schema, rows, recent SQL, `SELECT` | Any SQL, clear a table |
+| **Storage** | Values, change history, wait for a change | Set, delete |
+
+## 🔧 Configuration
+
+Defaults:
 
 ```kotlin
 Axer.configure {
@@ -776,43 +446,32 @@ Axer.configure {
   enableLogMonitor = true
   enableDatabaseMonitor = true
   enableStorageMonitor = true
-  enableSecureStorageMonitor = false // Keychain / Android Keystore
+  enableSecureStorageMonitor = false // Keychain, Android Keystore
+  isSendNotification = true
+  appName = null                     // name in the debugger and MCP
 }
 ```
 
----
+### Permissions
 
-## Permissions
-
-**Android.** Axer's manifest already declares both permissions (`axer-no-op` declares neither). Axer asks for the
-missing ones when its UI opens as a separate screen: from the notification or with `Axer.openAxerUI()`.
-
-| Permission | Asked on | Without it |
+| | Android | iOS |
 |---|---|---|
-| `POST_NOTIFICATIONS` | Android 13+, target SDK 33+ | No Axer notifications. Not asked with `isSendNotification = false` |
-| `ACCESS_LOCAL_NETWORK` | Android 17+, target SDK 37+ | The remote debugger, browser and MCP clients can't connect over Wi-Fi; [ADB port forwarding](#-port-forwarding-via-adb-for-android-devices) still works |
+| **Notifications** | `POST_NOTIFICATIONS`, 13+ with target SDK 33+ | Flutter only, otherwise `UNUserNotificationCenter` in your app |
+| **Debugger and MCP over Wi-Fi** | `ACCESS_LOCAL_NETWORK`, 17+ with target SDK 37+ | Not needed |
 
-If you embed `AxerUIEntryPoint().Screen()` in your own screen, request them yourself.
+Requested when Axer opens; with `AxerUIEntryPoint().Screen()` by your app.
 
-**iOS.** Notifications need permission, which your app requests with `UNUserNotificationCenter`; the
-[Flutter plugin](#-flutter) requests it when Axer opens. The Axer server needs no local network permission.
+### Release builds
 
----
+| | How to turn Axer off |
+|---|---|
+| **Kotlin** | `axer-no-op` |
+| **Swift** | Empty calls; without the framework: the `AxerNoOp` product |
+| **Flutter** | Empty calls; on iOS without the framework: `AXER_NO_OP=1 flutter build ipa` |
 
-## iOS Limitations
-
-- The remote debugger and MCP servers run only while the app is in the foreground; they start again when it returns.
-
----
-
-## Inspiration
-
-Axer is a lightweight debugging library for Kotlin Multiplatform, Android, iOS, Flutter and JVM apps.  
-It's inspired by [Chucker](https://github.com/ChuckerTeam/chucker), [KtorMonitor](https://github.com/CosminMihuMDC/KtorMonitor/) and [LensLogger](https://github.com/farhazulMullick/Lens-Logger), with added multiplatform support and Room database inspection.
-
----
-
-## 📦 Dependency Versions
+<details>
+<summary><b>Dependency versions</b></summary>
+<br>
 
 | Dependency            | Version                             |
 |-----------------------|-------------------------------------|
@@ -831,16 +490,18 @@ It's inspired by [Chucker](https://github.com/ChuckerTeam/chucker), [KtorMonitor
 | Navigation Compose    | {{NAVIGATION_COMPOSE_VERSION}}      |
 | minSdk                | {{MIN_SDK}}                         |
 
----
-
-## 💡 Tips & Extras
-
-- For the latest desktop remote debugger, **check [Releases](https://github.com/orioneee/Axer/releases)**.
-- You can mix and match all features or use only what you need.
-- The API is intentionally minimal and consistent across platforms.
+</details>
 
 ---
 
-## License
+<div align="center">
 
-Apache License 2.0.
+[Contributing](https://github.com/orioneee/Axer/blob/main/CONTRIBUTING.md) ·
+[Report a bug](https://github.com/orioneee/Axer/issues) ·
+[Apache License 2.0](https://github.com/orioneee/Axer/blob/main/LICENSE)
+
+Inspired by [Chucker](https://github.com/ChuckerTeam/chucker),
+[KtorMonitor](https://github.com/CosminMihuMDC/KtorMonitor/) and
+[LensLogger](https://github.com/farhazulMullick/Lens-Logger)
+
+</div>
