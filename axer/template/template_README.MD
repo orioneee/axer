@@ -273,6 +273,7 @@ From the UI, the remote debugger or MCP. Matched by method, URL (`api.example.co
 |---|---|
 | **Fixed response** | Status, headers, body |
 | **Edit response** | Status, headers, JSON by path (`items[*].price`), regex |
+| **Redirect** | Another host or path: `api.example.com/v1/*` → `https://staging.example.com/v2/*` |
 | **Error** | Timeout, no internet |
 | **Delay** | Fixed or random, per rule or global |
 

@@ -37,6 +37,13 @@ internal fun MockPlan.answer(chain: Interceptor.Chain, onProblem: (String) -> Un
     return when (val action = action) {
         null -> chain.proceed(request)
         is MockAction.Edit -> action.applyTo(chain.proceed(request), onProblem)
+        is MockAction.Redirect -> if (chain.connection() != null) {
+            // Already connected to the original host.
+            onProblem("Redirect needs addInterceptor, not addNetworkInterceptor")
+            chain.proceed(request)
+        } else {
+            chain.proceed(request.newBuilder().url(target ?: request.url.toString()).removeHeader("Host").build())
+        }
         is MockAction.Fail -> throw when (action.error) {
             MockError.TIMEOUT -> SocketTimeoutException("timeout")
             MockError.NO_INTERNET -> noInternetException(request.url.host)

@@ -67,7 +67,8 @@ class AxerHttpClient extends BaseClient {
       unawaited(request.finalize().drain<void>());
       return _MockedResponse(answer, Stream.value(answer.body ?? const []), request);
     }
-    final response = await _inner.send(request);
+    final target = mock.target;
+    final response = await _inner.send(target == null ? request : _RedirectedRequest(request, target));
     if (!mock.editsResponse) return response;
     final (answer, body) = await mock.edit(
       response.stream,
@@ -79,6 +80,34 @@ class AxerHttpClient extends BaseClient {
 
   @override
   void close() => _inner.close();
+}
+
+/// [_inner] on its way to another URL.
+class _RedirectedRequest extends BaseRequest implements Abortable {
+  _RedirectedRequest(this._inner, Uri url) : _body = _inner.finalize(), super(_inner.method, url) {
+    // A multipart request has its content type only once it is finalized.
+    headers.addAll(_inner.headers);
+    headers.removeWhere((name, _) => name.toLowerCase() == 'host');
+    contentLength = _inner.contentLength;
+    followRedirects = _inner.followRedirects;
+    maxRedirects = _inner.maxRedirects;
+    persistentConnection = _inner.persistentConnection;
+  }
+
+  final BaseRequest _inner;
+  final ByteStream _body;
+
+  @override
+  Future<void>? get abortTrigger => switch (_inner) {
+    Abortable(:final abortTrigger) => abortTrigger,
+    _ => null,
+  };
+
+  @override
+  ByteStream finalize() {
+    super.finalize();
+    return _body;
+  }
 }
 
 class _TappedResponse extends StreamedResponse implements BaseResponseWithUrl {

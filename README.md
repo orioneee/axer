@@ -60,14 +60,14 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 kotlin {
   sourceSets {
     commonMain.dependencies {
-      implementation("io.github.orioneee:axer:2.0.0-beta11") // axer-no-op for release
+      implementation("io.github.orioneee:axer:2.0.0-rc1") // axer-no-op for release
     }
   }
 }
 
 // Android without KMP
-debugImplementation("io.github.orioneee:axer:2.0.0-beta11")
-releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-beta11")
+debugImplementation("io.github.orioneee:axer:2.0.0-rc1")
+releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-rc1")
 ```
 
 ```kotlin
@@ -100,7 +100,7 @@ Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/
 
 iOS 15 or later; simulators need an Apple silicon Mac.
 
-**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-beta11`, product
+**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-rc1`, product
 `Axer`.
 
 ```swift
@@ -186,7 +186,7 @@ Sample: [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/sw
 
 ```yaml
 dependencies:
-  axer_flutter: ^2.0.0-beta11
+  axer_flutter: ^2.0.0-rc1
 ```
 
 ```dart
@@ -273,6 +273,7 @@ From the UI, the remote debugger or MCP. Matched by method, URL (`api.example.co
 |---|---|
 | **Fixed response** | Status, headers, body |
 | **Edit response** | Status, headers, JSON by path (`items[*].price`), regex |
+| **Redirect** | Another host or path: `api.example.com/v1/*` → `https://staging.example.com/v2/*` |
 | **Error** | Timeout, no internet |
 | **Delay** | Fixed or random, per rule or global |
 
@@ -387,8 +388,8 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-datastore:2.0.0-beta11")
-releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-beta11")
+debugImplementation("io.github.orioneee:axer-datastore:2.0.0-rc1")
+releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-rc1")
 ```
 
 </details>

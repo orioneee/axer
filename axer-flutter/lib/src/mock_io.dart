@@ -58,7 +58,10 @@ void copyRequest(HttpClientRequest from, HttpClientRequest to, Iterable<String> 
   for (final name in defaults) {
     if (from.headers[name] == null) to.headers.removeAll(name);
   }
-  from.headers.forEach((name, values) => to.headers.set(name, values, preserveHeaderCase: true));
+  final isSameHost = from.uri.authority == to.uri.authority;
+  from.headers.forEach((name, values) {
+    if (isSameHost || name != HttpHeaders.hostHeader) to.headers.set(name, values, preserveHeaderCase: true);
+  });
   to
     ..followRedirects = from.followRedirects
     ..maxRedirects = from.maxRedirects

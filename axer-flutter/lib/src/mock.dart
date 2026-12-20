@@ -23,6 +23,12 @@ final class Mock {
   MockError? get error =>
       _plan['isTimeout'] == true ? MockError.timeout : (_plan['isNoInternet'] == true ? MockError.noInternet : null);
 
+  /// The URL to call instead of the request's own.
+  late final Uri? target = switch (_plan['target']) {
+    final String target => Uri.tryParse(target),
+    _ => null,
+  };
+
   /// The response, when the server is not to be called.
   late final MockAnswer? answer = switch (_plan['answer']) {
     final Map<Object?, Object?> answer => MockAnswer(answer),

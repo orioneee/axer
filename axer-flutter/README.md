@@ -65,8 +65,8 @@ Not recorded: web views, and traffic on raw sockets such as gRPC. `print` is not
 
 ### Mock rules
 
-Rules made in Axer (a response of your own, an edited one, an error, a delay) apply to the same requests, also to those
-that `shouldRecord` leaves out. WebSockets are left alone, except that a rule with an error also stops their handshake.
+Rules made in Axer (a response of your own, an edited one, a redirect to another URL, an error, a delay) apply to the
+same requests, also to those that `shouldRecord` leaves out. WebSockets are left alone, except that a rule with an error also stops their handshake.
 
 ### Databases
 

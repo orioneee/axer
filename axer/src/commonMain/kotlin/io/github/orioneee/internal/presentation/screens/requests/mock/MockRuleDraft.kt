@@ -16,7 +16,7 @@ import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.presentation.components.json.prettyJson
 import kotlin.random.Random
 
-internal enum class MockKind { RESPOND, EDIT, FAIL }
+internal enum class MockKind { RESPOND, EDIT, REDIRECT, FAIL }
 
 internal enum class EditKind { JSON_SET, JSON_REMOVE, REGEX }
 
@@ -42,6 +42,7 @@ internal data class MockRuleDraft(
     val newHeaders: String = "",
     val edits: List<BodyEditDraft> = listOf(BodyEditDraft()),
     val error: MockError = MockError.TIMEOUT,
+    val target: String = "",
 ) {
     /** Throws [MockException] for what can't be saved. */
     fun toRule(): MockRule {
@@ -67,6 +68,7 @@ internal data class MockRuleDraft(
                         }
                     },
                 )
+                MockKind.REDIRECT -> MockAction.Redirect(target.trim())
                 MockKind.FAIL -> MockAction.Fail(error)
             },
         )
@@ -106,6 +108,7 @@ internal data class MockRuleDraft(
                         }
                     }.ifEmpty { listOf(BodyEditDraft()) },
                 )
+                is MockAction.Redirect -> draft.copy(kind = MockKind.REDIRECT, target = action.url)
                 is MockAction.Fail -> draft.copy(kind = MockKind.FAIL, error = action.error)
             }
         }

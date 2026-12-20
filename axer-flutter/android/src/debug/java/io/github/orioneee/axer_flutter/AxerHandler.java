@@ -212,6 +212,7 @@ public final class AxerHandler implements MethodChannel.MethodCallHandler {
         reply.put("isTimeout", mock.isTimeout());
         reply.put("isNoInternet", mock.isNoInternet());
         reply.put("editsResponse", mock.getEditsResponse());
+        reply.put("target", mock.getTarget());
         if (mock.getAnswer() != null) reply.put("answer", describe(mock.getAnswer()));
         return reply;
     }

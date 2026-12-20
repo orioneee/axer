@@ -131,6 +131,11 @@ final class AxerURLProtocol: URLProtocol, @unchecked Sendable {
                 let info = [NSURLErrorFailingURLErrorKey: request.url as Any]
                 didComplete(URLError(mock.isTimeout ? .timedOut : .notConnectedToInternet, userInfo: info))
             } else {
+                var request = request
+                if let target = mock.target.flatMap(URL.init(string:)) {
+                    request.url = target
+                    request.setValue(nil, forHTTPHeaderField: "Host")
+                }
                 forward(request, through: forwarding)
             }
         }

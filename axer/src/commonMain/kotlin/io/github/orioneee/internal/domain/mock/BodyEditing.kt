@@ -65,6 +65,7 @@ fun MockRule.problem(): String? {
         is MockAction.Respond -> action.status to action.headers
         is MockAction.Edit -> action.status to action.headers
         is MockAction.Fail -> null to emptyList()
+        is MockAction.Redirect -> return UrlPattern(url).redirectProblem(action.url)
     }
     // 1xx is not a final answer: clients keep waiting for one.
     if (status != null && status !in 200..599) return INVALID_STATUS

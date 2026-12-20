@@ -25,6 +25,9 @@ class IngestedMock internal constructor(internal val plan: MockPlan) {
     val isTimeout: Boolean get() = error == MockError.TIMEOUT
     val isNoInternet: Boolean get() = error == MockError.NO_INTERNET
 
+    /** The URL to call instead of the request's own. */
+    val target: String? get() = plan.target
+
     /** The answer, when the server is not to be called. */
     val answer: IngestedAnswer? = (plan.action as? MockAction.Respond)?.let { respond ->
         val headers = respond.headers.withoutBodyHeaders().filter { it.value.isNotEmpty() }

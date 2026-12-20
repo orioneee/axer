@@ -49,6 +49,7 @@ import io.github.orioneee.axer.generated.resources.mock_headers
 import io.github.orioneee.axer.generated.resources.mock_headers_hint
 import io.github.orioneee.axer.generated.resources.mock_kind_edit
 import io.github.orioneee.axer.generated.resources.mock_kind_fail
+import io.github.orioneee.axer.generated.resources.mock_kind_redirect
 import io.github.orioneee.axer.generated.resources.mock_kind_respond
 import io.github.orioneee.axer.generated.resources.mock_method
 import io.github.orioneee.axer.generated.resources.mock_name
@@ -58,6 +59,8 @@ import io.github.orioneee.axer.generated.resources.mock_optional
 import io.github.orioneee.axer.generated.resources.mock_path_hint
 import io.github.orioneee.axer.generated.resources.mock_preview
 import io.github.orioneee.axer.generated.resources.mock_preview_none
+import io.github.orioneee.axer.generated.resources.mock_redirect_hint
+import io.github.orioneee.axer.generated.resources.mock_redirect_to
 import io.github.orioneee.axer.generated.resources.mock_remove_change
 import io.github.orioneee.axer.generated.resources.mock_status
 import io.github.orioneee.axer.generated.resources.mock_status_hint
@@ -145,14 +148,19 @@ internal fun MockRuleScreen(ruleId: String?, requestId: Long?, onClose: () -> Un
                 options = listOf(
                     stringResource(Res.string.mock_kind_respond),
                     stringResource(Res.string.mock_kind_edit),
+                    stringResource(Res.string.mock_kind_redirect),
                     stringResource(Res.string.mock_kind_fail),
                 ),
                 selectedIndex = draft.kind.ordinal,
                 onSelect = { index -> edit { it.copy(kind = MockKind.entries[index]) } },
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
             )
             when (draft.kind) {
                 MockKind.RESPOND -> FixedResponse(draft, body, edit)
                 MockKind.EDIT -> EditedResponse(draft, edit, preview)
+                MockKind.REDIRECT -> Field(stringResource(Res.string.mock_redirect_to), stringResource(Res.string.mock_redirect_hint)) {
+                    AxerCodeField(draft.target, { text -> edit { it.copy(target = text) } }, singleLine = true, placeholder = "https://staging.example.com")
+                }
                 MockKind.FAIL -> Tokens(
                     options = listOf(stringResource(Res.string.mock_error_timeout), stringResource(Res.string.mock_error_offline)),
                     selected = draft.error.ordinal,

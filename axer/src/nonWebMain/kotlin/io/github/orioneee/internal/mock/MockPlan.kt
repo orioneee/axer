@@ -4,14 +4,18 @@ import io.github.orioneee.internal.domain.mock.MockAction
 import io.github.orioneee.internal.domain.mock.MockEffect
 import io.github.orioneee.internal.domain.mock.MockMark
 import io.github.orioneee.internal.domain.mock.MockRule
+import io.github.orioneee.internal.domain.mock.UrlPattern
 import io.github.orioneee.internal.extentions.hostAndPort
 import io.github.orioneee.internal.storage.AxerSettings
 import io.ktor.http.Url
 import kotlin.random.Random
 
 /** What to do with one request: wait [delayMs], then follow [action] (null: only the wait). */
-class MockPlan internal constructor(rule: MockRule?, val delayMs: Long) {
+class MockPlan internal constructor(rule: MockRule?, val delayMs: Long, scheme: String, host: String, path: String) {
     val action: MockAction? = rule?.action?.takeUnless { it is MockAction.Edit && it.isEmpty }
+
+    /** The address to call instead of the request's own. */
+    val target: String? = (action as? MockAction.Redirect)?.let { UrlPattern(rule?.url.orEmpty()).redirect(it.url, scheme, host, path) }
 
     val mark = MockMark(
         rule = rule?.title,
@@ -21,8 +25,10 @@ class MockPlan internal constructor(rule: MockRule?, val delayMs: Long) {
             is MockAction.Edit -> MockEffect.EDITED
             is MockAction.Respond -> MockEffect.REPLACED
             is MockAction.Fail -> MockEffect.FAILED
+            is MockAction.Redirect -> MockEffect.REDIRECTED
         },
         delayMs = delayMs,
+        target = target,
     )
 }
 
@@ -46,19 +52,19 @@ object Mocks {
      * Null when the request is to be left alone. [host] has its port unless it is the default one,
      * [path] its query. Never throws.
      */
-    fun plan(method: String, host: String, path: String, body: () -> ByteArray?): MockPlan? = guarded {
+    fun plan(method: String, scheme: String, host: String, path: String, body: () -> ByteArray?): MockPlan? = guarded {
         if (!isOn) return@guarded null
         val config = MockStore.config.value
         val text by lazy { body()?.decodeToString() }
         val rule = config.enabledRules.firstOrNull { rule -> rule.matches(method, host, path) { text } }
         // A rule's own delay wins, so a rule with 0 ms spares its requests from the common one.
         val delay = rule?.delay ?: config.settings.delay
-        val plan = MockPlan(rule, delay?.let { Random.nextLong(it.minMs, it.maxMs + 1) } ?: 0)
+        val plan = MockPlan(rule, delay?.let { Random.nextLong(it.minMs, it.maxMs + 1) } ?: 0, scheme, host, path)
         plan.takeUnless { it.action == null && it.delayMs == 0L }
     }
 
     fun plan(method: String, url: Url, body: () -> ByteArray?): MockPlan? =
-        plan(method, url.hostAndPort(), url.encodedPathAndQuery, body)
+        plan(method, url.protocol.name, url.hostAndPort(), url.encodedPathAndQuery, body)
 
     private inline fun <T> guarded(block: () -> T): T? = try {
         block()

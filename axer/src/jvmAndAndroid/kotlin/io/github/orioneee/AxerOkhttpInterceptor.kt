@@ -177,7 +177,7 @@ class AxerOkhttpInterceptor private constructor(
 
     private fun planMock(request: okhttp3.Request): MockPlan? {
         if (request.header("Upgrade").equals("websocket", ignoreCase = true)) return null
-        return Mocks.plan(request.method, request.url.hostAndPort(), request.url.pathAndQuery()) {
+        return Mocks.plan(request.method, request.url.scheme, request.url.hostAndPort(), request.url.pathAndQuery()) {
             request.body?.takeIf { !it.isOneShot() && !it.isDuplex() && it.contentLength() <= maxBodySize }
                 ?.let(::copyOf)?.takeIf { it.total <= maxBodySize }?.captured?.readByteArray()
         }

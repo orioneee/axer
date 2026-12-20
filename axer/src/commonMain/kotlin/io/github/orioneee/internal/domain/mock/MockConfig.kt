@@ -83,6 +83,11 @@ sealed interface MockAction {
     @Serializable
     @SerialName("fail")
     data class Fail(val error: MockError = MockError.TIMEOUT) : MockAction
+
+    /** Calls another address instead; see [UrlPattern.redirect]. */
+    @Serializable
+    @SerialName("redirect")
+    data class Redirect(val url: String) : MockAction
 }
 
 @Serializable
@@ -119,10 +124,12 @@ data class MockMark(
     val delayMs: Long,
     /** Why the response was left as the server sent it. */
     val problem: String? = null,
+    /** Where the request went instead. */
+    val target: String? = null,
 )
 
 @Serializable
-enum class MockEffect { DELAYED, EDITED, REPLACED, FAILED }
+enum class MockEffect { DELAYED, EDITED, REPLACED, FAILED, REDIRECTED }
 
 /** For readers outside the UI: HAR files and AI agents. */
 fun MockMark.describe(): String = buildList {
@@ -133,6 +140,7 @@ fun MockMark.describe(): String = buildList {
         MockEffect.EDITED -> add("Edited by Axer")
         MockEffect.REPLACED -> add("Mocked by Axer, server not called")
         MockEffect.FAILED -> add("Failed by Axer, server not called")
+        MockEffect.REDIRECTED -> add("Redirected by Axer to $target")
     }
     if (delayMs > 0) add("delayed by $delayMs ms")
     if (rule != null) add("rule \"$rule\" ($ruleId)")

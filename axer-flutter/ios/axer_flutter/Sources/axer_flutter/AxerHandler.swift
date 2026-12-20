@@ -136,6 +136,7 @@ final class AxerHandler: @unchecked Sendable {
             "delay": mock.delayMillis, "isTimeout": mock.isTimeout, "isNoInternet": mock.isNoInternet,
             "editsResponse": mock.editsResponse,
         ]
+        reply["target"] = mock.target
         if let answer = mock.answer { reply["answer"] = describe(answer) }
         return reply
     }

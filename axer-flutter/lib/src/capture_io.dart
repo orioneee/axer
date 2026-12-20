@@ -62,13 +62,13 @@ final class CapturingHttpClient implements HttpClient {
         await Future<void>.delayed(mock!.delay);
         throw mockException(error, url);
       }
-      if (mock != null && (mock.needsBody || mock.answer != null)) {
+      if (mock != null && (mock.needsBody || mock.answer != null || mock.target != null)) {
         return _CapturingRequest(
           await openNowhere(method, url, userAgent: userAgent),
           _recorder,
           isRecorded,
           mock,
-          open,
+          (target) => target == null ? open() : _inner.openUrl(method, target),
         );
       }
       return _CapturingRequest(await open(), _recorder, isRecorded, mock);
@@ -182,7 +182,7 @@ final class _CapturingRequest implements HttpClientRequest {
   RequestRecord? _record;
 
   /// Opens the real request. Set while [_inner] leads nowhere, because a mock rule may answer itself.
-  Future<HttpClientRequest> Function()? _open;
+  Future<HttpClientRequest> Function(Uri? target)? _open;
   final List<String> _defaults;
   final _held = BytesBuilder();
 
@@ -232,7 +232,7 @@ final class _CapturingRequest implements HttpClientRequest {
     await _unlessAborted(Future<void>.delayed(mock.delay));
     if (mock.error case final error?) throw mockException(error, uri);
     if (mock.answer case final answer?) return MockedResponse.create(answer, Stream.value(answer.body ?? Uint8List(0)));
-    final response = await _forward();
+    final response = await _forward(mock.target);
     if (!mock.editsResponse) return response;
     final (answer, body) = await _unlessAborted(
       mock.edit(response, response.headers.value(HttpHeaders.contentTypeHeader), response.contentLength),
@@ -242,9 +242,9 @@ final class _CapturingRequest implements HttpClientRequest {
 
   Future<T> _unlessAborted<T>(Future<T> future) => Future.any([future, _aborted.future]);
 
-  Future<HttpClientResponse> _forward() async {
+  Future<HttpClientResponse> _forward([Uri? target]) async {
     if (_open case final open?) {
-      final opening = open();
+      final opening = open(target);
       opening.then((request) {
         if (_aborted.isCompleted) request.abort();
       }).ignore();
@@ -278,7 +278,7 @@ final class _CapturingRequest implements HttpClientRequest {
     _body.add(data);
     if (_open == null) {
       _inner.add(data);
-    } else if (_mock!.needsBody) {
+    } else if (_mock!.needsBody || _mock.target != null) {
       _held.add(data);
     }
   }

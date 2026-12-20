@@ -25,8 +25,10 @@ import io.ktor.http.HeadersBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpProtocolVersion
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.contentLength
 import io.ktor.http.headers
+import io.ktor.http.takeFrom
 import io.ktor.util.date.GMTDate
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.InternalAPI
@@ -51,6 +53,11 @@ internal suspend fun MockPlan.answer(
         null -> proceed()
         is MockAction.Respond -> action.toCall(client, request)
         is MockAction.Edit -> action.applyTo(proceed(), onProblem)
+        is MockAction.Redirect -> {
+            target?.let { request.url.takeFrom(Url(it)) }
+            request.headers.remove(HttpHeaders.Host)
+            proceed()
+        }
         is MockAction.Fail -> throw when (action.error) {
             MockError.TIMEOUT -> HttpRequestTimeoutException(request)
             MockError.NO_INTERNET -> noInternetException(request.url.host)

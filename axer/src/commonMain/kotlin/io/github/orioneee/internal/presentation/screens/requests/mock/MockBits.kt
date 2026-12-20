@@ -29,6 +29,7 @@ import io.github.orioneee.axer.generated.resources.mock_note_delay
 import io.github.orioneee.axer.generated.resources.mock_note_edited
 import io.github.orioneee.axer.generated.resources.mock_note_failed
 import io.github.orioneee.axer.generated.resources.mock_note_problem
+import io.github.orioneee.axer.generated.resources.mock_note_redirected
 import io.github.orioneee.axer.generated.resources.mock_note_replaced
 import io.github.orioneee.axer.generated.resources.mock_turn_off
 import io.github.orioneee.internal.domain.mock.MockConfig
@@ -68,6 +69,7 @@ internal fun MockNote(mark: MockMark, onClick: (() -> Unit)?) {
         MockEffect.EDITED -> stringResource(Res.string.mock_note_edited)
         MockEffect.REPLACED -> stringResource(Res.string.mock_note_replaced)
         MockEffect.FAILED -> stringResource(Res.string.mock_note_failed)
+        MockEffect.REDIRECTED -> stringResource(Res.string.mock_note_redirected)
     }
     val problem = mark.problem
     Strip(onClick) {
@@ -80,6 +82,7 @@ internal fun MockNote(mark: MockMark, onClick: (() -> Unit)?) {
                 style = AxerDesign.type.label,
                 color = if (problem == null) colors.ink else colors.danger,
             )
+            if (problem == null) mark.target?.let { Text("→ $it", style = AxerDesign.type.code, color = colors.inkMuted) }
             (problem ?: mark.rule)?.let {
                 Text(it, style = AxerDesign.type.meta, color = colors.inkMuted)
             }

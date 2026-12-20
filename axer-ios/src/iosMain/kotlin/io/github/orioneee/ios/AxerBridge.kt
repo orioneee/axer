@@ -165,6 +165,9 @@ class BridgeMock internal constructor(internal val mock: IngestedMock) {
     val isTimeout: Boolean get() = mock.isTimeout
     val isNoInternet: Boolean get() = mock.isNoInternet
 
+    /** The URL to call instead of the request's own. */
+    val target: String? get() = mock.target
+
     /** The answer, when the server is not to be called. */
     val response: BridgeResponse? get() = mock.answer?.let { it.appliedTo(status = 200, headers = emptyMap()) }
 

@@ -279,6 +279,7 @@
     <string name="mock_note_edited">Edited</string>
     <string name="mock_note_replaced">Mocked</string>
     <string name="mock_note_failed">Failed by mock</string>
+    <string name="mock_note_redirected">Redirected</string>
     <string name="mock_note_problem">Mock not applied</string>
     <string name="mock_enabled">Mocking</string>
     <string name="mock_delay_all">Global delay</string>
@@ -307,6 +308,9 @@
     <string name="mock_delay">Delay</string>
     <string name="mock_kind_respond">Fixed response</string>
     <string name="mock_kind_edit">Edit response</string>
+    <string name="mock_kind_redirect">Redirect</string>
+    <string name="mock_redirect_to">Redirect to</string>
+    <string name="mock_redirect_hint">https://host = same path · host/v2/* = * from URL</string>
     <string name="mock_kind_fail">Error</string>
     <string name="mock_status">Status</string>
     <string name="mock_status_hint">Unchanged</string>

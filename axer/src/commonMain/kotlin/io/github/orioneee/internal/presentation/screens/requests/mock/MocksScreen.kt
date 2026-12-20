@@ -205,6 +205,7 @@ private fun MockRule.summary(): String {
         is MockAction.Fail -> listOf(
             stringResource(if (action.error == MockError.TIMEOUT) Res.string.mock_error_timeout else Res.string.mock_error_offline)
         )
+        is MockAction.Redirect -> listOf("→ ${action.url}")
         is MockAction.Edit -> listOfNotNull(
             action.status?.let { stringResource(Res.string.mock_status_becomes, it) },
             if (action.headers.isNotEmpty()) stringResource(Res.string.mock_headers) else null,

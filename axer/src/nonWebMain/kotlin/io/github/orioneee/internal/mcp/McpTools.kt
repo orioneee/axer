@@ -278,7 +278,7 @@ internal class McpTools(
 
         if (!readOnly) {
             add(Tool("save_mock_rule", "Add or change a mock rule",
-                "Makes the app's matching HTTP requests get a fixed response, an edited server response, an error or a delay. A new rule goes on top; with id, the whole rule is replaced. Saving an enabled rule turns mocking on. Rules survive app restarts: delete_mock_rule when done.",
+                "Makes the app's matching HTTP requests get a fixed response, an edited server response, an error or a delay, or go to another URL. A new rule goes on top; with id, the whole rule is replaced. Saving an enabled rule turns mocking on. Rules survive app restarts: delete_mock_rule when done.",
                 listOf(
                     Param("id", "string", "Rule to replace, from list_mocks. Omit to add one."),
                     Param("name", "string", "What the rule is for."),
@@ -286,8 +286,8 @@ internal class McpTools(
                     Param("method", "string", "HTTP method. Default: any."),
                     Param("url", "string", "host/path, where * is any text. Start with / for any host; add ?name=value to require query parameters. Default: every request."),
                     Param("body_contains", "string", "Text the request body must contain, e.g. a GraphQL operation name."),
-                    Param("action", "string", "respond: answer with status, headers and body without calling the server. edit: call the server and apply status, headers, json_set, json_remove and regex to its response; with none of them the rule only delays. timeout, no_internet: fail the request.",
-                        required = true, enum = listOf("respond", "edit", "timeout", "no_internet")),
+                    Param("action", "string", "respond: answer with status, headers and body without calling the server. edit: call the server and apply status, headers, json_set, json_remove and regex to its response; with none of them the rule only delays. timeout, no_internet: fail the request. redirect: call redirect_to instead.",
+                        required = true, enum = listOf("respond", "edit", "timeout", "no_internet", "redirect")),
                     Param("status", "integer", "Response status. Default: 200 for respond, the server's for edit."),
                     Param("headers", "array", "\"Name: value\" strings. For edit, an empty value removes the header.", itemsType = "string"),
                     Param("body", "string", "Response body for respond."),
@@ -295,6 +295,7 @@ internal class McpTools(
                     Param("json_remove", "array", "Paths to remove.", itemsType = "string"),
                     Param("regex", "string", "Pattern to replace in the response body, after the JSON changes."),
                     Param("replacement", "string", "What regex matches become; $1 is a group. Default: nothing."),
+                    Param("redirect_to", "string", "For redirect. https://host:port keeps the path; host/path or /path replaces it, and each * there is the text of a * in url, counted from the end. The query is kept unless given."),
                     Param("delay_ms", "integer", "Delay before the response."),
                     Param("max_delay_ms", "integer", "With delay_ms, makes the delay random between the two."),
                 ), readOnly = false, destructive = true) { saveMockRule(it) })
@@ -448,7 +449,8 @@ internal class McpTools(
             )
             "timeout" -> MockAction.Fail(MockError.TIMEOUT)
             "no_internet" -> MockAction.Fail(MockError.NO_INTERNET)
-            else -> throw ToolFailure("action must be respond, edit, timeout or no_internet, not $name")
+            "redirect" -> MockAction.Redirect(args.requireString("redirect_to"))
+            else -> throw ToolFailure("action must be respond, edit, timeout, no_internet or redirect, not $name")
         }
         val id = args.string("id")
         if (id != null && MockStore.config.value.rules.none { it.id == id }) throw ToolFailure("No mock rule with id $id. Omit id to add a rule.")
