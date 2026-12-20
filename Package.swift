@@ -3,8 +3,8 @@ import Foundation
 import PackageDescription
 
 // Placeholders: .github/workflows/publish-swift-package.yml fills both in, in the release tag only.
-let coreURL = "https://github.com/orioneee/Axer/releases/download/v0.0.0/AxerCore.xcframework.zip"
-let coreChecksum = "0000000000000000000000000000000000000000000000000000000000000000"
+let coreURL = "https://github.com/orioneee/axer/releases/download/2.0.0-rc1/AxerCore.xcframework.zip"
+let coreChecksum = "3ad92813ac2deaa42fe962cadfcf772d585bf2a55996a25b6586b5a327bc0d96"
 
 // A framework built in this checkout wins over the released one:
 // ./gradlew :axer-ios:assembleAxerCoreReleaseXCFramework (or Debug, which links faster)
