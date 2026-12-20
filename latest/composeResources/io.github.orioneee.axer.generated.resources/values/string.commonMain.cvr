@@ -32,6 +32,7 @@ string|clear_table_confirm_title|Q2xlYXIgJTEkcz8=
 string|clear_table|Q2xlYXIgdGFibGU=
 string|clear|Q2xlYXI=
 string|close|Q2xvc2U=
+string|copy_curl|Q29weSBhcyBjVVJM
 string|copy_stack_trace|Q29weSBzdGFjayB0cmFjZQ==
 string|copy_value|Q29weSB2YWx1ZQ==
 string|copy|Q29weQ==
@@ -110,6 +111,7 @@ string|mock_headers_hint|RW1wdHkgdmFsdWUgPSByZW1vdmU=
 string|mock_headers|SGVhZGVycw==
 string|mock_kind_edit|RWRpdCByZXNwb25zZQ==
 string|mock_kind_fail|RXJyb3I=
+string|mock_kind_redirect|UmVkaXJlY3Q=
 string|mock_kind_respond|Rml4ZWQgcmVzcG9uc2U=
 string|mock_method|TWV0aG9k
 string|mock_name|TmFtZQ==
@@ -119,11 +121,14 @@ string|mock_note_delay|RGVsYXllZA==
 string|mock_note_edited|RWRpdGVk
 string|mock_note_failed|RmFpbGVkIGJ5IG1vY2s=
 string|mock_note_problem|TW9jayBub3QgYXBwbGllZA==
+string|mock_note_redirected|UmVkaXJlY3RlZA==
 string|mock_note_replaced|TW9ja2Vk
 string|mock_optional|T3B0aW9uYWw=
 string|mock_path_hint|dXNlci5uYW1lIMK3IGl0ZW1zWzBdLnByaWNlIMK3IGl0ZW1zWypdLnByaWNl
 string|mock_preview_none|Tm8gcmVjb3JkZWQgcmVzcG9uc2U=
 string|mock_preview|UHJldmlldw==
+string|mock_redirect_hint|aHR0cHM6Ly9ob3N0ID0gc2FtZSBwYXRoIMK3IGhvc3QvdjIvKiA9ICogZnJvbSBVUkw=
+string|mock_redirect_to|UmVkaXJlY3QgdG8=
 string|mock_remove_change|UmVtb3Zl
 string|mock_rules_order|Zmlyc3QgbWF0Y2g=
 string|mock_rules|UnVsZXM=
