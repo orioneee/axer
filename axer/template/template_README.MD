@@ -32,7 +32,7 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
   <tr>
     <td align="center"><b>Databases</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_mobile.jpg" alt="Database table"></td>
     <td align="center"><b>Storage</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_mobile.jpg" alt="Key-value stores"></td>
-    <td align="center"><b>Change history</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_history_mobile.jpg" alt="History of storage changes"></td>
+    <td align="center"><b>Mocks</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mocks_mobile.jpg" alt="Mocked and delayed requests"></td>
     <td align="center"><b>Server &amp; MCP</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/server_info_mobile.jpg" alt="Server dialog"></td>
   </tr>
 </table>
@@ -91,6 +91,8 @@ val client = OkHttpClient.Builder()
 | `AxerUIEntryPoint().Screen()` | In your own screen |
 | `AxerTrayWindow()`, `AxerWindows()` | JVM tray or window |
 | Notification | Android, iOS |
+
+<div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/fab_mobile.jpg" width="25%" alt="Floating button in the sample app"></div>
 
 Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/composeApp)
 
@@ -274,6 +276,18 @@ From the UI, the remote debugger or MCP. Matched by method, URL (`api.example.co
 | **Error** | Timeout, no internet |
 | **Delay** | Fixed or random, per rule or global |
 
+<div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mocks.png" width="85%" alt="Mock rules and the global delay"></div>
+
+<br>
+
+<table>
+  <tr>
+    <td align="center" width="33%"><b>Fixed response</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_fixed_mobile.jpg" alt="Rule with a fixed response"></td>
+    <td align="center" width="33%"><b>Edit response</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_edit_mobile.jpg" alt="Rule that edits a response, with a preview"></td>
+    <td align="center" width="33%"><b>Edited request</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_details_mobile.jpg" alt="Details of a request changed by a rule"></td>
+  </tr>
+</table>
+
 ### Crashes and exceptions
 
 ```kotlin
@@ -405,6 +419,8 @@ Options: `port`, `readOnly`. On iOS the servers run only in the foreground.
 | Android emulator or USB | `http://localhost:53214/` after `adb forward tcp:53214 tcp:53214` |
 
 ### 🔒 Access token
+
+<div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/access_token.png" width="60%" alt="The debugger asks for the token"></div>
 
 For both servers:
 
