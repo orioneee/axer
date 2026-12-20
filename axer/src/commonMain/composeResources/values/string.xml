@@ -145,6 +145,7 @@
     <string name="requests_filter_hint">Filter by URL, host, method or status</string>
     <string name="requests_count_filtered">%1$d of %2$d</string>
     <string name="export_har">Export as HAR</string>
+    <string name="copy_curl">Copy as cURL</string>
     <string name="clear_requests">Clear requests</string>
     <string name="requests_empty_title">No requests yet</string>
     <string name="requests_empty_body">Requests show up here as soon as your app sends them. Make sure Axer is added to your HTTP client:</string>

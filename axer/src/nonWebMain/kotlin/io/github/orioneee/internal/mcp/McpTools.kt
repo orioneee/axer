@@ -36,7 +36,10 @@ import io.github.orioneee.internal.remote.server.getDeviceData
 import io.github.orioneee.internal.room.AxerDatabase
 import io.github.orioneee.internal.storage.AxerSettings
 import io.github.orioneee.internal.utils.AxerLock
+import io.github.orioneee.internal.utils.CURL_BODY_FILE
 import io.github.orioneee.internal.utils.HarFile
+import io.github.orioneee.internal.utils.isRequestBodyMissing
+import io.github.orioneee.internal.utils.toCurl
 import io.github.orioneee.internal.utils.toHarFile
 import io.github.orioneee.internal.utils.withLock
 import kotlinx.coroutines.CancellationException
@@ -165,6 +168,15 @@ internal class McpTools(
                 Param("offset", "integer", "Start at this character."),
                 Param("full", "boolean", "Return the whole document."),
             )) { exportHar(it) })
+        add(Tool("export_curl", "Export cURL",
+            "One HTTP request as a curl command for a POSIX shell, sliced like bodies. Auth and cookie headers are hidden unless show_secrets=true.",
+            listOf(
+                Param("id", "integer", "Request id from list_requests.", required = true),
+                Param("show_secrets", "boolean", "Put the real Authorization, Cookie and API key headers in the command."),
+                Param("max_chars", "integer", "Characters per call, default 20000."),
+                Param("offset", "integer", "Start at this character."),
+                Param("full", "boolean", "Return the whole command."),
+            )) { exportCurl(it) })
 
         // Exceptions
         add(Tool("list_exceptions", "List exceptions",
@@ -923,6 +935,26 @@ internal class McpTools(
         val selected = if (ids == null) all else all.filter { it.id in ids }
         val json = PRETTY.encodeToString(HarFile.serializer(), selected.toHarFile())
         return done(slice.render("HAR", "${selected.size} entries", json).trimEnd())
+    }
+
+    private suspend fun exportCurl(args: McpArgs): List<JsonObject> {
+        val id = args.requireLong("id")
+        val slice = Slice(
+            offset = args.int("offset", 0, 0),
+            max = args.int("max_chars", 20_000, 1),
+            full = args.bool("full", false),
+            nextHint = "export_curl with offset=%d, or full=true for the rest",
+        )
+        val t = provider.getRequestById(id).awaitData() ?: throw ToolFailure("No request with id $id")
+        if (t.isWebSocket) throw ToolFailure("#$id is a WebSocket, curl is only for HTTP requests")
+        val hidden = if (args.bool("show_secrets", false)) emptySet()
+        else t.requestHeaders.keys.filter { it.lowercase() in SECRET_HEADERS }.toSet()
+        val command = t.copy(requestHeaders = t.requestHeaders.mapValues { (key, value) -> if (key in hidden) "<hidden>" else value }).toCurl()
+        return done(buildString {
+            append(slice.render("cURL", "#$id", command))
+            if (hidden.isNotEmpty()) appendLine("[Hidden: ${hidden.joinToString()}. Pass show_secrets=true for a command that works.]")
+            if (t.isRequestBodyMissing) appendLine("[The request body was not captured: put it in a file named $CURL_BODY_FILE.]")
+        }.trimEnd())
     }
 
     // endregion

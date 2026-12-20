@@ -3,10 +3,12 @@ package io.github.orioneee.internal.room
 import androidx.sqlite.SQLiteStatement
 
 private val WRITE_PREFIXES = listOf("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER")
+private val WRITE_AFTER_WITH = Regex("\\b(INSERT|UPDATE|DELETE|REPLACE)\\b", RegexOption.IGNORE_CASE)
 
 internal fun String.isWriteStatement(): Boolean {
     val head = trimStart().take(7).uppercase()
-    return WRITE_PREFIXES.any { head.startsWith(it) }
+    return WRITE_PREFIXES.any { head.startsWith(it) } ||
+            head.startsWith("WITH") && WRITE_AFTER_WITH.containsMatchIn(this)
 }
 
 private object BoundNull
@@ -25,7 +27,9 @@ internal class AxerSqlStatement(
     private val sql: String,
     private val isQueryLogEnabled: () -> Boolean,
     private val onQuery: (String) -> Unit,
-    private val onChangeData: (String) -> Unit,
+    private val onWrite: () -> Unit,
+    /** The execution is over: outside a transaction its changes are committed. */
+    private val onFinished: () -> Unit,
 ) : SQLiteStatement by originalStatement {
     private val isWrite = sql.isWriteStatement()
     private val bindings = HashMap<Int, Any>()
@@ -64,15 +68,26 @@ internal class AxerSqlStatement(
     override fun reset() {
         originalStatement.reset()
         executionReported = false
+        onFinished()
+    }
+
+    override fun close() {
+        originalStatement.close()
+        onFinished()
     }
 
     override fun step(): Boolean {
-        val hasRow = originalStatement.step()
-        if (!executionReported) {
-            executionReported = true
-            if (isWrite) onChangeData(sql)
-            if (isQueryLogEnabled()) onQuery(render())
+        val hasRow = try {
+            originalStatement.step()
+        } finally {
+            // A failed statement is reported too.
+            if (!executionReported) {
+                executionReported = true
+                if (isWrite) onWrite()
+                if (isQueryLogEnabled()) onQuery(render())
+            }
         }
+        if (!hasRow) onFinished()
         return hasRow
     }
 

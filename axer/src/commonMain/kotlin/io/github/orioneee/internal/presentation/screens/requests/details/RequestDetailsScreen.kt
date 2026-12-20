@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import io.github.orioneee.LocalAxerDataProvider
 import io.github.orioneee.axer.generated.resources.Res
+import io.github.orioneee.axer.generated.resources.copy_curl
 import io.github.orioneee.axer.generated.resources.developer_mark_this_as_important
 import io.github.orioneee.axer.generated.resources.har
 import io.github.orioneee.axer.generated.resources.important
@@ -79,6 +81,7 @@ import io.github.orioneee.internal.presentation.components.MultiplatformAlertDia
 import io.github.orioneee.internal.presentation.components.ScreenLayout
 import io.github.orioneee.internal.presentation.components.canSwipePage
 import io.github.orioneee.internal.utils.DataExporter
+import io.github.orioneee.internal.utils.toCurl
 import io.github.orioneee.internal.utils.toHarFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -311,6 +314,19 @@ internal class RequestDetailsScreen {
                             }
                         },
                     )
+                    if (!isWebSocket) {
+                        AxerIconButton(
+                            icon = Icons.Outlined.Terminal,
+                            label = stringResource(Res.string.copy_curl),
+                            onClick = {
+                                val snapshot = request ?: return@AxerIconButton
+                                scope.launch {
+                                    val text = kotlinx.coroutines.withContext(Dispatchers.Default) { snapshot.toCurl() }
+                                    clipboardManager.setText(AnnotatedString(text))
+                                }
+                            },
+                        )
+                    }
                     AxerIconButton(
                         icon = Icons.Outlined.FileDownload,
                         label = stringResource(Res.string.export_har),

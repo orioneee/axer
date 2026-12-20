@@ -61,6 +61,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -165,7 +166,7 @@ class RemoteAxerDataProvider(
                 job.cancel()
                 sendChannel.close()
             }
-        }.distinctUntilChanged()
+        }.buffer(Channel.UNLIMITED)
 
         return Pair(flow, sendChannel)
     }
@@ -178,7 +179,7 @@ class RemoteAxerDataProvider(
     ): Flow<DataState<T>> = webSocketFlowWithSendChannel(
         path = path,
         dataMapper = dataMapper
-    ).first
+    ).first.distinctUntilChanged()
 
     private inline fun <reified T : Any> webSocketUpdatesFlow(
         path: String,
@@ -188,7 +189,7 @@ class RemoteAxerDataProvider(
         val currentState = LinkedHashMap<Long, T>()
 
         val data = webSocketFlowWithSendChannel<UpdatesData<T>>(path)
-        val mapped = data.first.map { state ->
+        val mapped = data.first.distinctUntilChanged().map { state ->
             when (state) {
                 is DataState.Loading -> DataState.Loading()
                 is DataState.Error -> DataState.Error(state.message)
@@ -380,7 +381,8 @@ class RemoteAxerDataProvider(
     }
 
     override fun getAllQueries(): Flow<DataState<String>> {
-        return webSocketFlow("/ws/db_queries")
+        // Not webSocketFlow: it skips repeats, and the same query run twice is two queries.
+        return webSocketFlowWithSendChannel<String>("/ws/db_queries").first
     }
 
     override suspend fun updateCell(

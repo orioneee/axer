@@ -32,9 +32,10 @@ class AxerBundledSQLiteDriver private constructor() : SQLiteDriver {
     internal fun openForInspection(fileName: String, flags: Int): SQLiteConnection =
         registeredOpeners.value[fileName]?.open(fileName, flags) ?: driver.open(fileName, flags)
 
+    /** A listener that falls behind skips to the latest queries; the others still get all of them. */
     internal val allQueryFlow = MutableSharedFlow<String>(
-        extraBufferCapacity = 500,
-        onBufferOverflow = BufferOverflow.DROP_LATEST
+        extraBufferCapacity = 1_000,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     internal val _changeDataFlow = MutableSharedFlow<String>(
         extraBufferCapacity = 1,
@@ -53,7 +54,7 @@ class AxerBundledSQLiteDriver private constructor() : SQLiteDriver {
             connection = driver.open(fileName),
             isQueryLogEnabled = { allQueryFlow.subscriptionCount.value > 0 },
             onQuery = { sql -> allQueryFlow.tryEmit(sql) },
-            onChangeData = { sql -> _changeDataFlow.tryEmit(sql) },
+            onChangeData = { _changeDataFlow.tryEmit(fileName) },
         )
     }
 
