@@ -49,6 +49,7 @@ import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.logger.formateAsTime
 import io.github.orioneee.internal.presentation.components.AxerLogoDialog
 import io.github.orioneee.internal.presentation.components.LoadingDialog
+import io.github.orioneee.internal.presentation.components.FollowTop
 import io.github.orioneee.internal.presentation.components.PlatformVerticalScrollBar
 import io.github.orioneee.internal.presentation.components.ScreenLayout
 import io.github.orioneee.internal.presentation.components.ServerRunStatus
@@ -237,6 +238,7 @@ internal class ExceptionsList {
                 return@ScreenLayout
             }
             val listState = rememberLazyListState()
+            listState.FollowTop(filtered.firstOrNull()?.id)
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,

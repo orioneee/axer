@@ -29,7 +29,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +63,7 @@ import io.github.orioneee.internal.domain.storage.StorageChange
 import io.github.orioneee.internal.domain.storage.StorageEdit
 import io.github.orioneee.internal.domain.storage.StorageEntry
 import io.github.orioneee.internal.domain.storage.StorageValueType
+import io.github.orioneee.internal.presentation.components.FollowTop
 import io.github.orioneee.internal.presentation.components.PlatformVerticalScrollBar
 import io.github.orioneee.internal.presentation.components.ScreenLayout
 import io.github.orioneee.internal.presentation.design.AxerBackButton
@@ -314,18 +314,7 @@ private fun HistoryList(changes: List<StorageChange>, showStore: Boolean) {
     }
     val newestFirst = remember(changes) { changes.asReversed() }
     val listState = rememberLazyListState()
-    val newestId = newestFirst.first().id
-    var shownNewestId by remember { mutableStateOf(newestId) }
-    LaunchedEffect(newestId) {
-        // The list keeps its first visible item in place when changes are added above it.
-        // Follow the new ones only if that item was the newest one, fully shown: the list was
-        // at the top, not scrolled down by the reader.
-        val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-        val wasAtTop = first == null ||
-                (first.key == shownNewestId && listState.firstVisibleItemScrollOffset == 0)
-        shownNewestId = newestId
-        if (wasAtTop) listState.scrollToItem(0)
-    }
+    listState.FollowTop(newestFirst.first().id)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             items(newestFirst, key = { it.id }) {

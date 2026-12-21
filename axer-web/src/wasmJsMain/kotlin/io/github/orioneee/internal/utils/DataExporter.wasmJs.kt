@@ -1,7 +1,7 @@
 package io.github.orioneee.internal.utils
 
+import kotlinx.coroutines.flow.Flow
 import io.github.orioneee.internal.domain.logs.LogLine
-import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import kotlin.time.Clock
 
 internal actual object DataExporter {
@@ -19,9 +19,9 @@ internal actual object DataExporter {
         downloadTextFile(HarJson.encodeToString(HarFile.serializer(), har), "har_${now()}.har")
     }
 
-    actual fun exportHarStreaming(transactions: List<TransactionFull>) {
+    actual suspend fun exportHarStreaming(requests: Flow<HarSource>) {
         val sb = StringBuilder()
-        streamHarJson(transactions) { chunk -> sb.append(chunk) }
+        streamHarJson(requests) { chunk -> sb.append(chunk) }
         downloadTextFile(sb.toString(), "har_${now()}.har")
     }
 }

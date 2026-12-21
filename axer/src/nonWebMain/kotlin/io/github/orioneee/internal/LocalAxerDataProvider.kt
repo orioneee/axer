@@ -34,6 +34,7 @@ import io.github.orioneee.internal.room.AxerDatabase
 import io.github.orioneee.internal.storage.AxerSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import io.github.orioneee.internal.utils.HarSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -62,13 +63,15 @@ internal class LocalAxerDataProvider(
             emit(DataState.Loading())
         }
 
-    override suspend fun getDataForExportAsHar(): Result<List<TransactionFull>> =
-        Result.success(requestDao.getAllSync())
+    override fun getDataForExportAsHar(): Flow<HarSource> = flow {
+        for (id in requestDao.getAllIds()) {
+            val request = requestDao.getByIdSync(id) ?: continue
+            emit(HarSource(request, if (request.isWebSocket) webSocketDao.getMessagesSync(id) else null))
+        }
+    }
 
     override fun getRequestById(id: Long): Flow<DataState<TransactionFull?>> =
         requestDao.getById(id)
-            // Room re-emits on any write to the table; only real changes of this row matter.
-            .distinctUntilChanged()
             .map {
             val state: DataState<TransactionFull?> = DataState.Success(it)
             state
@@ -89,9 +92,7 @@ internal class LocalAxerDataProvider(
 
     override suspend fun markAsViewed(id: Long): Result<Unit> {
         try {
-            val request = requestDao.getByIdSync(id)
-            if (request != null) {
-                requestDao.updateViewed(id, true)
+            if (requestDao.updateViewed(id, true) > 0) {
                 return Result.success(Unit)
             } else {
                 return Result.failure(IllegalArgumentException("Request with id $id not found"))

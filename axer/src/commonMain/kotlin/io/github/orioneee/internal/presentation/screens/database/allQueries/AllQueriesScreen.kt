@@ -53,6 +53,7 @@ import io.github.orioneee.axer.generated.resources.queries_no_matches_title
 import io.github.orioneee.axer.generated.resources.requests_count_filtered
 import io.github.orioneee.axer.generated.resources.requests_no_matches_body
 import io.github.orioneee.axer.generated.resources.resume
+import io.github.orioneee.internal.presentation.components.FollowTop
 import io.github.orioneee.internal.presentation.components.PlatformVerticalScrollBar
 import io.github.orioneee.internal.presentation.components.ScreenLayout
 import io.github.orioneee.internal.presentation.design.AxerBackButton
@@ -148,6 +149,7 @@ internal class AllQueriesScreen {
                 return@ScreenLayout
             }
             val listState = rememberLazyListState()
+            listState.FollowTop(items.firstOrNull()?.key)
             Box(Modifier.fillMaxSize()) {
                 SelectionContainer {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {

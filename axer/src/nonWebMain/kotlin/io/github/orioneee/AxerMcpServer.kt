@@ -38,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -54,6 +55,7 @@ internal val axerMcpStatus = _mcpStatus.asStateFlow()
 
 private var mcpJob: Job? = null
 private val mcpLock = AxerLock()
+private var lastMcpJob: Job? = null
 
 /**
  * Starts an MCP server (Model Context Protocol, Streamable HTTP) so AI agents can read this app's
@@ -75,7 +77,10 @@ fun Axer.runMcpServerIfNotRunning(
 ) {
     mcpLock.withLock {
         if (mcpJob?.isActive == true) return
+        val previous = lastMcpJob
         val job = scope.launch(Dispatchers.IO) {
+            previous?.join()
+            val owner = currentCoroutineContext()[Job]
             var tools: McpTools? = null
             try {
                 if (isPortInUse(port)) {
@@ -97,7 +102,9 @@ fun Axer.runMcpServerIfNotRunning(
                         }) { mcpModule(protocol) }
                         try {
                             engine.start(wait = false)
-                            _mcpStatus.value = AxerServerStatus.Started(port)
+                            mcpLock.withLock {
+                                if (mcpJob === owner) _mcpStatus.value = AxerServerStatus.Started(port)
+                            }
                             if (sendInfoMessages && !isAnnounced) {
                                 isAnnounced = true
                                 runCatching {
@@ -120,14 +127,19 @@ fun Axer.runMcpServerIfNotRunning(
                 e.printStackTrace()
                 runCatching { serverNotify(getString(Res.string.mcp_server_failed, e.message ?: "unknown error")) }
             } finally {
-                _mcpStatus.value = AxerServerStatus.Stopped
                 runCatching { tools?.release() }
             }
         }
         mcpJob = job
+        lastMcpJob = job
         job.invokeOnCompletion {
-            mcpLock.withLock { if (mcpJob === job) mcpJob = null }
-            _mcpStatus.value = AxerServerStatus.Stopped
+            mcpLock.withLock {
+                if (lastMcpJob === job) lastMcpJob = null
+                if (mcpJob === job) {
+                    mcpJob = null
+                    _mcpStatus.value = AxerServerStatus.Stopped
+                }
+            }
         }
     }
 }

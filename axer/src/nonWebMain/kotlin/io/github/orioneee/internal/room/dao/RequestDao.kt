@@ -8,6 +8,8 @@ import io.github.orioneee.internal.domain.requests.TrimItem
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -28,18 +30,15 @@ private const val SHORT_SOURCE =
 @Dao
 internal interface RequestDao {
     @Query("SELECT * FROM Transactions ORDER BY sendTime DESC")
-    fun getAll(): Flow<List<TransactionFull>>
-
-    @Query("SELECT * FROM Transactions ORDER BY sendTime DESC")
     suspend fun getAllSync(): List<TransactionFull>
 
     @Query(
-        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE ORDER BY sendTime DESC"
+        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE ORDER BY sendTime DESC, id DESC"
     )
     fun getAllShort(): Flow<List<TransactionShort>>
 
     @Query(
-        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE ORDER BY sendTime DESC"
+        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE ORDER BY sendTime DESC, id DESC"
     )
     suspend fun getAllShortSync(): List<TransactionShort>
 
@@ -74,21 +73,26 @@ internal interface RequestDao {
         deleteAllWebSocketConnections()
     }
 
-    @Query("SELECT * FROM Transactions WHERE id = :id")
-    fun getById(id: Long?): Flow<TransactionFull?>
+    @Query("SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE WHERE t.id = :id")
+    fun getShortById(id: Long): Flow<TransactionShort?>
+
+    fun getById(id: Long): Flow<TransactionFull?> =
+        getShortById(id)
+            .map { it?.copy(isViewed = true, webSocket = null) }
+            .distinctUntilChanged()
+            .map { getByIdSync(id) }
+
+    @Query("SELECT id FROM Transactions ORDER BY sendTime DESC")
+    suspend fun getAllIds(): List<Long>
 
     @Query("SELECT * FROM Transactions WHERE id = :id")
     suspend fun getByIdSync(id: Long?): TransactionFull?
 
     @Query("UPDATE Transactions SET isViewed = :isViewed WHERE id = :id")
-    suspend fun updateViewed(id: Long, isViewed: Boolean)
+    suspend fun updateViewed(id: Long, isViewed: Boolean): Int
 
-    suspend fun markAsViewed(id: Long) {
-        val request = getByIdSync(id)
-        if (request != null) {
-            updateViewed(id, true)
-        }
-    }
+    @Query("SELECT isViewed FROM Transactions WHERE id = :id")
+    suspend fun isViewed(id: Long): Boolean?
 
     // A WebSocket still in use is kept however old its handshake is.
     @Query(
@@ -152,8 +156,6 @@ internal interface RequestDao {
                 toDelete.add(row.id)
             }
         }
-        if (toDelete.isNotEmpty()) {
-            deleteByIds(toDelete)
-        }
+        toDelete.chunked(500).forEach { deleteByIds(it) }
     }
 }

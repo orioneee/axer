@@ -3,17 +3,18 @@ package io.github.orioneee.internal.remote.server
 import io.github.orioneee.axer.generated.configs.BuildKonfig
 import io.github.orioneee.internal.domain.other.DeviceData
 
-internal actual fun getDeviceData(isReadOnly: Boolean): DeviceData {
+private val deviceData by lazy {
     val os = System.getProperty("os.name").lowercase()
-
-    return when {
-        os.contains("mac") -> getMacDeviceData(isReadOnly)
-        os.contains("win") -> getWindowsDeviceData(isReadOnly)
-        os.contains("nix") || os.contains("nux") || os.contains("aix") -> getLinuxDeviceData(isReadOnly)
-        else -> getFallbackDeviceData(isReadOnly)
+    when {
+        os.contains("mac") -> getMacDeviceData(false)
+        os.contains("win") -> getWindowsDeviceData(false)
+        os.contains("nix") || os.contains("nux") || os.contains("aix") -> getLinuxDeviceData(false)
+        else -> getFallbackDeviceData(false)
     }
 }
 
+internal actual fun getDeviceData(isReadOnly: Boolean): DeviceData =
+    deviceData.copy(baseAppName = desktopAppName(), isReadOnly = isReadOnly)
 
 fun runCommand(command: String): String? {
     return try {

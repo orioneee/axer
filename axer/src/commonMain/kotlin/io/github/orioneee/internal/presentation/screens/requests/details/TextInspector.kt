@@ -5,6 +5,7 @@ import io.github.orioneee.internal.presentation.design.AxerDesign
 import io.github.orioneee.internal.presentation.design.AxerHairline
 import io.github.orioneee.internal.presentation.design.AxerIconButton
 import io.github.orioneee.internal.presentation.design.AxerLoading
+import io.github.orioneee.internal.presentation.design.AxerPalette
 import io.github.orioneee.internal.presentation.design.AxerSegmented
 import io.github.orioneee.internal.presentation.design.AxerSpace
 import io.github.orioneee.internal.presentation.design.syntax
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -32,42 +34,45 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import io.github.orioneee.internal.presentation.components.PlatformHorizontalScrollBar
 import io.github.orioneee.internal.presentation.components.PlatformVerticalScrollBar
+import io.github.orioneee.internal.presentation.components.json.drawFoldArrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.orioneee.internal.utils.copyText
 
 @Composable
 internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, jsonHint: Boolean = false) {
     var raw by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    val clipboard = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
     val palette = AxerDesign.colors
     val codeStyle = AxerDesign.type.code.copy(letterSpacing = 0.sp)
@@ -174,7 +179,7 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
                 }
                 AxerIconButton(Icons.Outlined.Search, "Find", onClick = { searching = true })
                 AxerIconButton(Icons.Outlined.ContentCopy, "Copy original", onClick = {
-                    clipboard.setText(AnnotatedString(doc.source))
+                    copyText(doc.source)
                 })
             }
         }
@@ -196,42 +201,22 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
             val codeWidth = with(density) { (doc.columns * charWidth).toDp() }
             val width = if (wrap) maxWidth else maxOf(maxWidth, gutterWidth + codeWidth + 18.dp)
             val scroll = if (wrap) Modifier else Modifier.horizontalScroll(horizontal)
+            val textStyle = remember(codeStyle, palette) { codeStyle.copy(color = palette.ink) }
+            val highlight = colors.primary.copy(alpha = .13f)
+            val gutter = remember(measurer, codeStyle, palette, density) {
+                LineGutter(measurer, codeStyle, palette, density, charWidth)
+            }
             SelectionContainer(Modifier.fillMaxSize().background(paper).scrollOnSelection(list, pins).then(scroll)) {
                 LazyColumn(Modifier.width(width).fillMaxHeight(), state = list, contentPadding = PaddingValues(vertical = 6.dp)) {
                     items(visible?.size ?: doc.lines.size, key = { visible?.get(it) ?: it }) { position ->
-                        pins.Track(position)
+                        pins.Track(position.toLong())
                         val index = visible?.get(position) ?: position
                         val line = remember(doc, index) { doc.lines[index] }
                         val folded = query.isEmpty() && index in collapsed
                         val suffix = if (folded) " … " + doc.lines[line.closingLine].text else ""
-                        Row(
-                            Modifier.fillMaxWidth().background(
-                                if (index == active) colors.primary.copy(alpha = .13f) else Color.Transparent
-                            ).padding(end = 12.dp)
-                        ) {
-                            androidx.compose.foundation.text.selection.DisableSelection {
-                                val foldable = line.closingLine > index && query.isEmpty()
-                                val gutter = if (foldable) Modifier.clickable {
-                                    collapsed = if (folded) collapsed - index else collapsed + index
-                                } else Modifier
-                                Row(
-                                    gutter.width(gutterWidth).zIndex(1f)
-                                        .offset { IntOffset(if (wrap) 0 else horizontal.value, 0) }
-                                        .background(paper),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        if (line.continuation) "" else "${doc.lineNumber(index)}",
-                                        Modifier.weight(1f), color = palette.inkFaint,
-                                        style = codeStyle, textAlign = TextAlign.End, maxLines = 1
-                                    )
-                                    Text(
-                                        when { !foldable -> ""; folded -> "▸"; else -> "▾" },
-                                        Modifier.width(20.dp), color = palette.inkMuted,
-                                        style = codeStyle, textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
+                        val foldable = line.closingLine > index && query.isEmpty()
+                        val isActive = index == active
+                        Box {
                             val depth = line.depth.coerceAtMost(maxDepth)
                             val separateValue = doc.formatted && wrap && line.valueStart > 0 &&
                                 line.text.length + depth * 4 > columns && line.closingLine < 0
@@ -269,12 +254,35 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
                                 }
                             }
                             val extra = if (line.continuation && doc.formatted && wrap) 1 else 0
-                            Text(
-                                styled,
-                                modifier = Modifier.weight(1f).drawBehind {
-                                    if (depth > 0) drawLine(rule, Offset.Zero, Offset(0f, size.height), 1.dp.toPx())
-                                }.padding(start = indent * (depth + extra)),
-                                style = codeStyle.copy(color = palette.ink)
+                            BasicText(
+                                text = styled,
+                                modifier = Modifier.fillMaxWidth()
+                                    .then(if (isActive) Modifier.background(highlight) else Modifier)
+                                    .drawWithContent {
+                                        val left = gutterWidth.toPx()
+                                        if (depth > 0) drawLine(rule, Offset(left, 0f), Offset(left, size.height), 1.dp.toPx())
+                                        drawContent()
+                                        translate(left = if (wrap) 0f else horizontal.value.toFloat()) {
+                                            if (!wrap || isActive) drawRect(paper, size = Size(left, size.height))
+                                            with(gutter) {
+                                                draw(
+                                                    number = if (line.continuation) 0 else doc.lineNumber(index),
+                                                    isFolded = folded.takeIf { foldable },
+                                                    right = left,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    .padding(start = gutterWidth + indent * (depth + extra), end = 12.dp),
+                                style = textStyle,
+                            )
+                            if (foldable) Spacer(
+                                Modifier.offset { IntOffset(if (wrap) 0 else horizontal.value, 0) }
+                                    .size(gutterWidth, gutter.lineHeight)
+                                    .clickable(onClickLabel = if (folded) "Expand" else "Fold") {
+                                        collapsed = if (folded) collapsed - index else collapsed + index
+                                    }
+                                    .semantics { contentDescription = "Line ${doc.lineNumber(index)}" }
                             )
                         }
                     }
@@ -285,6 +293,24 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
                 PlatformHorizontalScrollBar(horizontal)
             }
         }
+    }
+}
+
+private class LineGutter(measurer: TextMeasurer, style: TextStyle, palette: AxerPalette, density: Density, private val charWidth: Float) {
+    private val digits = List(10) { measurer.measure("$it", style.copy(color = palette.inkFaint)) }
+    private val foldWidth = with(density) { 20.dp.toPx() }
+    private val arrow = palette.inkMuted
+    val lineHeight = with(density) { digits[0].size.height.toDp() }
+
+    fun DrawScope.draw(number: Int, isFolded: Boolean?, right: Float) {
+        var x = right - foldWidth
+        var left = number
+        while (left > 0) {
+            x -= charWidth
+            drawText(digits[left % 10], topLeft = Offset(x, 0f))
+            left /= 10
+        }
+        if (isFolded != null) drawFoldArrow(Offset(right - foldWidth / 2, digits[0].size.height / 2f), isFolded, arrow)
     }
 }
 

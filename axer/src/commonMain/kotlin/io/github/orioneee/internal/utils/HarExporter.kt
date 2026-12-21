@@ -8,6 +8,8 @@ import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.ktor.http.parseQueryString
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlin.io.encoding.Base64
@@ -209,16 +211,21 @@ internal val HarJson = Json {
     explicitNulls = false
 }
 
-internal fun streamHarJson(
-    transactions: List<TransactionFull>,
+class HarSource(
+    val request: TransactionFull,
+    val messages: List<WebSocketMessage>? = null,
+)
+
+internal suspend fun streamHarJson(
+    requests: Flow<HarSource>,
     write: (String) -> Unit
 ) {
     write("{\"log\":{\"version\":\"1.2\",\"creator\":{\"name\":\"Axer\",\"version\":\"")
     write(BuildKonfig.VERSION_NAME)
     write("\"},\"entries\":[")
-    transactions.forEachIndexed { index, tx ->
+    requests.collectIndexed { index, source ->
         if (index > 0) write(",")
-        val entry = tx.toHarEntry()
+        val entry = source.request.toHarEntry(source.messages)
         write(HarJson.encodeToString(HarEntry.serializer(), entry))
     }
     write("]}}")

@@ -60,14 +60,14 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 kotlin {
   sourceSets {
     commonMain.dependencies {
-      implementation("io.github.orioneee:axer:2.0.0-rc1") // axer-no-op for release
+      implementation("io.github.orioneee:axer:2.0.0-rc2") // axer-no-op for release
     }
   }
 }
 
 // Android without KMP
-debugImplementation("io.github.orioneee:axer:2.0.0-rc1")
-releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-rc1")
+debugImplementation("io.github.orioneee:axer:2.0.0-rc2")
+releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-rc2")
 ```
 
 ```kotlin
@@ -100,7 +100,7 @@ Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/
 
 iOS 15 or later; simulators need an Apple silicon Mac.
 
-**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-rc1`, product
+**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-rc2`, product
 `Axer`.
 
 ```swift
@@ -159,7 +159,7 @@ Axer.start(.init {
     $0.redactedHeaders = ["Authorization", "Cookie"]         // stored as ••••
     $0.accessToken = "my-secret"                             // asked from the debugger, browsers and AI agents
     $0.shouldRecord = { $0.url?.host != "analytics.example.com" }
-    $0.maxBodySize = 1_000_000                               // larger bodies are not stored, 250 KB by default
+    $0.maxBodySize = 5_000_000                               // larger bodies are not stored, 1 MB by default
     $0.osLogSubsystems = [Bundle.main.bundleIdentifier!]     // copy os.Logger output to the Logs tab
     $0.secureStorage = true                                  // show the Keychain in the Storage tab
     $0.crashes = false                                       // if another crash reporter must be the only one
@@ -186,7 +186,7 @@ Sample: [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/sw
 
 ```yaml
 dependencies:
-  axer_flutter: ^2.0.0-rc1
+  axer_flutter: ^2.0.0-rc2
 ```
 
 ```dart
@@ -344,8 +344,8 @@ Axer.registerDatabase(path)
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-sqldelight:2.0.0-rc1")
-releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0-rc1")
+debugImplementation("io.github.orioneee:axer-sqldelight:2.0.0-rc2")
+releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0-rc2")
 ```
 
 <table>
@@ -398,8 +398,8 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-datastore:2.0.0-rc1")
-releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-rc1")
+debugImplementation("io.github.orioneee:axer-datastore:2.0.0-rc2")
+releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-rc2")
 ```
 
 </details>

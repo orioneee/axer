@@ -10,7 +10,10 @@ import io.github.orioneee.internal.presentation.screens.requests.mock.Mocking
 import io.github.orioneee.internal.presentation.screens.requests.mock.mocking
 import io.github.orioneee.internal.snackbarProcessor.SnackBarController
 import io.github.orioneee.internal.utils.DataExporter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 
 expect fun onClearAllRequests()
@@ -182,14 +186,13 @@ internal class RequestListViewModel(
         currentRequestJob = viewModelScope.launch {
             try {
                 _isShowLoadingDialog.value = true
-                dataProvider.getDataForExportAsHar().fold(
-                    onSuccess = { harData ->
-                        DataExporter.exportHarStreaming(harData)
-                    },
-                    onFailure = { error ->
-                        SnackBarController.showSnackBar(text = "Error exporting HAR: ${error.message}")
-                    }
-                )
+                withContext(Dispatchers.IO) {
+                    DataExporter.exportHarStreaming(dataProvider.getDataForExportAsHar())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SnackBarController.showSnackBar(text = "Error exporting requests: ${e.message}")
             } finally {
                 _isShowLoadingDialog.value = false
             }

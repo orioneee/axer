@@ -44,10 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,6 +100,7 @@ import io.github.orioneee.internal.remote.axerWebUiUrl
 import io.github.orioneee.internal.storage.AxerSettings
 import io.github.orioneee.internal.utils.replaceColorsInLottieJson
 import org.jetbrains.compose.resources.stringResource
+import io.github.orioneee.internal.utils.copyText
 
 private const val PLAY = 0.07462f
 private const val PAUSE = 0.537f
@@ -280,7 +279,7 @@ private fun PropertyRow(
             Column(Modifier.fillMaxWidth().padding(start = AxerSpace.l, end = AxerSpace.xs, top = AxerSpace.s)) {
                 Text(label, style = AxerDesign.type.meta, color = colors.inkMuted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SelectionContainer(Modifier.weight(1f)) {
+                    SelectionContainer(Modifier.weight(1f).padding(vertical = AxerSpace.s)) {
                         Text(value, style = AxerDesign.type.code, color = valueColor)
                     }
                     actions()
@@ -304,11 +303,10 @@ private fun PropertyRow(
 
 @Composable
 private fun CopyButton(text: String) {
-    val clipboard = LocalClipboardManager.current
     AxerIconButton(
         icon = Icons.Outlined.ContentCopy,
         label = stringResource(Res.string.copy),
-        onClick = { clipboard.setText(AnnotatedString(text)) },
+        onClick = { copyText(text) },
     )
 }
 

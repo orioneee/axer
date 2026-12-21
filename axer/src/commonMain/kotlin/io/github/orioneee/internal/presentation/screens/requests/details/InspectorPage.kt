@@ -32,8 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,6 +43,7 @@ import io.github.orioneee.internal.logger.formateAsDate
 import io.github.orioneee.internal.utils.copyImageToClipboard
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.launch
+import io.github.orioneee.internal.utils.copyText
 
 @Composable
 internal fun InspectorPage(
@@ -293,7 +292,6 @@ private fun KeyValueTable(
     allowRaw: Boolean = false,
     url: String? = null,
 ) {
-    val clipboard = LocalClipboardManager.current
     val palette = AxerDesign.colors
     var raw by rememberSaveable { mutableStateOf(false) }
     val divider = palette.line
@@ -318,7 +316,7 @@ private fun KeyValueTable(
                     }
                     Text(if (raw) "Raw" else "Value", Modifier.weight(1f).padding(start = 10.dp), style = label)
                     if (url != null) {
-                        AxerIconButton(Icons.Outlined.Link, "Copy URL", onClick = { clipboard.setText(AnnotatedString(url)) })
+                        AxerIconButton(Icons.Outlined.Link, "Copy URL", onClick = { copyText(url) })
                     }
                     if (allowRaw) {
                         AxerIconButton(
@@ -327,7 +325,7 @@ private fun KeyValueTable(
                             onClick = { raw = !raw }
                         )
                     }
-                    AxerIconButton(Icons.Outlined.ContentCopy, "Copy all", onClick = { clipboard.setText(AnnotatedString(text)) })
+                    AxerIconButton(Icons.Outlined.ContentCopy, "Copy all", onClick = { copyText(text) })
                 }
             }
             if (raw) {

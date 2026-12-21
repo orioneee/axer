@@ -37,15 +37,17 @@ import io.github.orioneee.internal.room.AxerDatabase
 import io.github.orioneee.internal.storage.AxerSettings
 import io.github.orioneee.internal.utils.AxerLock
 import io.github.orioneee.internal.utils.CURL_BODY_FILE
-import io.github.orioneee.internal.utils.HarFile
+import io.github.orioneee.internal.utils.HarSource
+import io.github.orioneee.internal.utils.streamHarJson
 import io.github.orioneee.internal.utils.isRequestBodyMissing
 import io.github.orioneee.internal.utils.toCurl
-import io.github.orioneee.internal.utils.toHarFile
 import io.github.orioneee.internal.utils.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -437,7 +439,7 @@ internal class McpTools(
             MockHeader(it.substringBefore(':').trim(), it.substringAfter(':').trim())
         }
         val action = when (val name = args.requireString("action")) {
-            "respond" -> MockAction.Respond(status ?: 200, headers, args.string("body").orEmpty())
+            "respond" -> MockAction.Respond(status ?: 200, headers, args.text("body").orEmpty())
             "edit" -> MockAction.Edit(
                 status = status,
                 headers = headers,
@@ -445,7 +447,7 @@ internal class McpTools(
                     if ('=' !in it) throw ToolFailure("Write json_set as \"path=value\"")
                     BodyEdit.JsonSet(it.substringBefore('=').trim(), it.substringAfter('=').trim())
                 } + args.stringList("json_remove").map { BodyEdit.JsonRemove(it) } +
-                    listOfNotNull(args.string("regex")?.let { BodyEdit.Regex(it, args.string("replacement").orEmpty()) }),
+                    listOfNotNull(args.string("regex")?.let { BodyEdit.Regex(it, args.text("replacement").orEmpty()) }),
             )
             "timeout" -> MockAction.Fail(MockError.TIMEOUT)
             "no_internet" -> MockAction.Fail(MockError.NO_INTERNET)
@@ -597,7 +599,7 @@ internal class McpTools(
     private suspend fun setStorageValue(args: McpArgs): List<JsonObject> {
         val store = findStore(args.requireString("store"))
         val key = args.requireString("key")
-        val value = args.string("value") ?: ""
+        val value = args.text("value").orEmpty()
         val type = args.string("type")?.let { name ->
             StorageValueType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) && it.isEditable }
                 ?: throw ToolFailure("type must be one of ${StorageValueType.entries.filter { it.isEditable }.joinToString { it.name.lowercase() }}")
@@ -933,10 +935,20 @@ internal class McpTools(
             full = args.bool("full", false),
             nextHint = "export_har with offset=%d, or full=true for the rest",
         )
-        val all = provider.getDataForExportAsHar().getOrThrow()
-        val selected = if (ids == null) all else all.filter { it.id in ids }
-        val json = PRETTY.encodeToString(HarFile.serializer(), selected.toHarFile())
-        return done(slice.render("HAR", "${selected.size} entries", json).trimEnd())
+        val sources = if (ids == null) {
+            provider.getDataForExportAsHar()
+        } else {
+            flow<HarSource> {
+                for (id in ids.distinct()) {
+                    val request = provider.getRequestById(id).awaitData() ?: continue
+                    emit(HarSource(request, if (request.isWebSocket) provider.getWebSocketMessages(id).awaitData() else null))
+                }
+            }
+        }
+        val document = StringBuilder()
+        var count = 0
+        streamHarJson(sources.onEach { count++ }) { document.append(it) }
+        return done(slice.render("HAR", "$count entries", document.toString()).trimEnd())
     }
 
     private suspend fun exportCurl(args: McpArgs): List<JsonObject> {
@@ -1201,7 +1213,9 @@ internal class McpArgs(private val obj: JsonObject) {
     private fun primitive(name: String): JsonPrimitive? =
         (obj[name] as? JsonPrimitive)?.takeUnless { it is JsonNull }
 
-    fun string(name: String): String? = primitive(name)?.contentOrNull?.takeIf { it.isNotBlank() }
+    fun text(name: String): String? = primitive(name)?.contentOrNull
+
+    fun string(name: String): String? = text(name)?.takeIf { it.isNotBlank() }
 
     fun requireString(name: String): String = string(name) ?: throw ToolFailure("Missing argument: $name")
 

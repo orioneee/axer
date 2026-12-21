@@ -1,5 +1,17 @@
 package io.github.orioneee.internal.remote.server
 
+import io.github.orioneee.internal.remote.BASE64_BODIES
+import io.github.orioneee.internal.remote.BODIES_PARAMETER
+import io.github.orioneee.internal.remote.base64Bodies
+import io.ktor.http.ContentType
+import io.ktor.server.response.respondBytesWriter
+import io.ktor.utils.io.writeStringUtf8
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.Frame
+import io.ktor.websocket.close
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.serialization.json.Json
 import io.github.orioneee.internal.domain.other.BaseResponse
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.presentation.screens.requests.list.onClearAllRequests
@@ -62,11 +74,10 @@ internal fun Route.requestsModule(
     webSocket("/ws/requests/{id}/connection") {
         val id = call.parameters["id"]?.toLongOrNull()
         if (id == null) {
-            call.respond(HttpStatusCode.BadRequest, "Invalid ID")
+            close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Invalid ID"))
             return@webSocket
         }
-        onAddClient(call)
-        try {
+        trackClient(onAddClient, onRemoveClient) {
             launch {
                 combine(webSocketDao.getConnection(id).distinctUntilChanged(), isEnabledRequests) { connection, isEnabled ->
                     isEnabled to connection
@@ -76,60 +87,48 @@ internal fun Route.requestsModule(
             }
             for (frame in incoming) {
             }
-        } finally {
-            onRemoveClient(call)
         }
     }
 
     webSocket("/ws/requests/{id}") {
         val id = call.parameters["id"]?.toLongOrNull()
-        if (id != null) {
-            onAddClient(call)
-            if (isEnabledRequests.first()) {
-                sendSerialized(requestsDao.getByIdSync(id))
-            } else {
-                sendSerialized(null)
-            }
+        if (id == null) {
+            close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Invalid ID"))
+            return@webSocket
+        }
+        val json = if (call.hasCompactBodies) compactBodiesJson else plainBodiesJson
+        trackClient(onAddClient, onRemoveClient) {
+            if (!isEnabledRequests.first()) sendSerialized<TransactionFull?>(null)
             launch {
-                combine(
-                    requestsDao.getById(id)
-                        .distinctUntilChanged()
-                        .debounce(500.milliseconds),
-                    isEnabledRequests
-                ) { request, isEnabled ->
-                    isEnabled.to(request)
-                }.debounce(500.milliseconds)
-                    .collect {
-                        if (it.first) {
-                            sendSerialized(it.second)
+                combine(requestsDao.getById(id), isEnabledRequests) { request, isEnabled -> isEnabled to request }
+                    .conflate()
+                    .collect { (isEnabled, request) ->
+                        if (isEnabled) {
+                            send(Frame.Text(json.encodeToString<TransactionFull?>(request)))
+                            delay(300.milliseconds)
                         }
                     }
-
             }
-
-            try {
-                for (frame in incoming) {
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            } finally {
-                onRemoveClient(call)
+            for (frame in incoming) {
             }
-
-        } else {
-            call.respond(HttpStatusCode.BadRequest, "Invalid ID")
-
         }
     }
 
     get("requests/full") {
         if (isEnabledRequests.first()) {
-            val requests = requestsDao.getAllSync()
-            val response = BaseResponse(
-                status = HttpStatusCode.OK.description,
-                data = requests
-            )
-            call.respond(HttpStatusCode.OK, response)
+            val json = if (call.hasCompactBodies) compactBodiesJson else plainBodiesJson
+            val ids = requestsDao.getAllIds()
+            call.respondBytesWriter(ContentType.Application.Json) {
+                writeStringUtf8("{\"status\":\"${HttpStatusCode.OK.description}\",\"data\":[")
+                var isFirst = true
+                for (id in ids) {
+                    val request = requestsDao.getByIdSync(id) ?: continue
+                    if (!isFirst) writeStringUtf8(",")
+                    isFirst = false
+                    writeStringUtf8(json.encodeToString(request))
+                }
+                writeStringUtf8("]}")
+            }
         } else {
             call.respond(
                 HttpStatusCode.BadRequest,
@@ -174,9 +173,9 @@ internal fun Route.requestsModule(
     }
     post("/requests/view/{id}") {
         if (isEnabledRequests.first()) {
-            val id = call.parameters["id"]?.toIntOrNull()
+            val id = call.parameters["id"]?.toLongOrNull()
             if (id != null) {
-                requestsDao.markAsViewed(id.toLong())
+                requestsDao.updateViewed(id, true)
                 call.respond(HttpStatusCode.OK,
                     BaseResponse(
                         status = HttpStatusCode.OK.description,
@@ -202,3 +201,9 @@ internal fun Route.requestsModule(
         }
     }
 }
+
+private val plainBodiesJson = Json
+private val compactBodiesJson = Json { serializersModule = base64Bodies }
+
+private val ApplicationCall.hasCompactBodies: Boolean
+    get() = request.queryParameters[BODIES_PARAMETER] == BASE64_BODIES

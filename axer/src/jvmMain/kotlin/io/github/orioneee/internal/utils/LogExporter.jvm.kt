@@ -1,7 +1,7 @@
 package io.github.orioneee.internal.utils
 
+import kotlinx.coroutines.flow.Flow
 import io.github.orioneee.internal.domain.logs.LogLine
-import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream
@@ -52,11 +52,11 @@ internal actual object DataExporter {
         }
     }
 
-    actual fun exportHarStreaming(transactions: List<TransactionFull>) {
+    actual suspend fun exportHarStreaming(requests: Flow<HarSource>) {
         val file = chooseFile("har_${System.currentTimeMillis()}.har") ?: return
         try {
             file.bufferedWriter().use { writer ->
-                streamHarJson(transactions) { writer.write(it) }
+                streamHarJson(requests) { writer.write(it) }
             }
         } catch (e: Exception) {
             e.printStackTrace()

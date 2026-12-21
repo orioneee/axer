@@ -55,42 +55,50 @@ internal fun Modifier.scrollOnSelection(
 // SelectionContainer only sees composed items. Keep rows traversed by the
 // current drag until the next press, without pinning later, unrelated scrolls.
 internal class SelectionPins {
-    private val rows = mutableMapOf<Int, PinnableContainer>()
-    private val pinned = mutableMapOf<Int, PinnableContainer.PinnedHandle>()
+    private val rows = mutableMapOf<Long, PinnableContainer>()
+    private val pinned = mutableMapOf<Long, PinnableContainer.PinnedHandle>()
     private var dragging = false
+    var isHeld = false
+        private set
 
     fun begin() {
         if (dragging) return
         dragging = true
+        isHeld = true
         rows.keys.sorted().forEach { pin(it) }
     }
 
     fun end() { dragging = false }
 
+    fun resume() {
+        if (!dragging) isHeld = false
+    }
+
     fun clear() {
         dragging = false
+        isHeld = false
         pinned.values.forEach { it.release() }
         pinned.clear()
     }
 
     // LazyColumn places offscreen items in pin order, including on reverse drags.
-    private fun pin(index: Int) {
-        val following = if (index > (pinned.keys.lastOrNull() ?: -1)) emptyList()
-            else pinned.keys.filter { it > index }
+    private fun pin(order: Long) {
+        val following = if (order > (pinned.keys.lastOrNull() ?: Long.MIN_VALUE)) emptyList()
+            else pinned.keys.filter { it > order }
         following.forEach { pinned.remove(it)?.release() }
-        pinned[index] = rows.getValue(index).pin()
+        pinned[order] = rows.getValue(order).pin()
         following.forEach { pinned[it] = rows.getValue(it).pin() }
     }
 
     @Composable
-    fun Track(index: Int) {
+    fun Track(order: Long) {
         val item = LocalPinnableContainer.current ?: return
-        DisposableEffect(this, item, index) {
-            rows[index] = item
-            if (dragging) pin(index)
+        DisposableEffect(this, item, order) {
+            rows[order] = item
+            if (dragging) pin(order)
             onDispose {
-                pinned.remove(index)?.release()
-                rows.remove(index)
+                pinned.remove(order)?.release()
+                rows.remove(order)
             }
         }
     }

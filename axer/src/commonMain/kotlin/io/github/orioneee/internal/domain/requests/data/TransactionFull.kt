@@ -9,6 +9,7 @@ import io.github.orioneee.Request
 import io.github.orioneee.Response
 import io.github.orioneee.internal.domain.mock.MockMark
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
+import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
 @Entity(
@@ -25,10 +26,10 @@ data class TransactionFull(
     override val host: String,
     override val path: String,
     val scheme: String = "http",
-    val requestBody: ByteArray? = null,
+    @Contextual val requestBody: ByteArray? = null,
     val requestHeaders: Map<String, String> = emptyMap(),
 
-    val responseBody: ByteArray? = null,
+    @Contextual val responseBody: ByteArray? = null,
     override val responseTime: Long? = null,
     val responseHeaders: Map<String, String> = emptyMap(),
     override val responseStatus: Int? = null,

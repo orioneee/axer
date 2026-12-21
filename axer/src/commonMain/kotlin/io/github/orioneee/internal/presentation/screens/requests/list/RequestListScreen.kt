@@ -58,6 +58,7 @@ import io.github.orioneee.internal.domain.requests.data.Transaction
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.presentation.components.AxerLogoDialog
 import io.github.orioneee.internal.presentation.components.LoadingDialog
+import io.github.orioneee.internal.presentation.components.FollowTop
 import io.github.orioneee.internal.presentation.components.PlatformVerticalScrollBar
 import io.github.orioneee.internal.presentation.components.ServerRunStatus
 import io.github.orioneee.internal.presentation.design.AxerCodeBlock
@@ -248,6 +249,7 @@ internal class RequestListScreen() {
         onClick: (Transaction) -> Unit,
     ) {
         val listState = rememberLazyListState()
+        listState.FollowTop(requests.firstOrNull()?.id)
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,

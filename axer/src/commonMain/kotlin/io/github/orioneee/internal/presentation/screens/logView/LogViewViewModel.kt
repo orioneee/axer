@@ -1,6 +1,6 @@
 package io.github.orioneee.internal.presentation.screens.logView
 
-import androidx.compose.ui.platform.Clipboard
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.aakira.napier.LogLevel
@@ -11,9 +11,14 @@ import io.github.orioneee.internal.AxerDataProvider
 import io.github.orioneee.internal.domain.logs.LogLine
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.extentions.successData
+import io.github.orioneee.internal.logger.formateAsDay
 import io.github.orioneee.internal.snackbarProcessor.SnackBarController
 import io.github.orioneee.internal.utils.DataExporter
+import io.github.orioneee.internal.utils.copyText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,39 +27,70 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.time.Duration.Companion.seconds
 
-expect suspend fun copyLogs(clipboard: Clipboard, logs: List<LogLine>)
+@Immutable
+internal data class LogRange(val anchor: Long, val end: Long) {
+    operator fun contains(id: Long) = id in minOf(anchor, end)..maxOf(anchor, end)
+
+    fun extendedTo(id: Long): LogRange? = when {
+        anchor != end -> LogRange(id, id)
+        anchor == id -> null
+        else -> LogRange(anchor, id)
+    }
+}
+
+@Immutable
+internal sealed interface LogItem {
+    val key: Any
+
+    class Line(val log: LogLine) : LogItem {
+        override val key: Any get() = log.id
+    }
+
+    class Divider(newerId: Long, val day: String, val isLaunch: Boolean) : LogItem {
+        override val key: Any = "divider:$newerId"
+    }
+}
+
+internal fun logItems(logs: List<LogLine>): List<LogItem> = buildList(logs.size) {
+    var day = ""
+    logs.forEachIndexed { index, log ->
+        val newer = logs.getOrNull(index - 1)
+        val isLaunch = newer != null && newer.sessionIdentifier != log.sessionIdentifier
+        val nextDay = if (newer == null || newer.time / SAME_DAY_SPAN_MS != log.time / SAME_DAY_SPAN_MS) log.time.formateAsDay() else day
+        if (newer != null && (isLaunch || nextDay != day)) add(LogItem.Divider(newer.id, day, isLaunch))
+        day = nextDay
+        add(LogItem.Line(log))
+    }
+}
+
+private const val SAME_DAY_SPAN_MS = 15 * 60_000L
+
 internal class LogViewViewModel(
     private val dataProvider: AxerDataProvider,
 ) : ViewModel() {
     private var currentJob: Job? = null
     private val _selectedTags = MutableStateFlow<List<String>>(listOf())
     private val _selectedLevels = MutableStateFlow<List<LogLevel>>(listOf())
-    private val _isExporting = MutableStateFlow(false)
-    private val _firstExportPointId = MutableStateFlow<Long?>(null)
-    private val _lastExportPointId = MutableStateFlow<Long?>(null)
+    private val _selection = MutableStateFlow<LogRange?>(null)
     private val _isShowLoadingDialog = MutableStateFlow(false)
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
 
     val selectedTags = _selectedTags.asStateFlow()
     val selectedLevels = _selectedLevels.asStateFlow()
-    val isExporting = _isExporting.asStateFlow()
-    val firstExportPointId = _firstExportPointId.asStateFlow()
-    val lastExportPointId = _lastExportPointId.asStateFlow()
+    val selection = _selection.asStateFlow()
 
     @OptIn(FlowPreview::class)
     val isShowLoadingDialog = _isShowLoadingDialog.asStateFlow().debounce(100)
 
-    @OptIn(FlowPreview::class)
     val logsState by lazy {
         dataProvider.getAllLogs()
             .stateIn(
@@ -64,7 +100,7 @@ internal class LogViewViewModel(
             )
     }
     val logs = logsState.successData().filterNotNull()
-    val filtredLogs = combine(
+    val filteredLogs = combine(
         logs,
         _selectedTags,
         _selectedLevels,
@@ -77,42 +113,21 @@ internal class LogViewViewModel(
                             log.tag?.contains(query, ignoreCase = true) == true)
         }
     }
-    val selectedForExport = combine(
-        filtredLogs,
-        _firstExportPointId,
-        _lastExportPointId
-    ) { logs, firstExportPointId, lastExportPointId ->
-        if (firstExportPointId == null || lastExportPointId == null) return@combine emptyList()
-        val isPresentFirst = logs.any { it.id == firstExportPointId }
-        val isPresentLast = logs.any { it.id == lastExportPointId }
-        if (!isPresentFirst) {
-            _firstExportPointId.value = null
-        }
-        if (!isPresentLast) {
-            _lastExportPointId.value = null
-        }
-        if (!isPresentFirst || !isPresentLast) return@combine emptyList()
-        val indexOfFirst = logs.indexOfFirst { it.id == firstExportPointId }.takeIf {
-            it >= 0
-        } ?: return@combine emptyList()
-        val indexOfLast = logs.indexOfLast { it.id == lastExportPointId }.takeIf {
-            it >= 0
-        } ?: return@combine emptyList()
-        logs.subList(
-            fromIndex = min(indexOfFirst, indexOfLast),
-            toIndex = (max(indexOfFirst, indexOfLast) + 1).coerceAtMost(logs.size)
-        )
-    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3.seconds), null)
+    val items = filteredLogs.filterNotNull()
+        .map(::logItems)
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3.seconds), null)
+    val selectedCount = combine(filteredLogs, _selection) { logs, range ->
+        if (range == null) 0 else logs.orEmpty().count { it.id in range }
+    }.flowOn(Dispatchers.Default)
     val tags = logs.map {
-        it.mapNotNull { log -> log.tag }
-            .distinct()
-            .sortedBy { it }
-    }
+        it.mapNotNullTo(HashSet()) { log -> log.tag?.takeIf(String::isNotBlank) }.sorted()
+    }.flowOn(Dispatchers.Default)
     val levels = logs.map {
-        it.map { log -> log.level }
-            .distinct()
-            .sortedBy { it.ordinal }
-    }
+        it.mapTo(HashSet()) { log -> log.level }.sorted()
+    }.flowOn(Dispatchers.Default)
 
     fun toggleTag(tag: String) {
         _selectedTags.value = if (_selectedTags.value.contains(tag)) {
@@ -135,8 +150,8 @@ internal class LogViewViewModel(
     }
 
     fun clearFilters() {
-        _selectedTags.value = listOf()
-        _selectedLevels.value = listOf()
+        clearTags()
+        clearLevels()
         _searchQuery.value = ""
     }
 
@@ -152,6 +167,7 @@ internal class LogViewViewModel(
         currentJob = viewModelScope.launch {
             try {
                 _isShowLoadingDialog.value = true
+                clearSelection()
                 val res = dataProvider.deleteAllLogs()
                 res.onFailure {
                     SnackBarController.showSnackBar(text = "Failed to clear logs: ${it.message}")
@@ -162,62 +178,36 @@ internal class LogViewViewModel(
         }
     }
 
-    fun onClickExport() {
-        _isExporting.value = !_isExporting.value
-        if (!_isExporting.value) {
-            _firstExportPointId.value = null
-            _lastExportPointId.value = null
-        }
+    fun selectLine(id: Long) {
+        val current = _selection.value
+        _selection.value = if (current == null) LogRange(id, id) else current.extendedTo(id)
     }
 
-    fun onClickCopy(
-        clipboard: Clipboard,
-    ) {
+    fun clearSelection() {
+        _selection.value = null
+    }
+
+    fun copy() = share { logs ->
+        val text = withContext(Dispatchers.Default) { logs.joinToString("\n") }
+        copyText(text)
+        SnackBarController.showSnackBar(getString(Res.string.logs_copied))
+    }
+
+    fun save() = share { logs -> withContext(Dispatchers.IO) { DataExporter.exportLogs(logs) } }
+
+    private fun share(action: suspend (List<LogLine>) -> Unit) {
+        val range = _selection.value
+        val visible = filteredLogs.value.orEmpty()
+        val selected = if (range == null) emptyList() else visible.filter { it.id in range }
+        val logs = selected.ifEmpty { visible }.asReversed()
         currentJob = viewModelScope.launch {
             try {
-                _isExporting.value = true
-                val logs = selectedForExport.first()
-                copyLogs(clipboard, logs)
-                SnackBarController.showSnackBar(getString(Res.string.logs_copied))
+                action(logs)
+                clearSelection()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 SnackBarController.showSnackBar(getString(Res.string.oops_something_went_wrong, e.message ?: ""))
-            } finally {
-                _isShowLoadingDialog.value = false
-                _isExporting.value = false
-                _firstExportPointId.value = null
-                _lastExportPointId.value = null
-            }
-        }
-    }
-
-    fun onSelectPoint(id: Long) {
-        if (_firstExportPointId.value == id && _lastExportPointId.value == null) {
-            return
-        } else if (_lastExportPointId.value == id && _firstExportPointId.value == null) {
-            return
-        } else if (_firstExportPointId.value == null) {
-            _firstExportPointId.value = id
-        } else if (_lastExportPointId.value == null) {
-            _lastExportPointId.value = id
-        } else {
-            _firstExportPointId.value = id
-            _lastExportPointId.value = null
-        }
-    }
-
-    fun onExport() {
-        currentJob = viewModelScope.launch {
-            try {
-                _isExporting.value = true
-                val logs = selectedForExport.first()
-                DataExporter.exportLogs(logs)
-            } catch (e: Exception) {
-                // Handle export error, e.g., show a message to the user
-            } finally {
-                _isShowLoadingDialog.value = false
-                _isExporting.value = false
-                _firstExportPointId.value = null
-                _lastExportPointId.value = null
             }
         }
     }

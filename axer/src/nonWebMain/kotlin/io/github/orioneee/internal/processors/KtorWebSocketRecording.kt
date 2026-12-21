@@ -6,11 +6,18 @@ import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.FrameType
 import io.ktor.websocket.readReason
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelIterator
 import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.SelectClause1
 
 /**
  * The same session, with its frames recorded. Frames pass through untouched: incoming ones
@@ -72,25 +79,76 @@ private class RecordingReceiveChannel(
     private val delegate: ReceiveChannel<Frame>,
     private val recorder: WebSocketRecorder,
 ) : ReceiveChannel<Frame> by delegate {
-    private fun received(frame: Frame): Frame {
-        safely { recorder.captureIncoming(frame)?.let(recorder::record) }
+    private val selectRelay = lazy(::startSelectRelay)
+    private val source: ReceiveChannel<Frame>
+        get() = if (selectRelay.isInitialized()) selectRelay.value else delegate
+
+    private fun received(frame: Frame, from: ReceiveChannel<Frame>): Frame {
+        if (from === delegate) safely { recorder.captureIncoming(frame)?.let(recorder::record) }
         return frame
     }
 
-    override suspend fun receive(): Frame = received(delegate.receive())
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun startSelectRelay(): Channel<Frame> {
+        val relay = Channel<Frame>()
+        GlobalScope.launch(Dispatchers.Unconfined) {
+            while (true) {
+                val result = delegate.receiveCatching()
+                val frame = result.getOrNull()
+                if (frame == null) {
+                    relay.close(result.exceptionOrNull())
+                    break
+                }
+                relay.send(received(frame, delegate))
+            }
+        }
+        return relay
+    }
 
-    override suspend fun receiveCatching(): ChannelResult<Frame> =
-        delegate.receiveCatching().also { result -> result.getOrNull()?.let(::received) }
+    @DelicateCoroutinesApi
+    override val isClosedForReceive: Boolean get() = source.isClosedForReceive
 
-    override fun tryReceive(): ChannelResult<Frame> =
-        delegate.tryReceive().also { result -> result.getOrNull()?.let(::received) }
+    @ExperimentalCoroutinesApi
+    override val isEmpty: Boolean get() = source.isEmpty
+
+    override val onReceive: SelectClause1<Frame> get() = selectRelay.value.onReceive
+
+    override val onReceiveCatching: SelectClause1<ChannelResult<Frame>>
+        get() = selectRelay.value.onReceiveCatching
+
+    override suspend fun receive(): Frame = source.let { received(it.receive(), it) }
+
+    override suspend fun receiveCatching(): ChannelResult<Frame> = source.let { from ->
+        from.receiveCatching().also { result -> result.getOrNull()?.let { received(it, from) } }
+    }
+
+    override fun tryReceive(): ChannelResult<Frame> = source.let { from ->
+        from.tryReceive().also { result -> result.getOrNull()?.let { received(it, from) } }
+    }
+
+    override fun cancel(cause: CancellationException?) {
+        delegate.cancel(cause)
+        if (selectRelay.isInitialized()) selectRelay.value.cancel(cause)
+    }
 
     // for-loops, consumeEach and receiveAsFlow all read through the iterator.
-    override fun iterator(): ChannelIterator<Frame> {
-        val iterator = delegate.iterator()
-        return object : ChannelIterator<Frame> {
-            override suspend fun hasNext(): Boolean = iterator.hasNext()
-            override fun next(): Frame = received(iterator.next())
+    override fun iterator(): ChannelIterator<Frame> = object : ChannelIterator<Frame> {
+        private var from = source
+        private var iterator = from.iterator()
+        private var hasFrame = false
+
+        override suspend fun hasNext(): Boolean {
+            if (!hasFrame && from !== source) {
+                from = source
+                iterator = from.iterator()
+            }
+            hasFrame = iterator.hasNext()
+            return hasFrame
+        }
+
+        override fun next(): Frame {
+            hasFrame = false
+            return received(iterator.next(), from)
         }
     }
 }

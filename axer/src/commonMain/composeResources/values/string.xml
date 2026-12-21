@@ -101,7 +101,7 @@
     <string name="no_requests_desc">Do you install Axer.KtorPlugin for Ktor, or do you add AxerOkHttpInterceptor() to your OkHttpClient?</string>
     <string name="no_exceptions_desc">Do you call Axer.installErrorHandler() or manually record exceptions like Axer.recordException(e)?</string>
     <string name="no_logs_desc">Do you log anything?</string>
-    <string name="no_databases_desc">Probably database is locked(needs any operation with it) or AxerBundledSQLiteDriver in not attached to your database.</string>
+    <string name="no_databases_desc">Probably database is locked (needs any operation with it) or AxerBundledSQLiteDriver is not attached to your database.</string>
     <string name="more">More</string>
     <string name="less">Less</string>
     <string name="failed_decode_as_json">Failed to decode as JSON. Please check if the response is in valid JSON format.</string>
@@ -170,8 +170,12 @@
     <string name="select_exception_hint">Select an exception to see its stack trace and what happened before it.</string>
     <string name="clear_logs">Clear logs</string>
     <string name="copy">Copy</string>
-    <string name="export_logs">Export logs</string>
-    <string name="export_pick_range">Tap the first and last line to export</string>
+    <string name="copy_all">Copy all</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="logs_time">Time</string>
+    <string name="logs_tag">Tag</string>
+    <string name="logs_message">Message</string>
+    <string name="logs_app_started">App started · %1$s</string>
     <string name="logs_filter_hint">Filter by message or tag</string>
     <string name="logs_no_matches_title">No matching log lines</string>
     <string name="save_to_file">Save file</string>

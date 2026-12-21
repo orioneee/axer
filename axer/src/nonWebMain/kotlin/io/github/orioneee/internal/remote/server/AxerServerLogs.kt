@@ -20,7 +20,7 @@ internal fun Route.logsModule(
     reactiveUpdatesSocket(
         path = "/ws/logs",
         isEnabledFlow = { isEnabledLogs },
-        initialData = { logsDao.getAllSync() },
+        initialData = { logsDao.getAll().first() },
         dataFlow = { logsDao.getAll() },
         getId = { it.id },
         chunkSize = 5000,

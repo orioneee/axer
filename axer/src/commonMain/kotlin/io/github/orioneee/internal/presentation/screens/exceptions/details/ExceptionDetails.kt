@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -78,6 +77,7 @@ import io.github.orioneee.internal.presentation.screens.requests.list.statusColo
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import io.github.orioneee.internal.utils.copyText
 
 internal class ExceptionDetails {
 
@@ -93,7 +93,6 @@ internal class ExceptionDetails {
         val data by viewModel.data.collectAsState(null)
         val exception = data?.exception
         val isLoading by viewModel.isLoading.collectAsState(false)
-        val clipboard = LocalClipboardManager.current
         val colors = AxerDesign.colors
 
         ScreenLayout(
@@ -116,7 +115,7 @@ internal class ExceptionDetails {
                     AxerIconButton(
                         icon = Icons.Outlined.ContentCopy,
                         label = stringResource(Res.string.copy_stack_trace),
-                        onClick = { clipboard.setText(AnnotatedString(exception.error.stackTrace)) },
+                        onClick = { copyText(exception.error.stackTrace) },
                     )
                 }
             },

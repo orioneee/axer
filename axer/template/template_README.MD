@@ -159,7 +159,7 @@ Axer.start(.init {
     $0.redactedHeaders = ["Authorization", "Cookie"]         // stored as ••••
     $0.accessToken = "my-secret"                             // asked from the debugger, browsers and AI agents
     $0.shouldRecord = { $0.url?.host != "analytics.example.com" }
-    $0.maxBodySize = 1_000_000                               // larger bodies are not stored, 250 KB by default
+    $0.maxBodySize = 5_000_000                               // larger bodies are not stored, 1 MB by default
     $0.osLogSubsystems = [Bundle.main.bundleIdentifier!]     // copy os.Logger output to the Logs tab
     $0.secureStorage = true                                  // show the Keychain in the Storage tab
     $0.crashes = false                                       // if another crash reporter must be the only one

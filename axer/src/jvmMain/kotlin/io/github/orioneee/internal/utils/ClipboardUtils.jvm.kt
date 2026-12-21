@@ -3,6 +3,7 @@ package io.github.orioneee.internal.utils
 import java.awt.Image
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.ByteArrayInputStream
@@ -23,4 +24,12 @@ actual suspend fun copyImageToClipboard(imageBytes: ByteArray) {
         }
     }
     Toolkit.getDefaultToolkit().systemClipboard.setContents(transferable, null)
+}
+
+internal actual fun copyText(text: String) {
+    try {
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+    } catch (e: IllegalStateException) {
+        println("Axer: failed to copy: ${e.message}")
+    }
 }

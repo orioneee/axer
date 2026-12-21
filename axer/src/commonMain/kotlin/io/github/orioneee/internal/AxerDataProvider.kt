@@ -20,6 +20,7 @@ import io.github.orioneee.internal.domain.other.AxerServerStatus
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.other.EnabledFeathers
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.utils.HarSource
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
 import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
 import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
@@ -29,7 +30,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface AxerDataProvider {
     fun getAllRequests(): Flow<DataState<List<TransactionShort>>>
-    suspend fun getDataForExportAsHar(): Result<List<TransactionFull>>
+    fun getDataForExportAsHar(): Flow<HarSource>
     fun getRequestById(id: Long): Flow<DataState<TransactionFull?>>
 
     /** The WebSocket opened by request [id]; null for HTTP requests and failed handshakes. */
