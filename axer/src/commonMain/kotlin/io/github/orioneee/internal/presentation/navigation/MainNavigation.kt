@@ -1,5 +1,6 @@
 package io.github.orioneee.internal.presentation.navigation
 
+import io.github.orioneee.internal.presentation.screens.remote.RemoteScreen
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
@@ -47,6 +48,9 @@ internal class MainNavigation {
             }
             composable(Routes.STORAGE_FLOW.route) {
                 StorageEntryPoint.Content()
+            }
+            composable(Routes.REMOTE.route) {
+                RemoteScreen(onBack = { navController.popBackStack() })
             }
         }
     }

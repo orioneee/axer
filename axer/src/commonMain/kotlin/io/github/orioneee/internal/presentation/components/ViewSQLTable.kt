@@ -43,9 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,6 +80,7 @@ import io.github.orioneee.internal.presentation.design.AxerSpinner
 import io.github.orioneee.internal.presentation.design.AxerTextButton
 import io.github.orioneee.internal.presentation.screens.database.TableDetailsViewModel
 import org.jetbrains.compose.resources.stringResource
+import io.github.orioneee.internal.utils.copyText
 
 private val HeaderHeight = 44.dp
 private val RowHeight = 32.dp
@@ -399,7 +398,6 @@ internal fun CellInspector(
 ) {
     val colors = AxerDesign.colors
     val type = AxerDesign.type
-    val clipboard = LocalClipboardManager.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -434,7 +432,7 @@ internal fun CellInspector(
             AxerIconButton(
                 icon = Icons.Outlined.ContentCopy,
                 label = stringResource(Res.string.copy_value),
-                onClick = { clipboard.setText(AnnotatedString(value ?: "NULL")) },
+                onClick = { copyText(value ?: "NULL") },
             )
             AxerIconButton(
                 icon = Icons.Outlined.Close,

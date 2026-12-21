@@ -37,9 +37,11 @@ import io.ktor.util.split
 import io.ktor.utils.io.InternalAPI
 import io.ktor.utils.io.discard
 import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.readBuffer
+import io.ktor.utils.io.ClosedByteChannelException
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.io.Buffer
 import kotlinx.io.readByteArray
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -207,7 +209,7 @@ private suspend fun captureResponse(
     val contentLength = response.contentLength()
     val contentType = runCatching { response.contentType() }.getOrNull()
 
-    fun finish(body: ByteArray, bodyType: BodyType) {
+    fun finish(body: ByteArray, bodyType: BodyType, failure: Throwable? = null) {
         val finishedState = recording.transaction.updateToFinished(
             responseBody = body,
             responseTime = responseTime,
@@ -228,19 +230,34 @@ private suspend fun captureResponse(
                 responseHeaders = reducedResponse.headers,
                 responseBody = reducedResponse.body,
                 responseStatus = reducedResponse.status,
-                responseDefaultType = reducedResponse.bodyType
+                responseDefaultType = reducedResponse.bodyType,
+                error = failure?.getSavableError(),
             )
         )
 
     }
 
     suspend fun record(channel: ByteReadChannel) {
-        val bytes = channel.readForCapture(max)
-        if (bytes.size > max) {
-            finish("$BODY_TOO_LARGE_PREFIX$max bytes".encodeToByteArray(), BodyType.RAW_TEXT)
-        } else {
-            finish(bytes, if (bytes.isValidImage()) BodyType.IMAGE else contentType.toBodyType())
+        val captured = Buffer()
+        var failure: Throwable? = null
+        try {
+            val chunk = ByteArray(8_192)
+            while (captured.size <= max) {
+                val read = channel.readAvailable(chunk)
+                if (read == -1) break
+                captured.write(chunk, 0, read)
+            }
+        } catch (e: Throwable) {
+            failure = e
         }
+        val error = failure?.connectionFailure()
+        if (captured.size > max) {
+            finish("$BODY_TOO_LARGE_PREFIX$max bytes".encodeToByteArray(), BodyType.RAW_TEXT, error)
+        } else {
+            val bytes = captured.readByteArray()
+            finish(bytes, if (bytes.isValidImage()) BodyType.IMAGE else contentType.toBodyType(), error)
+        }
+        if (failure is CancellationException) throw failure
     }
 
     when {
@@ -273,10 +290,12 @@ private suspend fun captureResponse(
     return call
 }
 
-private suspend fun ByteReadChannel.readForCapture(max: Long): ByteArray {
-    // Ktor 3.4 takes an Int. Reserve one byte for overflow detection before narrowing.
-    val limit = max.coerceIn(0L, Int.MAX_VALUE - 1L).toInt() + 1
-    return readBuffer(limit).readByteArray()
+private fun Throwable.connectionFailure(): Throwable? {
+    var root = this
+    while (root is CancellationException || root is ClosedByteChannelException) {
+        root = root.cause?.takeIf { it !== root } ?: return this.takeIf { root is ClosedByteChannelException }
+    }
+    return root
 }
 
 private fun MutableMap<String, String>.putIfMissing(name: String, value: String) {

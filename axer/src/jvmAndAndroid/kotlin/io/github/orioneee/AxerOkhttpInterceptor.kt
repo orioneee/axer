@@ -29,6 +29,7 @@ import okio.Source
 import okio.Timeout
 import okio.buffer
 import kotlin.time.Duration.Companion.hours
+import java.util.concurrent.TimeUnit
 
 class AxerOkhttpInterceptor private constructor(
     private val requestImportantSelector: (Request) -> List<String>,
@@ -39,7 +40,7 @@ class AxerOkhttpInterceptor private constructor(
     private val responseReducer: (io.github.orioneee.Response) -> io.github.orioneee.Response,
     private val requestMaxAgeInSeconds: Long,
     private val retentionSizeInBytes: Long,
-    private val maxBodySize: Long = 250_000 // ~244 KB
+    private val maxBodySize: Long = 1_000_000 // ~1 MB
 ) : Interceptor {
 
     constructor() : this(
@@ -51,7 +52,7 @@ class AxerOkhttpInterceptor private constructor(
         responseReducer = { it },
         requestMaxAgeInSeconds = 12.hours.inWholeSeconds, // 12 hour
         retentionSizeInBytes = 1024 * 1024 * 100, // 100 MB
-        maxBodySize = 250_000 // ~244 KB
+        maxBodySize = 1_000_000 // ~1 MB
     )
 
     class Builder() {
@@ -66,7 +67,7 @@ class AxerOkhttpInterceptor private constructor(
             { it }
         private var requestMaxAgeInSeconds: Long = 60 * 60 * 12 // 12 hour
         private var retentionSizeInBytes: Long = 1024 * 1024 * 100 // 100 MB
-        private var maxBodySize: Long = 250_000 // ~244 KB
+        private var maxBodySize: Long = 1_000_000 // ~1 MB
 
         fun setMaxBodySize(sizeInBytes: Long) = apply {
             this.maxBodySize = sizeInBytes
@@ -253,14 +254,18 @@ class AxerOkhttpInterceptor private constructor(
         val contentType = body.contentType()
         val contentLength = body.contentLength()
 
-        fun finish(bytes: ByteArray, totalBytes: Long) {
-            val stored = if (totalBytes > maxBodySize) tooLarge(totalBytes) else bytes
-            val type = when {
-                totalBytes > maxBodySize -> BodyType.RAW_TEXT
-                bytes.isValidImage() -> BodyType.IMAGE
-                else -> contentType.toBodyType()
+        fun finish(bytes: ByteArray, totalBytes: Long, failure: Throwable? = null) {
+            try {
+                val stored = if (totalBytes > maxBodySize) tooLarge(totalBytes) else bytes
+                val type = when {
+                    totalBytes > maxBodySize -> BodyType.RAW_TEXT
+                    bytes.isValidImage() -> BodyType.IMAGE
+                    else -> contentType.toBodyType()
+                }
+                finishRecording(recording, response.code, responseTime, headers, stored, type, addedByOkHttp, failure)
+            } catch (e: Throwable) {
+                println("Axer: failed to record response: $e")
             }
-            finishRecording(recording, response.code, responseTime, headers, stored, type, addedByOkHttp)
         }
 
         val hasNoBody = response.request.method == "HEAD" ||
@@ -291,36 +296,34 @@ class AxerOkhttpInterceptor private constructor(
         body: ByteArray,
         bodyType: BodyType,
         addedRequestHeaders: Map<String, String>,
+        failure: Throwable?,
     ) {
-        try {
-            val sent = recording.transaction.let { it.copy(requestHeaders = it.requestHeaders + addedRequestHeaders) }
-            val finished = sent.updateToFinished(
-                responseBody = body,
-                responseTime = responseTime,
-                responseHeaders = headers,
-                responseStatus = status,
-                bodyType = bodyType,
-            )
-            val responseModel = finished.asResponse()
-            if (!responseFilter(responseModel)) {
-                RequestProcessor.discard(recording.handle)
-                return
-            }
-            val reducedResponse = responseReducer(responseModel)
-            RequestProcessor.onFinished(
-                recording.handle,
-                finished.copy(
-                    importantInResponse = responseImportantSelector(reducedResponse),
-                    responseHeaders = reducedResponse.headers,
-                    responseBody = reducedResponse.body,
-                    responseStatus = reducedResponse.status,
-                    responseTime = reducedResponse.time,
-                    responseDefaultType = reducedResponse.bodyType
-                )
-            )
-        } catch (e: Throwable) {
-            println("Axer: failed to record response: $e")
+        val sent = recording.transaction.let { it.copy(requestHeaders = it.requestHeaders + addedRequestHeaders) }
+        val finished = sent.updateToFinished(
+            responseBody = body,
+            responseTime = responseTime,
+            responseHeaders = headers,
+            responseStatus = status,
+            bodyType = bodyType,
+        )
+        val responseModel = finished.asResponse()
+        if (!responseFilter(responseModel)) {
+            RequestProcessor.discard(recording.handle)
+            return
         }
+        val reducedResponse = responseReducer(responseModel)
+        RequestProcessor.onFinished(
+            recording.handle,
+            finished.copy(
+                importantInResponse = responseImportantSelector(reducedResponse),
+                responseHeaders = reducedResponse.headers,
+                responseBody = reducedResponse.body,
+                responseStatus = reducedResponse.status,
+                responseTime = reducedResponse.time,
+                responseDefaultType = reducedResponse.bodyType,
+                error = failure?.getSavableError(),
+            )
+        )
     }
 
     /**
@@ -369,14 +372,19 @@ private class TeeSource(
     upstream: Source,
     private val limit: Long,
     private val expectedLength: Long,
-    private val onDone: (captured: ByteArray, totalBytes: Long) -> Unit,
+    private val onDone: (captured: ByteArray, totalBytes: Long, failure: Throwable?) -> Unit,
 ) : ForwardingSource(upstream) {
     private val copy = Buffer()
     private var total = 0L
     private var done = false
 
     override fun read(sink: Buffer, byteCount: Long): Long {
-        val read = super.read(sink, byteCount)
+        val read = try {
+            super.read(sink, byteCount)
+        } catch (e: Throwable) {
+            finish(e)
+            throw e
+        }
         if (read == -1L) {
             finish()
             return -1L
@@ -394,21 +402,38 @@ private class TeeSource(
         // The app closed a small, known-length body without reading it (e.g. a
         // Unit/Void response): read the remainder so the record is complete.
         // OkHttp discards it anyway before reusing the connection.
-        if (!done && expectedLength in 1..limit && total < expectedLength) {
-            try {
-                val scratch = Buffer()
-                while (!done && read(scratch, 8_192) != -1L) scratch.clear()
-            } catch (_: Exception) {
-            }
-        }
+        if (!done && expectedLength in 1..limit && total < expectedLength) drain()
         finish()
         super.close()
     }
 
-    private fun finish() {
+    private fun drain() {
+        val timeout = timeout()
+        val deadline = if (timeout.hasDeadline()) timeout.deadlineNanoTime() else null
+        val limitedTo = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DRAIN_TIMEOUT_MS)
+        timeout.deadlineNanoTime(if (deadline == null) limitedTo else minOf(deadline, limitedTo))
+        try {
+            val scratch = Buffer()
+            while (total < expectedLength) {
+                val read = delegate.read(scratch, 8_192)
+                if (read == -1L) break
+                copy.writeAll(scratch)
+                total += read
+            }
+        } catch (_: Exception) {
+        } finally {
+            if (deadline == null) timeout.clearDeadline() else timeout.deadlineNanoTime(deadline)
+        }
+    }
+
+    private fun finish(failure: Throwable? = null) {
         if (done) return
         done = true
-        onDone(copy.readByteArray(), total)
+        onDone(copy.readByteArray(), total, failure)
+    }
+
+    private companion object {
+        const val DRAIN_TIMEOUT_MS = 100L
     }
 }
 

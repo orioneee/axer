@@ -1,7 +1,11 @@
 package io.github.orioneee.internal.utils
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.writeString
 import io.github.orioneee.internal.domain.logs.LogLine
-import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.serialization.json.Json
@@ -39,10 +43,12 @@ internal actual object DataExporter {
         share(text, "har_${NSDate().timeIntervalSince1970.toLong()}.har")
     }
 
-    actual fun exportHarStreaming(transactions: List<TransactionFull>) {
-        val text = StringBuilder()
-        streamHarJson(transactions) { chunk -> text.append(chunk) }
-        share(text.toString(), "har_${NSDate().timeIntervalSince1970.toLong()}.har")
+    actual suspend fun exportHarStreaming(requests: Flow<HarSource>) {
+        val path = NSTemporaryDirectory() + "har_${NSDate().timeIntervalSince1970.toLong()}.har"
+        SystemFileSystem.sink(Path(path)).buffered().use { sink ->
+            streamHarJson(requests) { sink.writeString(it) }
+        }
+        share(path)
     }
 
     /** Writes [text] to a temporary file and opens the share sheet with it. */
@@ -50,6 +56,10 @@ internal actual object DataExporter {
         val path = NSTemporaryDirectory() + fileName
         val data = (text as NSString).dataUsingEncoding(NSUTF8StringEncoding) ?: return
         NSFileManager.defaultManager.createFileAtPath(path, data, attributes = null)
+        share(path)
+    }
+
+    private fun share(path: String) {
         if (NSThread.isMainThread) presentShareSheet(path) else dispatch_async(dispatch_get_main_queue()) { presentShareSheet(path) }
     }
 

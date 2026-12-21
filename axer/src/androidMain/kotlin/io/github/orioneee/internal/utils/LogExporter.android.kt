@@ -1,10 +1,10 @@
 package io.github.orioneee.internal.utils
 
+import kotlinx.coroutines.flow.Flow
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import io.github.orioneee.internal.domain.logs.LogLine
-import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.koin.IsolatedContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
@@ -81,12 +81,12 @@ internal actual object DataExporter {
         )
     }
 
-    actual fun exportHarStreaming(transactions: List<TransactionFull>) {
+    actual suspend fun exportHarStreaming(requests: Flow<HarSource>) {
         val context: Context by IsolatedContext.koin.inject()
         val harFile = File(context.cacheDir, "har_${System.currentTimeMillis()}.har")
 
         harFile.bufferedWriter().use { writer ->
-            streamHarJson(transactions) { writer.write(it) }
+            streamHarJson(requests) { writer.write(it) }
         }
 
         val uri = FileProvider.getUriForFile(context, fileProviderAuthority(context), harFile)

@@ -1,6 +1,7 @@
 package io.github.orioneee.internal.utils
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.core.content.FileProvider
@@ -20,4 +21,18 @@ actual suspend fun copyImageToClipboard(imageBytes: ByteArray) {
     val clipboardManager =
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboardManager.setPrimaryClip(clip)
+}
+
+private const val MAX_INLINE_CLIP = 100_000
+
+internal actual fun copyText(text: String) {
+    val context: Context by IsolatedContext.koin.inject()
+    val clip = if (text.length <= MAX_INLINE_CLIP) {
+        ClipData.newPlainText("Axer", text)
+    } else {
+        val file = File(context.cacheDir, "axer_clipboard.txt").apply { writeText(text) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.io.orioneee.axer.provider", file)
+        ClipData(ClipDescription("Axer", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)), ClipData.Item(uri))
+    }
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
 }

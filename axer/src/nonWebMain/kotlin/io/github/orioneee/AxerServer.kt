@@ -11,6 +11,7 @@ import io.github.orioneee.internal.remote.axerWebUiUrl
 import io.github.orioneee.internal.remote.server.LOGIN_PATH
 import io.github.orioneee.internal.remote.server.accessTokenModule
 import io.github.orioneee.internal.remote.server.allowLocalDevOrigins
+import io.github.orioneee.internal.remote.server.rejectForeignOrigins
 import io.github.orioneee.internal.remote.server.requireAccessToken
 import io.github.orioneee.internal.remote.server.requiredAccessToken
 import io.github.orioneee.internal.remote.server.webUiModule
@@ -75,6 +76,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,8 +91,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.getString
 import kotlin.time.Clock
@@ -148,6 +148,19 @@ private fun getEntity(
 
 
 private val serverLock = AxerLock()
+private var lastServerJob: Job? = null
+
+private suspend fun isCurrentServer(): Boolean {
+    val job = currentCoroutineContext()[Job]
+    return serverLock.withLock { serverJob === job }
+}
+
+private suspend fun announceStarted(port: Int) {
+    val job = currentCoroutineContext()[Job]
+    serverLock.withLock {
+        if (serverJob === job) _isServerRunning.value = AxerServerStatus.Started(port)
+    }
+}
 
 /**
  * Starts the server as a child of [scope]: it stops when that scope is cancelled
@@ -163,11 +176,13 @@ fun Axer.runServerIfNotRunning(
 ) {
     serverLock.withLock {
         if (serverJob?.isActive == true) return
+        val previous = lastServerJob
         val job = scope.launch(Dispatchers.IO) {
+            previous?.join()
             try {
                 if (!runChecksBeforeStartingServer(port)) return@launch
                 val ip = getLocalIpAddress() ?: "localhost"
-                _isServerRunning.value = AxerServerStatus.Started(port)
+                announceStarted(port)
                 val webUiUrl = axerWebUiUrl(ip, port)
                 println("Axer server started, web UI: $webUiUrl")
                 if (sendInfoMessages) {
@@ -190,7 +205,7 @@ fun Axer.runServerIfNotRunning(
                     }
                 }
             } catch (e: CancellationException) {
-                if (sendInfoMessages) {
+                if (sendInfoMessages && isCurrentServer()) {
                     withContext(NonCancellable) {
                         runCatching { serverNotify(getString(Res.string.server_stopped)) }
                     }
@@ -203,17 +218,18 @@ fun Axer.runServerIfNotRunning(
                         serverNotify(getString(Res.string.server_failed, e.message ?: "unknown error"))
                     }
                 }
-            } finally {
-                _isServerRunning.value = AxerServerStatus.Stopped
-                connectedClients.value = emptyMap()
             }
         }
         serverJob = job
+        lastServerJob = job
         job.invokeOnCompletion {
             serverLock.withLock {
-                if (serverJob === job) serverJob = null
+                if (lastServerJob === job) lastServerJob = null
+                if (serverJob === job) {
+                    serverJob = null
+                    _isServerRunning.value = AxerServerStatus.Stopped
+                }
             }
-            _isServerRunning.value = AxerServerStatus.Stopped
         }
     }
 }
@@ -272,7 +288,6 @@ internal suspend fun runChecksBeforeStartingServer(port: Int): Boolean {
  * @suppress
  */
 const val AXER_SERVER_PORT = 53214
-private val addClientMutex = Mutex()
 
 @OptIn(FlowPreview::class)
 internal fun CoroutineScope.getKtorServer(
@@ -296,54 +311,21 @@ internal fun CoroutineScope.getKtorServer(
     val myJson = Json {
         ignoreUnknownKeys = true
         isLenient = true
-        prettyPrint = true
     }
 
 
     fun onAddClient(call: ApplicationCall) {
         val ip = call.request.origin.remoteHost
         val path = call.request.path()
-        launch {
-            addClientMutex.withLock {
-                val inList = connectedClients.value[ip] ?: emptyList()
-                if (inList.isEmpty()) {
-                    connectedClients.update {
-                        val current = it.toMutableMap()
-                        current[ip] = listOf(path)
-                        current
-                    }
-                } else if (!inList.contains(path)) {
-                    connectedClients.update {
-                        val current = it.toMutableMap()
-                        current[ip] = inList + path
-                        current
-                    }
-                }
-                println("Added client with IP: $ip and path: $path")
-            }
-        }
+        connectedClients.update { it + (ip to it[ip].orEmpty() + path) }
     }
 
-    fun onRemoveClient(
-        call: ApplicationCall
-    ) {
+    fun onRemoveClient(call: ApplicationCall) {
         val ip = call.request.origin.remoteHost
         val path = call.request.path()
-        launch {
-            addClientMutex.withLock {
-                connectedClients.update { currentClients ->
-                    val updatedClients = currentClients.toMutableMap()
-                    val inList = updatedClients[ip] ?: emptyList()
-                    if (inList.isNotEmpty()) {
-                        updatedClients[ip] = inList - path
-                        if (updatedClients[ip]?.isEmpty() == true) {
-                            updatedClients.remove(ip)
-                        }
-                    }
-                    updatedClients
-                }
-                println("Removed client with IP: $ip and path: $path")
-            }
+        connectedClients.update {
+            val left = it[ip].orEmpty() - path
+            if (left.isEmpty()) it - ip else it + (ip to left)
         }
     }
 
@@ -361,6 +343,7 @@ internal fun CoroutineScope.getKtorServer(
         install(DefaultHeaders) {
             header("Content-Type", "application/json")
         }
+        rejectForeignOrigins()
         allowLocalDevOrigins()
         // Debuggers find devices by /isAxerServer, so it stays open and says that a token is needed.
         requireAccessToken(openPaths = setOf("/", LOGIN_PATH, "/isAxerServer"), acceptCookie = true)

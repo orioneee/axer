@@ -1,6 +1,7 @@
 package io.github.orioneee.internal.room
 
 import androidx.sqlite.SQLiteStatement
+import io.github.orioneee.internal.domain.database.SqlQuery
 
 private val WRITE_PREFIXES = listOf("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER")
 private val WRITE_AFTER_WITH = Regex("\\b(INSERT|UPDATE|DELETE|REPLACE)\\b", RegexOption.IGNORE_CASE)
@@ -11,7 +12,7 @@ internal fun String.isWriteStatement(): Boolean {
             head.startsWith("WITH") && WRITE_AFTER_WITH.containsMatchIn(this)
 }
 
-private object BoundNull
+internal object BoundNull
 
 /**
  * Wraps a statement of the host app's database.
@@ -26,7 +27,8 @@ internal class AxerSqlStatement(
     private val originalStatement: SQLiteStatement,
     private val sql: String,
     private val isQueryLogEnabled: () -> Boolean,
-    private val onQuery: (String) -> Unit,
+    private val onQuery: (SqlQuery) -> Unit,
+    private val transactions: SqlTransactionTracker,
     private val onWrite: () -> Unit,
     /** The execution is over: outside a transaction its changes are committed. */
     private val onFinished: () -> Unit,
@@ -84,53 +86,53 @@ internal class AxerSqlStatement(
             if (!executionReported) {
                 executionReported = true
                 if (isWrite) onWrite()
-                if (isQueryLogEnabled()) onQuery(render())
+                val transaction = transactions.track(sql)
+                if (isQueryLogEnabled()) onQuery(SqlQuery(renderSql(sql) { bindings[it] }, transaction))
             }
         }
         if (!hasRow) onFinished()
         return hasRow
     }
+}
 
-    /** Substitutes `?` / `?NNN` placeholders outside of string literals with the bound values. */
-    private fun render(): String {
-        if (bindings.isEmpty()) return sql
-        val out = StringBuilder(sql.length + 16)
-        var position = 0
-        var inQuote: Char? = null
-        var i = 0
-        while (i < sql.length) {
-            val c = sql[i]
-            when {
-                inQuote != null -> {
-                    if (c == inQuote) inQuote = null
-                    out.append(c)
-                }
-
-                c == '\'' || c == '"' || c == '`' -> {
-                    inQuote = c
-                    out.append(c)
-                }
-
-                c == '?' -> {
-                    var end = i + 1
-                    while (end < sql.length && sql[end].isDigit()) end++
-                    val index = if (end > i + 1) sql.substring(i + 1, end).toInt() else ++position
-                    out.append(bindings[index]?.let(::literal) ?: sql.substring(i, end))
-                    i = end
-                    continue
-                }
-
-                else -> out.append(c)
+internal fun renderSql(sql: String, argument: (Int) -> Any?): String {
+    val out = StringBuilder(sql.length + 16)
+    var position = 0
+    var inQuote: Char? = null
+    var i = 0
+    while (i < sql.length) {
+        val c = sql[i]
+        when {
+            inQuote != null -> {
+                if (c == inQuote) inQuote = null
+                out.append(c)
             }
-            i++
-        }
-        return out.toString()
-    }
 
-    private fun literal(value: Any): String = when (value) {
-        BoundNull -> "NULL"
-        is String -> "'${value.replace("'", "''")}'"
-        is ByteArray -> "X'…' /* ${value.size} bytes */"
-        else -> value.toString()
+            c == '\'' || c == '"' || c == '`' -> {
+                inQuote = c
+                out.append(c)
+            }
+
+            c == '?' -> {
+                var end = i + 1
+                while (end < sql.length && sql[end].isDigit()) end++
+                val index = if (end > i + 1) sql.substring(i + 1, end).toInt() else ++position
+                out.append(argument(index)?.let(::sqlLiteral) ?: sql.substring(i, end))
+                i = end
+                continue
+            }
+
+            else -> out.append(c)
+        }
+        i++
     }
+    return out.toString()
+}
+
+private fun sqlLiteral(value: Any): String = when (value) {
+    BoundNull -> "NULL"
+    is String -> "'${value.replace("'", "''")}'"
+    is ByteArray -> "X'…' /* ${value.size} bytes */"
+    is Boolean -> if (value) "1" else "0"
+    else -> value.toString()
 }

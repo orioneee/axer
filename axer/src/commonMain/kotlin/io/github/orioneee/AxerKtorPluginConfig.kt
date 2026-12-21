@@ -26,5 +26,5 @@ class AxerKtorPluginConfig() {
     var retentionSizeInBytes: Long = 1024 * 1024 * 100 // 100 MB
 
 
-    var maxBodySize: Long = 250_000 // ~244 KB
+    var maxBodySize: Long = 1_000_000 // ~1 MB
 }

@@ -29,7 +29,7 @@ extension Axer {
 
         public var networkCapture = NetworkCapture.automatic
         /// Larger bodies are not stored.
-        public var maxBodySize = 250_000
+        public var maxBodySize = 1_000_000
         /// Header names, in any case, whose values are stored as `••••`.
         public var redactedHeaders: Set<String> = []
         /// Return false to leave a request out.

@@ -54,8 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -92,6 +90,7 @@ import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import io.github.orioneee.internal.utils.copyText
 
 internal class RequestDetailsScreen {
 
@@ -255,7 +254,6 @@ internal class RequestDetailsScreen {
             parametersOf(provider, requestId)
         }
         val scope = rememberCoroutineScope()
-        val clipboardManager = LocalClipboardManager.current
         val request by viewModel.requestByID.collectAsState(initial = null)
         val state by viewModel.requestByIDState.collectAsStateWithLifecycle(DataState.Loading())
         val mocking by remember(provider) { provider.mocking() }.collectAsStateWithLifecycle(null)
@@ -310,7 +308,7 @@ internal class RequestDetailsScreen {
                                 val text = kotlinx.coroutines.withContext(Dispatchers.Default) {
                                     formatShareText(snapshot, connection, messages)
                                 }
-                                clipboardManager.setText(AnnotatedString(text))
+                                copyText(text)
                             }
                         },
                     )
@@ -322,7 +320,7 @@ internal class RequestDetailsScreen {
                                 val snapshot = request ?: return@AxerIconButton
                                 scope.launch {
                                     val text = kotlinx.coroutines.withContext(Dispatchers.Default) { snapshot.toCurl() }
-                                    clipboardManager.setText(AnnotatedString(text))
+                                    copyText(text)
                                 }
                             },
                         )

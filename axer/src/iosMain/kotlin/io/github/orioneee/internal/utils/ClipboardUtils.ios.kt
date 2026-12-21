@@ -16,3 +16,7 @@ actual suspend fun copyImageToClipboard(imageBytes: ByteArray) {
     val image = UIImage.imageWithData(nsData) ?: return
     UIPasteboard.generalPasteboard.image = image
 }
+
+internal actual fun copyText(text: String) {
+    UIPasteboard.generalPasteboard.string = text
+}

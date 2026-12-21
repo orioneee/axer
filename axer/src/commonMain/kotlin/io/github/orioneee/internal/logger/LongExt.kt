@@ -9,38 +9,23 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
-@OptIn(FormatStringsInDatetimeFormats::class, ExperimentalTime::class)
-internal fun Long.formateAsTime(): String {
-    val instant = Instant.fromEpochMilliseconds(this)
-    val timeZone = TimeZone.currentSystemDefault()
-    val dateTime = instant.toLocalDateTime(timeZone)
+@OptIn(FormatStringsInDatetimeFormats::class)
+private fun pattern(pattern: String) = LocalDateTime.Format { byUnicodePattern(pattern) }
 
-    val format = LocalDateTime.Format {
-        byUnicodePattern("HH:mm:ss")
-    }
+private val time = pattern("HH:mm:ss")
+private val preciseTime = pattern("HH:mm:ss.SSS")
+private val day = pattern("dd.MM.yyyy")
+private val date = pattern("dd.MM.yyyy HH:mm:ss:SSS")
 
-    return dateTime.format(format)
-}
+@OptIn(ExperimentalTime::class)
+private fun Long.toLocal(): LocalDateTime =
+    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault())
 
-@OptIn(FormatStringsInDatetimeFormats::class, ExperimentalTime::class)
-internal fun Long.formateAsDate(): String {
-    val instant = Instant.fromEpochMilliseconds(this)
-    val timeZone = TimeZone.currentSystemDefault()
-    val dateTime = instant.toLocalDateTime(timeZone)
+internal fun Long.formateAsTime(): String = toLocal().format(time)
 
-    val format = LocalDateTime.Format {
-        byUnicodePattern("dd.MM.yyyy HH:mm:ss:SSS")
-    }
+internal fun Long.formateAsDate(): String = toLocal().format(date)
 
-    return dateTime.format(format)
-}
+internal fun Long.formateAsDay(): String = toLocal().format(day)
+
 /** Wall-clock time with milliseconds, for log lines that land within the same second. */
-@OptIn(FormatStringsInDatetimeFormats::class, ExperimentalTime::class)
-internal fun Long.formateAsPreciseTime(): String {
-    val dateTime = Instant.fromEpochMilliseconds(this)
-        .toLocalDateTime(TimeZone.currentSystemDefault())
-    val format = LocalDateTime.Format {
-        byUnicodePattern("HH:mm:ss.SSS")
-    }
-    return dateTime.format(format)
-}
+internal fun Long.formateAsPreciseTime(): String = toLocal().format(preciseTime)

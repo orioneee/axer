@@ -1,5 +1,7 @@
 package io.github.orioneee
 
+import io.github.orioneee.internal.presentation.components.LocalOpenRemote
+import io.github.orioneee.internal.presentation.navigation.Routes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -138,7 +140,7 @@ class AxerUIEntryPoint {
                 if (availableDestinations.isNotEmpty()) {
                     LaunchedEffect(availableDestinations, currentRoute) {
                         if (currentRoute == null) return@LaunchedEffect
-                        val isCurrentRouteAvailable =
+                        val isCurrentRouteAvailable = currentRoute == Routes.REMOTE.route ||
                             availableDestinations.any { it.route == currentRoute }
                         if (!isCurrentRouteAvailable) {
                             val firstAvailable = availableDestinations.first()
@@ -151,10 +153,16 @@ class AxerUIEntryPoint {
                         onSelect = { navController.navigateSaveState(it.route) },
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            MainNavigation().Host(
-                                startRoute = availableDestinations.first(),
-                                navController = navController
-                            )
+                            CompositionLocalProvider(
+                                LocalOpenRemote provides {
+                                    if (currentRoute != Routes.REMOTE.route) navController.navigate(Routes.REMOTE.route)
+                                }
+                            ) {
+                                MainNavigation().Host(
+                                    startRoute = availableDestinations.first(),
+                                    navController = navController
+                                )
+                            }
                             SnackbarHost(
                                 hostState = snackbarHostState,
                                 modifier = Modifier.align(Alignment.BottomCenter),

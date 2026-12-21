@@ -1,15 +1,9 @@
 package io.github.orioneee.internal.extentions
 
-// JVM only
-import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 
-actual fun ByteArray.isValidImage(): Boolean {
-    return try {
-        val inputStream = this.inputStream()
-        val image: BufferedImage? = ImageIO.read(inputStream)
-        image != null
-    } catch (e: Exception) {
-        false
-    }
-}
+actual fun ByteArray.isValidImage(): Boolean =
+    runCatching {
+        MemoryCacheImageInputStream(inputStream()).use { ImageIO.getImageReaders(it).hasNext() }
+    }.getOrDefault(false)

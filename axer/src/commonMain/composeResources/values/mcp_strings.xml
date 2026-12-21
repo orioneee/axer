@@ -3,10 +3,7 @@
     <string name="mcp_server_stopped">MCP server stopped</string>
     <string name="mcp_server_failed">MCP server failed: %1$s</string>
     <string name="mcp_title">MCP server for AI agents</string>
-    <string name="mcp_running">Listening on %1$s</string>
     <string name="mcp_off">Lets AI agents read requests, crashes, logs and databases</string>
     <string name="start_mcp">Start MCP</string>
     <string name="stop_mcp">Stop MCP</string>
-    <string name="mcp_connect_hint">Add it to Claude Code</string>
-    <string name="mcp_adb_hint">Emulator: forward the port and use localhost instead of the IP</string>
 </resources>

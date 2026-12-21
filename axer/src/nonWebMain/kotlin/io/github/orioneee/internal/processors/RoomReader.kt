@@ -242,7 +242,10 @@ internal class RoomReader {
         }
         val before = totalChanges(connection)
         try {
-            return runStatements(connection, statements).also { if (!it.isReadOnly) notifyChanged(path) }
+            return runStatements(connection, statements).also {
+                check(connection is HostConnection || !connection.inTransaction()) { "The script did not end its transaction" }
+                if (!it.isReadOnly) notifyChanged(path)
+            }
         } catch (e: Throwable) {
             // A failed script must not leave its own BEGIN open: that would lock the app out of the database.
             val rolledBack = connection.inTransaction() && runCatching { connection.execSQL("ROLLBACK") }.isSuccess
@@ -433,6 +436,7 @@ internal class RoomReader {
 
                     c == '/' && query.getOrNull(i + 1) == '*' -> {
                         i = query.indexOf("*/", i + 2).let { if (it == -1) query.length else it + 2 }
+                        current.append(' ')
                         continue
                     }
 

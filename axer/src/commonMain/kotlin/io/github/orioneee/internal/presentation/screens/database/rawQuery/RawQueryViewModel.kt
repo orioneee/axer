@@ -1,5 +1,7 @@
 package io.github.orioneee.internal.presentation.screens.database.rawQuery
 
+import io.github.orioneee.internal.utils.DataExporter
+import io.github.orioneee.internal.utils.toCsv
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.orioneee.internal.AxerDataProvider
@@ -88,6 +90,11 @@ internal class RawQueryViewModel(
             }
             _loading.value = false
         }
+    }
+
+    fun exportCsv() {
+        val data = _queryResponse.value.getOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) { DataExporter.exportText(data.toCsv(), "query.csv") }
     }
 
     fun onClickSortColumn(

@@ -27,8 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import io.github.orioneee.axer.generated.resources.Res
 import io.github.orioneee.axer.generated.resources.cancel
@@ -62,6 +60,7 @@ import io.github.orioneee.internal.presentation.design.AxerRadius
 import io.github.orioneee.internal.presentation.design.AxerSegmented
 import io.github.orioneee.internal.presentation.design.AxerSpace
 import org.jetbrains.compose.resources.stringResource
+import io.github.orioneee.internal.utils.copyText
 
 /** What the editor opens on: an existing entry, or a new key when [entry] is null. */
 internal data class EditTarget(val entry: StorageEntry?, val kind: StorageKind)
@@ -77,7 +76,6 @@ internal fun EntryDialog(
     onReveal: () -> Unit,
 ) {
     val colors = AxerDesign.colors
-    val clipboard = LocalClipboardManager.current
     var confirmDelete by remember(entry.key) { mutableStateOf(false) }
     val canEdit = store?.isEditable == true && !entry.isLocked && entry.type.isEditable &&
             store.kind.editableTypes().isNotEmpty()
@@ -145,7 +143,7 @@ internal fun EntryDialog(
                         }
                     }
                     entry.value?.let { value ->
-                        TextButton(onClick = { clipboard.setText(AnnotatedString(value)) }) {
+                        TextButton(onClick = { copyText(value) }) {
                             Text(stringResource(Res.string.copy), color = colors.inkMuted)
                         }
                     }

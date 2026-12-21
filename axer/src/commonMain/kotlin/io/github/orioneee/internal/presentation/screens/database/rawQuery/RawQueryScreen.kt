@@ -1,5 +1,8 @@
 package io.github.orioneee.internal.presentation.screens.database.rawQuery
 
+import androidx.compose.material.icons.outlined.FileDownload
+import io.github.orioneee.axer.generated.resources.export_csv
+import io.github.orioneee.internal.presentation.design.AxerIconButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -117,6 +120,14 @@ internal class RawQueryScreen {
             AxerToolbar(
                 title = name,
                 leading = { AxerBackButton(onClick = onBack) },
+                actions = {
+                    AxerIconButton(
+                        icon = Icons.Outlined.FileDownload,
+                        label = stringResource(Res.string.export_csv),
+                        onClick = viewModel::exportCsv,
+                        enabled = response.getOrNull()?.schema?.isNotEmpty() == true,
+                    )
+                },
             )
             Column(
                 modifier = Modifier

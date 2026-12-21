@@ -1,5 +1,17 @@
 package io.github.orioneee.internal.presentation.screens.database.allQueries
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateMapOf
+import io.github.orioneee.axer.generated.resources.sql_tx_commit
+import io.github.orioneee.axer.generated.resources.sql_tx_open
+import io.github.orioneee.axer.generated.resources.sql_tx_rollback
+import io.github.orioneee.internal.domain.database.SqlQuery
+import io.github.orioneee.internal.domain.database.SqlTransactionEnd
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -8,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -42,6 +53,7 @@ import io.github.orioneee.axer.generated.resources.queries_no_matches_title
 import io.github.orioneee.axer.generated.resources.requests_count_filtered
 import io.github.orioneee.axer.generated.resources.requests_no_matches_body
 import io.github.orioneee.axer.generated.resources.resume
+import io.github.orioneee.internal.presentation.components.FollowTop
 import io.github.orioneee.internal.presentation.components.PlatformVerticalScrollBar
 import io.github.orioneee.internal.presentation.components.ScreenLayout
 import io.github.orioneee.internal.presentation.design.AxerBackButton
@@ -70,8 +82,10 @@ internal class AllQueriesScreen {
         val isPaused by viewModel.isPaused.collectAsState()
         var filter by rememberSaveable { mutableStateOf("") }
         val visible = remember(queries, filter) {
-            if (filter.isBlank()) queries else queries.filter { it.contains(filter, ignoreCase = true) }
+            if (filter.isBlank()) queries else queries.filter { it.sql.contains(filter, ignoreCase = true) }
         }
+        val items = remember(visible) { groupByTransaction(visible) }
+        val expanded = remember { mutableStateMapOf<String, Boolean>() }
         val colors = AxerDesign.colors
 
         ScreenLayout(
@@ -135,11 +149,21 @@ internal class AllQueriesScreen {
                 return@ScreenLayout
             }
             val listState = rememberLazyListState()
+            listState.FollowTop(items.firstOrNull()?.key)
             Box(Modifier.fillMaxSize()) {
                 SelectionContainer {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                        itemsIndexed(visible) { _, query ->
-                            QueryRow(query)
+                        items(items, key = { it.key }) { item ->
+                            when (item) {
+                                is QueryItem.Single -> QueryRow(item.query.sql)
+                                is QueryItem.Transaction -> {
+                                    val isExpanded = expanded[item.id] == true
+                                    TransactionRow(item, isExpanded) { expanded[item.id] = !isExpanded }
+                                    if (isExpanded) item.queries.forEach { query ->
+                                        QueryRow(query.sql, indent = (query.transaction?.depth ?: 0) + 1)
+                                    }
+                                }
+                            }
                             AxerHairline(Modifier.padding(start = AxerSpace.l))
                         }
                     }
@@ -151,7 +175,53 @@ internal class AllQueriesScreen {
 
     /** Statement keyword in a fixed column, then the SQL. Writes are tinted by what they do. */
     @Composable
-    private fun QueryRow(query: String) {
+    private fun TransactionRow(item: QueryItem.Transaction, isExpanded: Boolean, onClick: () -> Unit) {
+        val colors = AxerDesign.colors
+        val type = AxerDesign.type
+        val main = item.queries.firstOrNull { !it.sql.isTransactionControl() } ?: item.queries.first()
+        val status = when (item.queries.lastOrNull()?.transaction?.end) {
+            SqlTransactionEnd.COMMIT -> stringResource(Res.string.sql_tx_commit) to colors.success
+            SqlTransactionEnd.ROLLBACK -> stringResource(Res.string.sql_tx_rollback) to colors.danger
+            null -> stringResource(Res.string.sql_tx_open) to colors.warning
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = AxerSpace.l, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(AxerSpace.m),
+        ) {
+            Text(
+                text = "TX",
+                style = type.protocol,
+                color = status.second,
+                maxLines = 1,
+                modifier = Modifier.width(64.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = main.sql.trim(),
+                    style = type.code,
+                    color = colors.ink,
+                    maxLines = if (isExpanded) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${item.queries.size} · ${status.first}",
+                    style = type.meta,
+                    color = colors.inkFaint,
+                )
+            }
+            Icon(
+                imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = null,
+                tint = colors.inkFaint,
+            )
+        }
+    }
+
+    @Composable
+    private fun QueryRow(query: String, indent: Int = 0) {
         val colors = AxerDesign.colors
         val type = AxerDesign.type
         val trimmed = query.trimStart()
@@ -159,7 +229,7 @@ internal class AllQueriesScreen {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = AxerSpace.l, vertical = 8.dp),
+                .padding(start = AxerSpace.l + 16.dp * indent, end = AxerSpace.l, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(AxerSpace.m),
         ) {
             Text(
@@ -188,3 +258,29 @@ internal class AllQueriesScreen {
         else -> inkMuted
     }
 }
+
+private sealed interface QueryItem {
+    val key: Any
+
+    class Single(val query: SqlQuery, override val key: Any) : QueryItem
+    class Transaction(val id: String, val queries: List<SqlQuery>) : QueryItem {
+        override val key: Any get() = id
+    }
+}
+
+private fun groupByTransaction(queries: List<SqlQuery>): List<QueryItem> {
+    val groups = LinkedHashMap<Any, MutableList<SqlQuery>>()
+    queries.forEachIndexed { index, query ->
+        groups.getOrPut(query.transaction?.id ?: index) { mutableListOf() } += query
+    }
+    return groups.map { (key, group) ->
+        if (key is String) QueryItem.Transaction(key, group.asReversed()) else QueryItem.Single(group.first(), key)
+    }
+}
+
+private val TRANSACTION_CONTROL = Regex(
+    "^\\s*(BEGIN|COMMIT|END|ROLLBACK|SAVEPOINT|RELEASE|TRANSACTION SUCCESSFUL)\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun String.isTransactionControl() = TRANSACTION_CONTROL.containsMatchIn(this)

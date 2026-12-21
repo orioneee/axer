@@ -1,5 +1,6 @@
 package io.github.orioneee.internal
 
+import io.github.orioneee.internal.domain.database.SqlQuery
 import io.github.orioneee.internal.domain.storage.StorageEntry
 import io.github.orioneee.internal.domain.storage.StorageEdit
 import io.github.orioneee.internal.domain.storage.StorageChange
@@ -19,6 +20,7 @@ import io.github.orioneee.internal.domain.other.AxerServerStatus
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.other.EnabledFeathers
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.utils.HarSource
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
 import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
 import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
@@ -28,7 +30,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface AxerDataProvider {
     fun getAllRequests(): Flow<DataState<List<TransactionShort>>>
-    suspend fun getDataForExportAsHar(): Result<List<TransactionFull>>
+    fun getDataForExportAsHar(): Flow<HarSource>
     fun getRequestById(id: Long): Flow<DataState<TransactionFull?>>
 
     /** The WebSocket opened by request [id]; null for HTTP requests and failed handshakes. */
@@ -78,7 +80,7 @@ interface AxerDataProvider {
         tableName: String,
     ): Result<String>
 
-    fun getAllQueries(): Flow<DataState<String>>
+    fun getAllQueries(): Flow<DataState<SqlQuery>>
 
     suspend fun updateCell(file: String, tableName: String, editableItem: EditableRowItem): Result<Unit>
     suspend fun deleteRow(file: String, tableName: String, row: RowItem): Result<Unit>

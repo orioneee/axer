@@ -3,6 +3,7 @@ package io.github.orioneee.internal.remote.server
 import io.ktor.server.cio.CIOApplicationEngine
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.net.InetAddress
 import java.net.ServerSocket
 
 internal actual fun getLocalIpAddress(): String? =
@@ -18,8 +19,8 @@ internal actual fun getLocalIpAddress(): String? =
 
 internal actual fun isPortInUse(port: Int): Boolean {
     return try {
-        val socket = ServerSocket(port)
-        socket.close()
+        ServerSocket(port).close()
+        ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).close()
         false // port is free
     } catch (e: Exception) {
         true // port is in use

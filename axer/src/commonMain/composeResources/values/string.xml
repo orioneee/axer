@@ -101,7 +101,7 @@
     <string name="no_requests_desc">Do you install Axer.KtorPlugin for Ktor, or do you add AxerOkHttpInterceptor() to your OkHttpClient?</string>
     <string name="no_exceptions_desc">Do you call Axer.installErrorHandler() or manually record exceptions like Axer.recordException(e)?</string>
     <string name="no_logs_desc">Do you log anything?</string>
-    <string name="no_databases_desc">Probably database is locked(needs any operation with it) or AxerBundledSQLiteDriver in not attached to your database.</string>
+    <string name="no_databases_desc">Probably database is locked (needs any operation with it) or AxerBundledSQLiteDriver is not attached to your database.</string>
     <string name="more">More</string>
     <string name="less">Less</string>
     <string name="failed_decode_as_json">Failed to decode as JSON. Please check if the response is in valid JSON format.</string>
@@ -113,7 +113,6 @@
     <string name="server_started">Axer server started on %1$s</string>
     <string name="server_stopped">Axer server stopped</string>
     <string name="server_started_web_ui">Axer server started: open %1$s in a browser</string>
-    <string name="web_ui_hint">Open in a browser on the same network:</string>
     <string name="server_failed">Axer server failed: %1$s</string>
     <string name="stop">Stop</string>
     <string name="axer_server">Axer Server</string>
@@ -131,7 +130,6 @@
     <string name="search">Search</string>
     <string name="found">Found %1$s</string>
     <string name="server_started_on">Axer server started on %1$s</string>
-    <string name="server_stopped_on">Axer server stopped on %1$s</string>
     <string name="stop_server">Stop</string>
     <string name="start_server">Start</string>
 
@@ -145,6 +143,10 @@
     <string name="requests_filter_hint">Filter by URL, host, method or status</string>
     <string name="requests_count_filtered">%1$d of %2$d</string>
     <string name="export_har">Export as HAR</string>
+    <string name="export_csv">Export as CSV</string>
+    <string name="sql_tx_commit">Committed</string>
+    <string name="sql_tx_rollback">Rolled back</string>
+    <string name="sql_tx_open">Open</string>
     <string name="copy_curl">Copy as cURL</string>
     <string name="clear_requests">Clear requests</string>
     <string name="requests_empty_title">No requests yet</string>
@@ -168,8 +170,12 @@
     <string name="select_exception_hint">Select an exception to see its stack trace and what happened before it.</string>
     <string name="clear_logs">Clear logs</string>
     <string name="copy">Copy</string>
-    <string name="export_logs">Export logs</string>
-    <string name="export_pick_range">Tap the first and last line to export</string>
+    <string name="copy_all">Copy all</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="logs_time">Time</string>
+    <string name="logs_tag">Tag</string>
+    <string name="logs_message">Message</string>
+    <string name="logs_app_started">App started · %1$s</string>
     <string name="logs_filter_hint">Filter by message or tag</string>
     <string name="logs_no_matches_title">No matching log lines</string>
     <string name="save_to_file">Save file</string>
@@ -213,6 +219,11 @@
     <string name="about_axer">About Axer</string>
     <string name="appearance">Appearance</string>
     <string name="remote_debugger">Remote debugging</string>
+    <string name="remote_browser">Browser</string>
+    <string name="remote_address">Address</string>
+    <string name="remote_claude_code">Claude Code</string>
+    <string name="remote_emulator">Emulator</string>
+    <string name="server_off">Stopped</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_system">System</string>

@@ -51,8 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,6 +96,7 @@ import io.github.orioneee.internal.presentation.design.AxerIconButton
 import io.github.orioneee.internal.presentation.design.AxerLoading
 import io.github.orioneee.internal.presentation.design.AxerRadius
 import io.github.orioneee.internal.presentation.design.AxerSearchField
+import io.github.orioneee.internal.presentation.screens.requests.details.TextInspector
 import io.github.orioneee.internal.presentation.design.AxerSegmented
 import io.github.orioneee.internal.presentation.design.AxerSpace
 import io.github.orioneee.internal.presentation.screens.requests.list.formatDuration
@@ -109,8 +108,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.compose.resources.stringResource
 import kotlin.io.encoding.Base64
+import io.github.orioneee.internal.utils.copyText
 
 private const val COLLAPSED_LINES = 12
+private const val COLLAPSED_CHARS = 2_000
+private const val INSPECTED_CHARS = 20_000
 private const val HEX_ROW = 16
 private const val HEX_COLLAPSED_BYTES = HEX_ROW * 8
 private const val HEX_EXPANDED_BYTES = HEX_ROW * 256
@@ -258,7 +260,6 @@ private fun FilterBar(
     messages: List<WebSocketMessage>,
     openedTime: Long?,
 ) {
-    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     Row(
         modifier = Modifier
@@ -290,7 +291,7 @@ private fun FilterBar(
                     val text = withContext(Dispatchers.Default) {
                         messages.joinToString("\n\n") { it.shareText(openedTime ?: it.time) }
                     }
-                    clipboard.setText(AnnotatedString(text))
+                    copyText(text)
                 }
             },
         )
@@ -454,7 +455,6 @@ private fun MessageBubble(
 ) {
     val colors = AxerDesign.colors
     val type = AxerDesign.type
-    val clipboard = LocalClipboardManager.current
     val outgoing = message.isOutgoing
     val small = AxerRadius.s / 2
     val large = AxerRadius.l
@@ -463,8 +463,8 @@ private fun MessageBubble(
     } else {
         RoundedCornerShape(topStart = small, topEnd = large, bottomEnd = large, bottomStart = large)
     }
-    val body by produceState<String?>(null, message.id, expanded) {
-        value = withContext(Dispatchers.Default) { message.displayText(expanded) }
+    val body by produceState<MessageText?>(null, message.id, expanded) {
+        value = withContext(Dispatchers.Default) { message.messageText(expanded) }
     }
 
     Column(
@@ -497,7 +497,7 @@ private fun MessageBubble(
                 icon = Icons.Outlined.ContentCopy,
                 label = stringResource(Res.string.ws_copy),
                 onClick = {
-                    clipboard.setText(AnnotatedString(message.payload))
+                    copyText(message.payload)
                 },
             )
         }
@@ -514,18 +514,25 @@ private fun MessageBubble(
                 .padding(horizontal = AxerSpace.m, vertical = AxerSpace.s),
         ) {
             var overflows by remember(message.id) { mutableStateOf(false) }
-            SelectionContainer {
-                Text(
-                    text = body ?: message.payload.take(400),
-                    style = type.code,
-                    color = if (message.isBinary) colors.inkMuted else colors.ink,
-                    maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
-                )
+            val inspected = body?.inspected
+            if (expanded && inspected != null) {
+                Box(Modifier.fillMaxWidth().height(480.dp).clip(RoundedCornerShape(AxerRadius.s))) {
+                    TextInspector(inspected, null, if (body?.isJson == true) "JSON" else "Text", jsonHint = body?.isJson == true)
+                }
+            } else {
+                SelectionContainer {
+                    Text(
+                        text = body?.text ?: message.payload.take(400),
+                        style = type.code,
+                        color = if (message.isBinary) colors.inkMuted else colors.ink,
+                        maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+                    )
+                }
             }
-            if (overflows || expanded) {
-                val lines = remember(body) { body?.count { it == '\n' }?.plus(1) ?: 0 }
+            if (overflows || expanded || body?.isCut == true) {
+                val lines = body?.lines ?: 0
                 Text(
                     text = if (expanded) {
                         stringResource(Res.string.ws_show_less)
@@ -549,6 +556,26 @@ private fun MessageBubble(
 private val prettyJson = Json {
     prettyPrint = true
     prettyPrintIndent = "  "
+}
+
+private class MessageText(
+    val text: String,
+    val lines: Int,
+    val isCut: Boolean,
+    val isJson: Boolean,
+    val inspected: ByteArray?,
+)
+
+private fun WebSocketMessage.messageText(expanded: Boolean): MessageText {
+    val full = displayText(expanded)
+    val lines = full.count { it == '\n' } + 1
+    val isJson = !isBinary && payload.trimStart().firstOrNull() in listOf('{', '[')
+    if (expanded) {
+        val isLarge = !isBinary && full.length > INSPECTED_CHARS
+        return MessageText(if (isLarge) "" else full, lines, isCut = false, isJson, if (isLarge) payload.encodeToByteArray() else null)
+    }
+    val shown = full.take(COLLAPSED_CHARS)
+    return MessageText(shown, lines, isCut = shown.length < full.length, isJson, inspected = null)
 }
 
 /** JSON re-indented, binary as a hex dump; anything else as it came. */

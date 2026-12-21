@@ -4,7 +4,9 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.aakira.napier.LogLevel
-import io.github.orioneee.internal.logger.formateAsDate
+import io.github.orioneee.internal.logger.formateAsDay
+import io.github.orioneee.internal.logger.formateAsPreciseTime
+import io.github.orioneee.internal.presentation.design.letter
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -21,12 +23,7 @@ data class LogLine(
     val sessionIdentifier: String
 ) {
     override fun toString(): String {
-        val infoString =
-            "${time.formateAsDate()} - ${level.name} - ${tag} - "
-        val spacesString =
-            List(infoString.length) { " " }.joinToString("")
-        val formatedSMessage =
-            message.replace("\n", "\n$spacesString")
-        return "$infoString$formatedSMessage"
+        val source = if (tag.isNullOrBlank()) "" else " $tag"
+        return "${time.formateAsDay()} ${time.formateAsPreciseTime()} ${level.letter()}$source: $message"
     }
 }

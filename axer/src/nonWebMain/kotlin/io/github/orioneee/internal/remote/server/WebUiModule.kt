@@ -83,6 +83,16 @@ private fun isLocalDevOrigin(origin: String): Boolean {
     return host == "localhost" || host == "127.0.0.1"
 }
 
+internal fun Application.rejectForeignOrigins() {
+    intercept(ApplicationCallPipeline.Plugins) {
+        val origin = call.request.headers[HttpHeaders.Origin] ?: return@intercept
+        val isOwn = origin.substringAfter("://").equals(call.request.headers[HttpHeaders.Host], ignoreCase = true)
+        if (isOwn || isLocalDevOrigin(origin)) return@intercept
+        call.respond(HttpStatusCode.Forbidden)
+        finish()
+    }
+}
+
 /**
  * Lets the web UI run from a local dev server (`:axer-web:wasmJsBrowserDevelopmentRun`, on
  * localhost) call this server. Only adds headers for localhost origins; never rejects a call.

@@ -132,7 +132,7 @@ Axer.start(
   AxerConfig(
     redactedHeaders: {'Authorization', 'Cookie'}, // stored as ••••
     shouldRecord: (method, url) => url.host != 'analytics.example.com',
-    maxBodySize: 1000000, // larger bodies are not stored, 250 KB by default
+    maxBodySize: 5000000, // larger bodies are not stored, 1 MB by default
     secureStorage: true, // show the Keychain and the Keystore in the Storage tab
     accessToken: 'my-secret', // asked from the debugger, browsers and AI agents
   ),

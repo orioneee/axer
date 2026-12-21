@@ -1,5 +1,7 @@
 package io.github.orioneee.internal.presentation.screens.database
 
+import androidx.compose.material.icons.outlined.FileDownload
+import io.github.orioneee.axer.generated.resources.export_csv
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -108,6 +110,12 @@ internal class TableDetails {
                         icon = Icons.Outlined.Terminal,
                         label = stringResource(Res.string.run_sql),
                         onClick = { navController.navigate(Routes.RAW_QUERY.route + "/$name") },
+                    )
+                    AxerIconButton(
+                        icon = Icons.Outlined.FileDownload,
+                        label = stringResource(Res.string.export_csv),
+                        onClick = viewModel::exportCsv,
+                        enabled = totalItems > 0,
                     )
                     AxerIconButton(
                         icon = Icons.Outlined.DeleteSweep,

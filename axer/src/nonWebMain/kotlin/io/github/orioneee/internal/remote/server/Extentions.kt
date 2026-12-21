@@ -13,6 +13,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -68,6 +69,24 @@ private suspend inline fun <reified T> sendChunked(
     }
 }
 
+internal suspend inline fun <reified T : Any> DefaultWebSocketServerSession.sendAll(
+    list: List<T>,
+    clientState: MutableMap<Long, T>,
+    crossinline getId: (T) -> Long,
+) {
+    sendSerialized(
+        UpdatesData(
+            updatedOrCreated = emptyList(),
+            deleted = emptyList(),
+            replaceWith = list,
+            replaceAll = true,
+            hash = list.toSha256Hash(getId)
+        )
+    )
+    clientState.clear()
+    list.forEach { clientState[getId(it)] = it }
+}
+
 @OptIn(FlowPreview::class)
 internal inline fun <reified T : Any> Route.reactiveUpdatesSocket(
     path: String,
@@ -79,87 +98,64 @@ internal inline fun <reified T : Any> Route.reactiveUpdatesSocket(
     crossinline onAddClient: suspend (ApplicationCall) -> Unit,
     crossinline onRemoveClient: suspend (ApplicationCall) -> Unit
 ) {
-    val mutex = Mutex()
     webSocket(path) {
+        val mutex = Mutex()
         val clientState = LinkedHashMap<Long, T>()
-        onAddClient(call)
 
-        mutex.withLock {
-            if (isEnabledFlow().first()) {
-                try {
-                    val all = initialData()
-                    sendSerialized(
-                        UpdatesData(
-                            updatedOrCreated = emptyList(),
-                            deleted = emptyList(),
-                            replaceWith = all,
-                            replaceAll = true,
-                            hash = all.toSha256Hash(getId)
-                        )
-                    )
-                    all.forEach { clientState[getId(it)] = it }
-                } catch (e: Exception) {
-                    println("[$path] Initial send failed: ${e.message}")
-                    throw e
+        trackClient({ onAddClient(it) }, { onRemoveClient(it) }) {
+            mutex.withLock {
+                if (isEnabledFlow().first()) {
+                    sendAll(initialData(), clientState, getId)
+                } else {
+                    sendSerialized(null)
                 }
-            } else {
-                sendSerialized(null)
             }
-        }
 
-        launch {
-            combine(
-                dataFlow(), isEnabledFlow()
-            ) { data, isEnabled ->
-                isEnabled to data
-            }
-                .distinctUntilChanged()
-                .collect { (isEnabled, newList) ->
-                    mutex.withLock {
-                        ensureActive()
-                        if (!isEnabled) return@collect
-                        sendChunked(
-                            path = path,
-                            newList = newList,
-                            clientState = clientState,
-                            getId = getId,
-                            chunkSize = chunkSize,
-                            sendSerialized = ::sendSerialized,
-                        )
-                    }
+            launch {
+                combine(
+                    dataFlow(), isEnabledFlow()
+                ) { data, isEnabled ->
+                    isEnabled to data
                 }
-        }
-
-        try {
-            for (frame in incoming) {
-                if (frame is Frame.Text){
-                    if (frame.readText() == Frame.requestReplaceAll) {
-                        println("[$path] Received request to replace all data")
+                    .distinctUntilChanged()
+                    .conflate()
+                    .collect { (isEnabled, newList) ->
                         mutex.withLock {
                             ensureActive()
-                            val list = dataFlow().first()
-                            clientState.clear()
-                            list.forEach { clientState[getId(it)] = it }
-                            sendSerialized(
-                                UpdatesData(
-                                    updatedOrCreated = emptyList(),
-                                    deleted = emptyList(),
-                                    replaceWith = list,
-                                    replaceAll = true,
-                                    hash = list.toSha256Hash{
-                                        getId(it)
-                                    }
-                                )
+                            if (!isEnabled) return@collect
+                            sendChunked(
+                                path = path,
+                                newList = newList,
+                                clientState = clientState,
+                                getId = getId,
+                                chunkSize = chunkSize,
+                                sendSerialized = ::sendSerialized,
                             )
                         }
                     }
+            }
+
+            for (frame in incoming) {
+                if (frame is Frame.Text && frame.readText() == Frame.requestReplaceAll) {
+                    mutex.withLock {
+                        ensureActive()
+                        sendAll(dataFlow().first(), clientState, getId)
+                    }
                 }
             }
-        } finally {
-            onRemoveClient(call)
-            mutex.withLock {
-                clientState.clear()
-            }
         }
+    }
+}
+
+internal suspend inline fun DefaultWebSocketServerSession.trackClient(
+    onAddClient: suspend (ApplicationCall) -> Unit,
+    onRemoveClient: suspend (ApplicationCall) -> Unit,
+    block: () -> Unit,
+) {
+    onAddClient(call)
+    try {
+        block()
+    } finally {
+        onRemoveClient(call)
     }
 }

@@ -53,9 +53,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -91,12 +91,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import io.github.orioneee.internal.utils.copyText
 
 /** A text field lays out all of its text on every key, so larger containers open with their children folded. */
 private const val LARGE = 30_000
 
 /** Colors are most of what the layout costs: with more text than this on screen, every key would wait for them. */
 private const val MAX_COLORED = 60_000
+
+private const val MAX_UNFOLDED = 300_000
 
 /** The text being edited and how it is shown. It owns the text: [onTextChange] only reports it. */
 @Stable
@@ -163,6 +166,8 @@ internal class JsonEditorState(initial: String, private val onTextChange: (Strin
     fun foldAll() {
         folds = json.children(json.root).ifEmpty { listOf(json.root) }.toSet()
     }
+
+    val canUnfoldAll get() = json.text.length <= MAX_UNFOLDED
 
     fun unfoldAll() {
         folds = emptySet()
@@ -240,7 +245,6 @@ private fun Editor(state: JsonEditorState, isFull: Boolean, onFull: () -> Unit, 
 @Composable
 private fun Toolbar(state: JsonEditorState, errorLine: Int, isFull: Boolean, onFull: () -> Unit) {
     val colors = AxerDesign.colors
-    val clipboard = LocalClipboardManager.current
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(query, state.json) { state.find(query) }
@@ -282,10 +286,11 @@ private fun Toolbar(state: JsonEditorState, errorLine: Int, isFull: Boolean, onF
                 AxerIconButton(
                     if (isFolded) Icons.Outlined.UnfoldMore else Icons.Outlined.UnfoldLess, if (isFolded) "Expand" else "Fold",
                     onClick = if (isFolded) state::unfoldAll else state::foldAll,
+                    enabled = !isFolded || state.canUnfoldAll,
                 )
             }
             AxerIconButton(Icons.Outlined.Search, "Find", onClick = { isSearching = true })
-            AxerIconButton(Icons.Outlined.ContentCopy, "Copy", onClick = { clipboard.setText(AnnotatedString(state.json.text)) })
+            AxerIconButton(Icons.Outlined.ContentCopy, "Copy", onClick = { copyText(state.json.text) })
         }
         AxerIconButton(
             if (isFull) Icons.Outlined.CloseFullscreen else Icons.Outlined.OpenInFull, if (isFull) "Exit full screen" else "Full screen",
@@ -361,7 +366,10 @@ private fun TextArea(state: JsonEditorState, errorLine: Int, modifier: Modifier)
             state.forEachLine(0f, size.height, padding) { line, baseline ->
                 draw("${line + 1}", if (line == errorLine) colors.danger else colors.inkFaint, baseline) { numbersEnd - it }
                 val fold = state.json.foldAt(line)
-                if (fold >= 0) draw(if (fold in state.folds) "▸" else "▾", colors.inkMuted, baseline) { numbersEnd + (foldWidth.toPx() - it) / 2 }
+                if (fold >= 0) drawFoldArrow(
+                    Offset(numbersEnd + foldWidth.toPx() / 2, baseline - style.fontSize.toPx() * .35f),
+                    fold in state.folds, colors.inkMuted,
+                )
             }
             drawLine(colors.line, Offset(right, 0f), Offset(right, size.height), 1.dp.toPx())
         }
@@ -370,6 +378,23 @@ private fun TextArea(state: JsonEditorState, errorLine: Int, modifier: Modifier)
             PlatformHorizontalScrollBar(state.horizontal)
         }
     }
+}
+
+internal fun DrawScope.drawFoldArrow(center: Offset, isFolded: Boolean, color: Color) {
+    val half = 3.dp.toPx()
+    val depth = 2.dp.toPx()
+    drawPath(Path().apply {
+        if (isFolded) {
+            moveTo(center.x - depth, center.y - half)
+            lineTo(center.x + depth, center.y)
+            lineTo(center.x - depth, center.y + half)
+        } else {
+            moveTo(center.x - half, center.y - depth)
+            lineTo(center.x + half, center.y - depth)
+            lineTo(center.x, center.y + depth)
+        }
+        close()
+    }, color)
 }
 
 /** Null while the text on screen is still the previous one. */

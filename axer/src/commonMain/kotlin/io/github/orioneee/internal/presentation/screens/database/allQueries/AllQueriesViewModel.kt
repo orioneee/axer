@@ -1,5 +1,6 @@
 package io.github.orioneee.internal.presentation.screens.database.allQueries
 
+import io.github.orioneee.internal.domain.database.SqlQuery
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.orioneee.internal.AxerDataProvider
@@ -15,7 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 internal class AllQueriesViewModel(
     provider: AxerDataProvider
 ) : ViewModel() {
-    val allQueryFlow = MutableStateFlow<List<String>>(listOf())
+    val allQueryFlow = MutableStateFlow<List<SqlQuery>>(listOf())
     private val _isPaused = MutableStateFlow(false)
 
     /** While paused, new queries are dropped so the list holds still for reading. */

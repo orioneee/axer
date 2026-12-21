@@ -75,7 +75,11 @@ internal object RequestProcessor {
         maxTotalSizeBytes: Long,
     ): RecordHandle = scope.async {
         try {
-            applyRetentionIfDue(maxAgeSeconds, maxTotalSizeBytes)
+            try {
+                applyRetentionIfDue(maxAgeSeconds, maxTotalSizeBytes)
+            } catch (e: Exception) {
+                println("Axer: failed to delete old requests: $e")
+            }
             dao.upsert(request).also { notificationTrigger.trySend(Unit) }
         } catch (e: Throwable) {
             println("Axer: failed to record request: $e")
@@ -98,7 +102,7 @@ internal object RequestProcessor {
         scope.launch {
             val id = handle.await() ?: return@launch
             val withId = request.copy(id = id)
-            dao.upsert(withId.copy(size = withId.byteSize()))
+            dao.upsert(withId.copy(size = withId.byteSize(), isViewed = dao.isViewed(id) == true))
             notificationTrigger.trySend(Unit)
         }
     }

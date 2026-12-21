@@ -1,5 +1,11 @@
 package io.github.orioneee.internal.remote.client
 
+import io.github.orioneee.internal.domain.database.SqlQuery
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.parameter
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
 import io.github.orioneee.internal.domain.storage.StorageChange
 import io.github.orioneee.internal.domain.storage.StorageEdit
@@ -25,7 +31,11 @@ import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.other.EnabledFeathers
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
+import io.github.orioneee.internal.remote.BASE64_BODIES
+import io.github.orioneee.internal.remote.BODIES_PARAMETER
+import io.github.orioneee.internal.remote.base64Bodies
 import io.github.orioneee.internal.remote.server.UpdatesData
+import io.github.orioneee.internal.utils.HarSource
 import io.github.orioneee.internal.remote.server.requestReplaceAll
 import io.github.orioneee.internal.remote.server.toSha256Hash
 import io.ktor.client.HttpClient
@@ -45,12 +55,14 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
+import io.ktor.http.encodeURLPathPart
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.channels.Channel
@@ -63,15 +75,21 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
@@ -87,9 +105,9 @@ class RemoteAxerDataProvider(
     accessToken: String? = null,
 ) : AxerDataProvider {
     val myJson = Json {
-        prettyPrint = true
         isLenient = true
         ignoreUnknownKeys = true
+        serializersModule = base64Bodies
     }
     private val client = HttpClient {
         install(WebSockets.Plugin) {
@@ -107,6 +125,7 @@ class RemoteAxerDataProvider(
     private inline fun <reified T> webSocketFlowWithSendChannel(
         path: String,
         crossinline dataMapper: (T) -> T = { it },
+        noinline request: HttpRequestBuilder.() -> Unit = {},
     ): Pair<Flow<DataState<T>>, SendChannel<String>> {
         val sendChannel = Channel<String>(Channel.UNLIMITED)
         val flow = callbackFlow {
@@ -120,7 +139,8 @@ class RemoteAxerDataProvider(
                             method = HttpMethod.Get,
                             host = uri.host,
                             port = uri.port,
-                            path = path
+                            path = path,
+                            request = request,
                         ) {
                             val incomingFrames: ReceiveChannel<Frame> = incoming
                             val outgoingJob = launch {
@@ -176,10 +196,12 @@ class RemoteAxerDataProvider(
     private inline fun <reified T> webSocketFlow(
         path: String,
         crossinline dataMapper: (T) -> T = { it },
+        noinline request: HttpRequestBuilder.() -> Unit = {},
     ): Flow<DataState<T>> = webSocketFlowWithSendChannel(
         path = path,
-        dataMapper = dataMapper
-    ).first.distinctUntilChanged()
+        dataMapper = dataMapper,
+        request = request,
+    ).first.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     private inline fun <reified T : Any> webSocketUpdatesFlow(
         path: String,
@@ -214,7 +236,7 @@ class RemoteAxerDataProvider(
                     DataState.Success(sorter(currentState.values.toList()))
                 }
             }
-        }.distinctUntilChanged()
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
         return mapped
     }
@@ -224,7 +246,7 @@ class RemoteAxerDataProvider(
         webSocketUpdatesFlow(
             path = "/ws/requests",
             getId = { it.id },
-            sorter = { it.sortedByDescending { it.sendTime } }
+            sorter = { it.sortedWith(compareByDescending<TransactionShort> { it.sendTime }.thenByDescending { it.id }) }
         )
 
     private suspend inline fun <reified T> safeRequest(
@@ -233,7 +255,7 @@ class RemoteAxerDataProvider(
         return try {
             val response = requestBlock()
             val textBody = response.bodyAsText()
-            val resp = myJson.decodeFromString<BaseResponse<T>>(textBody)
+            val resp = withContext(Dispatchers.Default) { myJson.decodeFromString<BaseResponse<T>>(textBody) }
             resp.toResult()
         } catch (e: Exception) {
             e.printStackTrace()
@@ -242,13 +264,24 @@ class RemoteAxerDataProvider(
     }
 
 
-    override suspend fun getDataForExportAsHar(): Result<List<TransactionFull>> =
-        safeRequest {
-            client.get("$serverUrl/requests/full")
+    override fun getDataForExportAsHar(): Flow<HarSource> = flow {
+        val requests = safeRequest<List<TransactionFull>> {
+            client.get("$serverUrl/requests/full") { parameter(BODIES_PARAMETER, BASE64_BODIES) }
+        }.getOrThrow()
+        for (request in requests) {
+            val messages = if (request.isWebSocket) {
+                withTimeoutOrNull(10_000) {
+                    getWebSocketMessages(request.id).filterIsInstance<DataState.Success<List<WebSocketMessage>>>().first().data
+                }
+            } else {
+                null
+            }
+            emit(HarSource(request, messages))
         }
+    }
 
     override fun getRequestById(id: Long): Flow<DataState<TransactionFull?>> {
-        return webSocketFlow("/ws/requests/$id")
+        return webSocketFlow("/ws/requests/$id", request = { parameter(BODIES_PARAMETER, BASE64_BODIES) })
     }
 
     override fun getWebSocketConnection(id: Long): Flow<DataState<WebSocketConnection?>> =
@@ -303,7 +336,7 @@ class RemoteAxerDataProvider(
         webSocketUpdatesFlow(
             path = "/ws/logs",
             getId = { it.id },
-            sorter = { it.sortedByDescending { it.time } }
+            sorter = { it.sortedByDescending { it.id } }
         )
 
 
@@ -371,18 +404,30 @@ class RemoteAxerDataProvider(
         isDescending: Boolean,
     ): Flow<DataState<DatabaseData>> {
         val sort = sortColumn?.let { "?sort=${it.encodeURLParameter()}&desc=$isDescending" } ?: ""
-        return webSocketFlow("/ws/database/$file/$tableName/$page$sort")
+        return webSocketFlow("/ws/database/${file.encodeURLPathPart()}/${tableName.encodeURLPathPart()}/$page$sort")
     }
 
     override suspend fun clearTable(file: String, tableName: String): Result<String> {
         return safeRequest<String> {
-            client.delete("$serverUrl/database/$file/$tableName")
+            client.delete("$serverUrl/database/${file.encodeURLPathPart()}/${tableName.encodeURLPathPart()}")
         }
     }
 
-    override fun getAllQueries(): Flow<DataState<String>> {
+    override fun getAllQueries(): Flow<DataState<SqlQuery>> {
         // Not webSocketFlow: it skips repeats, and the same query run twice is two queries.
-        return webSocketFlowWithSendChannel<String>("/ws/db_queries").first
+        return webSocketFlowWithSendChannel<JsonElement>("/ws/db_queries") { parameter("format", "log") }
+            .first
+            .map { state ->
+                when (state) {
+                    is DataState.Success -> DataState.Success(
+                        (state.data as? JsonPrimitive)?.let { SqlQuery(it.content) }
+                            ?: myJson.decodeFromJsonElement<SqlQuery>(state.data)
+                    )
+
+                    is DataState.Error -> DataState.Error(state.message)
+                    is DataState.Loading -> DataState.Loading()
+                }
+            }
     }
 
     override suspend fun updateCell(
@@ -391,7 +436,7 @@ class RemoteAxerDataProvider(
         editableItem: EditableRowItem
     ): Result<Unit> {
         return safeRequest<String> {
-            client.post("$serverUrl/database/cell/$file/$tableName") {
+            client.post("$serverUrl/database/cell/${file.encodeURLPathPart()}/${tableName.encodeURLPathPart()}") {
                 contentType(ContentType.Application.Json)
                 setBody(editableItem)
             }
@@ -407,7 +452,7 @@ class RemoteAxerDataProvider(
         row: RowItem
     ): Result<Unit> {
         return safeRequest<String> {
-            client.delete("$serverUrl/database/row/$file/$tableName") {
+            client.delete("$serverUrl/database/row/${file.encodeURLPathPart()}/${tableName.encodeURLPathPart()}") {
                 contentType(ContentType.Application.Json)
                 setBody(row)
             }
@@ -419,19 +464,13 @@ class RemoteAxerDataProvider(
 
     override suspend fun executeRawQuery(file: String, query: String): Result<Unit> {
         return safeRequest<String> {
-            client.post("$serverUrl/ws/db_queries/execute/$file") {
+            client.post("$serverUrl/ws/db_queries/execute/${file.encodeURLPathPart()}") {
                 contentType(ContentType.Text.Plain)
                 setBody(query)
             }
         }.fold(
             onSuccess = { Result.success(Unit) },
-            onFailure = {
-                val message = it.message ?: "Unknown error"
-                val newMessage = message.replace("Error code: 1, message: ", "")
-                    .replaceFirstChar { it.uppercase() }
-                val exception = Exception(newMessage.takeIf { it.isNotBlank() } ?: message)
-                Result.failure(exception)
-            }
+            onFailure = { Result.failure(readableSqlError(it)) }
         )
     }
 
@@ -439,49 +478,36 @@ class RemoteAxerDataProvider(
     override fun executeRawQueryAndGetUpdates(
         file: String,
         query: String
-    ): Flow<Result<QueryResponse>> = callbackFlow {
+    ): Flow<Result<QueryResponse>> = channelFlow {
         val uri = Url(serverUrl)
-        val job = launch {
-            try {
-                client.webSocket(
-                    method = HttpMethod.Companion.Get,
-                    host = uri.host,
-                    port = uri.port,
-                    path = "/ws/db_queries/execute_and_get_updates/$file"
-                ) {
-                    send(Frame.Text(query))
-                    for (frame in incoming) {
-                        if (frame is Frame.Text) {
-                            val text = frame.readText()
-                            try {
-                                val response =
-                                    myJson.decodeFromString<BaseResponse<QueryResponse>>(text)
-                                trySend(
-                                    response
-                                        .toResult()
-                                        .fold(
-                                            onSuccess = { Result.success(it) },
-                                            onFailure = {
-                                                val message = it.message ?: "Unknown error"
-                                                val newMessage = message.replace("Error code: 1, message: ", "")
-                                                    .replaceFirstChar { it.uppercase() }
-                                                val exception = Exception(newMessage.takeIf { it.isNotBlank() } ?: message)
-                                                Result.failure(exception)
-                                            }
-                                        )
-                                ).isSuccess
-                            } catch (e: Exception) {
-                            }
-                        }
-                    }
+        var isAnswered = false
+        try {
+            client.webSocket(
+                method = HttpMethod.Get,
+                host = uri.host,
+                port = uri.port,
+                path = "/ws/db_queries/execute_and_get_updates/${file.encodeURLPathPart()}"
+            ) {
+                send(Frame.Text(query))
+                for (frame in incoming) {
+                    if (frame !is Frame.Text) continue
+                    val result = myJson.decodeFromString<BaseResponse<QueryResponse>>(frame.readText()).toResult()
+                    isAnswered = true
+                    this@channelFlow.send(result.fold({ Result.success(it) }, { Result.failure(readableSqlError(it)) }))
                 }
-            } catch (e: Exception) {
             }
+            if (!isAnswered) send(Result.failure(Exception("The query was not run")))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            send(Result.failure(e))
         }
+    }
 
-        awaitClose {
-            job.cancel()
-        }
+    private fun readableSqlError(error: Throwable): Exception {
+        val message = error.message ?: "Unknown error"
+        val readable = message.replace("Error code: 1, message: ", "").replaceFirstChar { it.uppercase() }
+        return Exception(readable.ifBlank { message })
     }
 
     data class ConnectionState(

@@ -24,4 +24,6 @@ internal enum class Routes(val route: String) {
 
     STORAGE_LIST("storage_list"),
     STORAGE_DETAIL("storage_detail"),
+
+    REMOTE("remote"),
 }

@@ -1,92 +1,69 @@
 package io.github.orioneee.internal.presentation.screens.logView
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterAltOff
-import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.SubtitlesOff
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aakira.napier.LogLevel
 import io.github.orioneee.LocalAxerDataProvider
 import io.github.orioneee.axer.generated.resources.Res
-import io.github.orioneee.axer.generated.resources.cancel
 import io.github.orioneee.axer.generated.resources.clear
 import io.github.orioneee.axer.generated.resources.clear_filters
 import io.github.orioneee.axer.generated.resources.clear_logs
-import io.github.orioneee.axer.generated.resources.copy
-import io.github.orioneee.axer.generated.resources.export_lines_selected
-import io.github.orioneee.axer.generated.resources.export_logs
-import io.github.orioneee.axer.generated.resources.export_pick_range
 import io.github.orioneee.axer.generated.resources.logs
 import io.github.orioneee.axer.generated.resources.logs_filter_hint
 import io.github.orioneee.axer.generated.resources.logs_no_matches_title
 import io.github.orioneee.axer.generated.resources.no_logs_desc
 import io.github.orioneee.axer.generated.resources.requests_count_filtered
 import io.github.orioneee.axer.generated.resources.requests_no_matches_body
-import io.github.orioneee.axer.generated.resources.save_to_file
-import io.github.orioneee.internal.domain.logs.LogLine
 import io.github.orioneee.internal.domain.other.DataState
-import io.github.orioneee.internal.logger.formateAsPreciseTime
 import io.github.orioneee.internal.presentation.components.AxerLogoDialog
+import io.github.orioneee.internal.presentation.components.FollowTop
 import io.github.orioneee.internal.presentation.components.LoadingDialog
 import io.github.orioneee.internal.presentation.components.PlatformVerticalScrollBar
 import io.github.orioneee.internal.presentation.components.ScreenLayout
 import io.github.orioneee.internal.presentation.components.ServerRunStatus
-import io.github.orioneee.internal.presentation.design.AxerButton
-import io.github.orioneee.internal.presentation.design.AxerButtonKind
 import io.github.orioneee.internal.presentation.design.AxerDesign
 import io.github.orioneee.internal.presentation.design.AxerEmptyState
 import io.github.orioneee.internal.presentation.design.AxerFilterToken
-import io.github.orioneee.internal.presentation.design.AxerHairline
 import io.github.orioneee.internal.presentation.design.AxerIconButton
+import io.github.orioneee.internal.presentation.design.AxerLoading
 import io.github.orioneee.internal.presentation.design.AxerSearchField
 import io.github.orioneee.internal.presentation.design.AxerSpace
 import io.github.orioneee.internal.presentation.design.AxerTextButton
 import io.github.orioneee.internal.presentation.design.AxerVerticalHairline
 import io.github.orioneee.internal.presentation.design.label
-import io.github.orioneee.internal.presentation.design.letter
-import io.github.orioneee.internal.presentation.design.levelColor
 import io.github.orioneee.internal.presentation.screens.requests.EmptyScreen
-import org.jetbrains.compose.resources.pluralStringResource
+import io.github.orioneee.internal.presentation.screens.requests.details.SelectionPins
+import io.github.orioneee.internal.presentation.screens.requests.details.scrollOnSelection
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -99,23 +76,20 @@ internal class LogViewScreen {
         val viewModel: LogViewViewModel = koinViewModel {
             parametersOf(dataProvider)
         }
-        val state by viewModel.logsState.collectAsState(DataState.Loading())
+        val state by viewModel.logsState.collectAsStateWithLifecycle(DataState.Loading())
         val isShowLoadingDialog by viewModel.isShowLoadingDialog.collectAsState(false)
-        val filteredLogs by viewModel.filtredLogs.collectAsState(listOf())
-        val selectedForExport by viewModel.selectedForExport.collectAsState(listOf())
-        val tags by viewModel.tags.collectAsState(listOf())
-        val levels by viewModel.levels.collectAsState(listOf())
-        val selectedTags by viewModel.selectedTags.collectAsState(listOf())
-        val selectedLevels by viewModel.selectedLevels.collectAsState(listOf())
+        val filteredLogs by viewModel.filteredLogs.collectAsStateWithLifecycle()
+        val items by viewModel.items.collectAsStateWithLifecycle()
+        val tags by viewModel.tags.collectAsStateWithLifecycle(listOf())
+        val levels by viewModel.levels.collectAsStateWithLifecycle(listOf())
+        val selectedTags by viewModel.selectedTags.collectAsState()
+        val selectedLevels by viewModel.selectedLevels.collectAsState()
         val searchQuery by viewModel.searchQuery.collectAsState()
-        val isExporting by viewModel.isExporting.collectAsState(false)
-        val firstExportPointId by viewModel.firstExportPointId.collectAsState(null)
-        val lastExportPointId by viewModel.lastExportPointId.collectAsState(null)
-        val clipboard = LocalClipboard.current
+        val selection by viewModel.selection.collectAsState()
+        val selectedCount by viewModel.selectedCount.collectAsStateWithLifecycle(0)
         val colors = AxerDesign.colors
         val allLogs = (state as? DataState.Success)?.data.orEmpty()
         val isFiltered = selectedTags.isNotEmpty() || selectedLevels.isNotEmpty() || searchQuery.isNotBlank()
-        val hasRange = firstExportPointId != null && lastExportPointId != null && selectedForExport.isNotEmpty()
 
         LoadingDialog(
             isShow = isShowLoadingDialog,
@@ -131,7 +105,7 @@ internal class LogViewScreen {
                 if (allLogs.isNotEmpty()) {
                     Text(
                         text = if (isFiltered) {
-                            stringResource(Res.string.requests_count_filtered, filteredLogs.size, allLogs.size)
+                            stringResource(Res.string.requests_count_filtered, filteredLogs.orEmpty().size, allLogs.size)
                         } else {
                             allLogs.size.toString()
                         },
@@ -143,14 +117,6 @@ internal class LogViewScreen {
             },
             actions = {
                 ServerRunStatus(dataProvider)
-                if (allLogs.isNotEmpty()) {
-                    AxerIconButton(
-                        icon = if (isExporting) Icons.Outlined.Close else Icons.Outlined.IosShare,
-                        label = stringResource(if (isExporting) Res.string.cancel else Res.string.export_logs),
-                        onClick = viewModel::onClickExport,
-                        tint = if (isExporting) colors.accent else colors.inkMuted,
-                    )
-                }
                 AxerIconButton(
                     icon = Icons.Outlined.DeleteOutline,
                     label = stringResource(Res.string.clear_logs),
@@ -183,18 +149,6 @@ internal class LogViewScreen {
                         )
                     }
                 }
-                AnimatedVisibility(
-                    visible = isExporting,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    ExportBar(
-                        selectedCount = if (hasRange) selectedForExport.size else 0,
-                        onCopy = { viewModel.onClickCopy(clipboard) },
-                        onSave = viewModel::onExport,
-                        onCancel = viewModel::onClickExport,
-                    )
-                }
             },
             emptyContent = {
                 EmptyScreen().Screen(
@@ -203,8 +157,10 @@ internal class LogViewScreen {
                 )
             },
         ) {
-            if (filteredLogs.isEmpty()) {
-                AxerEmptyState(
+            val shown = items
+            when {
+                shown == null -> AxerLoading()
+                shown.isEmpty() -> AxerEmptyState(
                     icon = Icons.Outlined.FilterAltOff,
                     title = stringResource(Res.string.logs_no_matches_title),
                     message = stringResource(Res.string.requests_no_matches_body),
@@ -215,29 +171,17 @@ internal class LogViewScreen {
                         onClick = viewModel::clearFilters,
                     )
                 }
-                return@ScreenLayout
-            }
-            val listState = rememberLazyListState()
-            val rangeIds = if (hasRange) selectedForExport.mapTo(HashSet()) { it.id } else emptySet()
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val compact = maxWidth < 560.dp
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = AxerSpace.xs),
-                ) {
-                    items(filteredLogs, key = { it.id }) { line ->
-                        LogRow(
-                            log = line,
-                            compact = compact,
-                            isExporting = isExporting,
-                            isEndpoint = line.id == firstExportPointId || line.id == lastExportPointId,
-                            isInRange = line.id in rangeIds,
-                            onSelectPoint = { viewModel.onSelectPoint(line.id) },
-                        )
-                    }
-                }
-                PlatformVerticalScrollBar(listState)
+
+                else -> LogTable(
+                    items = shown,
+                    query = searchQuery,
+                    selection = selection,
+                    selectedCount = selectedCount,
+                    onSelect = viewModel::selectLine,
+                    onClearSelection = viewModel::clearSelection,
+                    onCopy = viewModel::copy,
+                    onSave = viewModel::save,
+                )
             }
         }
     }
@@ -289,161 +233,62 @@ internal class LogViewScreen {
             }
         }
     }
+}
 
-    /** Shown while picking a range: what to do next, then what to do with it. */
-    @Composable
-    private fun ExportBar(
-        selectedCount: Int,
-        onCopy: () -> Unit,
-        onSave: () -> Unit,
-        onCancel: () -> Unit,
-    ) {
-        val colors = AxerDesign.colors
-        Column {
-            AxerHairline()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.accentSoft)
-                    .padding(start = AxerSpace.l, end = AxerSpace.s)
-                    .height(48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AxerSpace.s),
-            ) {
-                Text(
-                    text = if (selectedCount > 0) {
-                        pluralStringResource(Res.plurals.export_lines_selected, selectedCount, selectedCount)
-                    } else {
-                        stringResource(Res.string.export_pick_range)
-                    },
-                    style = AxerDesign.type.body,
-                    color = colors.ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (selectedCount > 0) {
-                    AxerButton(
-                        text = stringResource(Res.string.copy),
-                        onClick = onCopy,
-                        icon = Icons.Outlined.ContentCopy,
-                    )
-                    AxerButton(
-                        text = stringResource(Res.string.save_to_file),
-                        onClick = onSave,
-                        kind = AxerButtonKind.Primary,
-                        icon = Icons.Outlined.FileDownload,
-                    )
-                } else {
-                    AxerTextButton(
-                        text = stringResource(Res.string.cancel),
-                        onClick = onCancel,
-                        color = colors.inkMuted,
-                    )
-                }
-            }
-        }
+@Composable
+internal fun LogTable(
+    items: List<LogItem>,
+    query: String,
+    selection: LogRange?,
+    selectedCount: Int,
+    onSelect: (Long) -> Unit,
+    onClearSelection: () -> Unit,
+    onCopy: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val pins = remember { SelectionPins() }
+    val expanded = remember { mutableStateMapOf<Long, Boolean>() }
+    val hasSelection = selection != null && selectedCount > 0
+    listState.FollowTop(items.first().key) { !hasSelection && !pins.isHeld }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollBackward }.collect { if (!it) pins.resume() }
     }
-
-    /**
-     * Console line: time, level letter, tag, message. While exporting, a tap
-     * marks a range boundary; the range is tinted and its ends carry a marker.
-     */
-    @Composable
-    private fun LogRow(
-        log: LogLine,
-        compact: Boolean,
-        isExporting: Boolean,
-        isEndpoint: Boolean,
-        isInRange: Boolean,
-        onSelectPoint: () -> Unit,
-    ) {
-        val colors = AxerDesign.colors
-        val type = AxerDesign.type
-        val levelColor = colors.levelColor(log.level)
-        val messageColor = when (log.level) {
-            LogLevel.ERROR, LogLevel.ASSERT -> colors.danger
-            else -> colors.ink
-        }
-        val rowModifier = Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                if (isExporting && (isInRange || isEndpoint)) {
-                    drawRect(colors.accentSoft)
-                }
-                if (isExporting && isEndpoint) {
-                    drawRect(colors.accent, size = Size(2.dp.toPx(), size.height))
-                }
-                if (!isExporting && (log.level == LogLevel.ERROR || log.level == LogLevel.ASSERT)) {
-                    drawRect(colors.danger, size = Size(2.dp.toPx(), size.height))
-                }
-            }
-            .then(if (isExporting) Modifier.clickable(onClick = onSelectPoint) else Modifier)
-            .padding(horizontal = AxerSpace.l, vertical = 5.dp)
-
-        val time: @Composable () -> Unit = {
-            Text(
-                text = log.time.formateAsPreciseTime(),
-                style = type.numeric,
-                color = colors.inkFaint,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 1.dp),
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = rememberLogColumns(maxWidth)
+        Column(Modifier.fillMaxSize()) {
+            LogTableHeader(
+                columns = columns,
+                selectedCount = if (hasSelection) selectedCount else 0,
+                onClearSelection = onClearSelection,
+                onCopy = onCopy,
+                onSave = onSave,
             )
-        }
-        val level: @Composable () -> Unit = {
-            Text(
-                text = log.level.letter(),
-                style = type.protocol,
-                color = levelColor,
-                modifier = Modifier.width(14.dp),
-            )
-        }
-        val message: @Composable () -> Unit = {
-            MaybeSelectable(enabled = !isExporting) {
-                Text(text = log.message, style = type.code, color = messageColor)
-            }
-        }
-        val tag = log.tag
-
-        if (compact) {
-            Column(rowModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AxerSpace.s),
-                ) {
-                    level()
-                    time()
-                    if (tag != null) {
-                        Text(
-                            text = tag,
-                            style = type.meta,
-                            color = colors.inkMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                SelectionContainer(Modifier.fillMaxSize().scrollOnSelection(listState, pins)) {
+                    LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                        items(items, key = { it.key }, contentType = { it is LogItem.Line }) { item ->
+                            when (item) {
+                                is LogItem.Divider -> LogDivider(item)
+                                is LogItem.Line -> {
+                                    val id = item.log.id
+                                    pins.Track(-id)
+                                    LogRow(
+                                        log = item.log,
+                                        columns = columns,
+                                        query = query,
+                                        isSelected = selection != null && id in selection,
+                                        isExpanded = expanded[id] == true,
+                                        onClick = { onSelect(id) },
+                                        onToggle = { expanded[id] = expanded[id] != true },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                Box(Modifier.padding(start = 22.dp)) { message() }
-            }
-        } else {
-            Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(AxerSpace.m)) {
-                Box(Modifier.width(86.dp)) { time() }
-                level()
-                Text(
-                    text = tag.orEmpty(),
-                    style = type.meta,
-                    color = colors.inkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(120.dp).padding(top = 1.dp),
-                )
-                Box(Modifier.weight(1f)) { message() }
+                PlatformVerticalScrollBar(listState)
             }
         }
-    }
-
-    @Composable
-    private fun MaybeSelectable(enabled: Boolean, content: @Composable () -> Unit) {
-        if (enabled) SelectionContainer { content() } else content()
     }
 }
