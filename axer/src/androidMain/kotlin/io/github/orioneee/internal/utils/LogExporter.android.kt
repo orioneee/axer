@@ -6,9 +6,6 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import io.github.orioneee.internal.domain.logs.LogLine
 import io.github.orioneee.internal.koin.IsolatedContext
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.encodeToStream
 import java.io.File
 
 internal actual object DataExporter {
@@ -45,48 +42,17 @@ internal actual object DataExporter {
         )
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
-    actual fun exportHar(har: HarFile) {
-        val context: Context by IsolatedContext.koin.inject()
-
-        // Create HAR file in cache directory
-        val harFile = File(
-            context.cacheDir,
-            "har_${System.currentTimeMillis()}.har"
-        )
-
-        // Serialize HAR object to file
-        harFile.outputStream().use { output ->
-            HarJson.encodeToStream(har, output)
-        }
-
-        // Get URI using FileProvider
-        val uri = FileProvider.getUriForFile(
-            context,
-            fileProviderAuthority(context),
-            harFile
-        )
-
-        // Create send intent
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            setType("application/json")
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-
-        // Start chooser
-        context.startActivity(
-            Intent.createChooser(sendIntent, "Share HAR file")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    }
-
     actual suspend fun exportHarStreaming(requests: Flow<HarSource>) {
         val context: Context by IsolatedContext.koin.inject()
         val harFile = File(context.cacheDir, "har_${System.currentTimeMillis()}.har")
 
-        harFile.bufferedWriter().use { writer ->
-            streamHarJson(requests) { writer.write(it) }
+        try {
+            harFile.bufferedWriter().use { writer ->
+                streamHarJson(requests) { writer.write(it) }
+            }
+        } catch (e: Throwable) {
+            harFile.delete()
+            throw e
         }
 
         val uri = FileProvider.getUriForFile(context, fileProviderAuthority(context), harFile)

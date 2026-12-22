@@ -1,7 +1,6 @@
 package io.github.orioneee.internal.presentation.screens.requests.details
 
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import io.github.orioneee.internal.utils.pauseForUi
 
 internal class InspectorLine(
     val text: String,
@@ -24,10 +23,9 @@ internal class InspectorDocument(
 
     // Return the first matching offset for each matching line, including hidden text.
     suspend fun find(query: String): List<LineMatch> {
-        val context = currentCoroutineContext()
         val result = mutableListOf<LineMatch>()
         for (i in lines.indices) {
-            if (i % 256 == 0) context.ensureActive()
+            if (i % 256 == 0) pauseForUi()
             val offset = if (lines is JsonRows) lines.find(i, query)
                 else lines[i].text.indexOf(query, ignoreCase = true)
             if (offset >= 0) result.add(LineMatch(i, offset))
@@ -53,15 +51,21 @@ internal suspend fun inspectText(text: String, raw: Boolean, jsonHint: Boolean):
         }
     }
     val lines = buildList {
-        for (line in text.lineSequence()) {
-            currentCoroutineContext().ensureActive()
-            var offset = 0
-            do {
-                var next = minOf(offset + BLOCK, line.length)
-                if (line.getOrNull(next)?.isLowSurrogate() == true) next--
-                add(InspectorLine(line.substring(offset, next), continuation = offset > 0))
+        var start = 0
+        while (start <= text.length) {
+            var offset = start
+            var isLineEnd = false
+            while (!isLineEnd) {
+                if (size % 16 == 0) pauseForUi()
+                val limit = minOf(offset + BLOCK, text.length)
+                var next = offset
+                while (next < limit && text[next] != '\n' && text[next] != '\r') next++
+                isLineEnd = next == text.length || text[next] == '\n' || text[next] == '\r'
+                if (!isLineEnd && text[next].isLowSurrogate()) next--
+                add(InspectorLine(text.substring(offset, next), continuation = offset > start))
                 offset = next
-            } while (offset < line.length)
+            }
+            start = if (text.startsWith("\r\n", offset)) offset + 2 else offset + 1
         }
     }
     return InspectorDocument(text, lines, notice)
@@ -74,13 +78,12 @@ internal suspend fun inspectText(text: String, raw: Boolean, jsonHint: Boolean):
  * when [text] is. Returns [text] itself when there is nothing to decode.
  */
 private suspend fun decodeUnicodeEscapes(text: String): String {
-    if (!text.contains("\\u")) return text
-    val context = currentCoroutineContext()
+    if (!hasUnicodeEscapes(text)) return text
     val out = StringBuilder(text.length)
     var inString = false
     var i = 0
     while (i < text.length) {
-        if (i % 65536 == 0) context.ensureActive()
+        if (i % 65536 == 0) pauseForUi()
         val c = text[i]
         when {
             c == '"' -> inString = !inString
@@ -116,6 +119,14 @@ private suspend fun decodeUnicodeEscapes(text: String): String {
     return out.toString()
 }
 
+private suspend fun hasUnicodeEscapes(text: String): Boolean {
+    for (i in 0 until text.length - 1) {
+        if (i % 65536 == 0) pauseForUi()
+        if (text[i] == '\\' && text[i + 1] == 'u') return true
+    }
+    return false
+}
+
 /** The code unit of a \uXXXX escape starting at [at], or null if there is none. */
 private fun escapedUnit(text: String, at: Int): Char? {
     if (at + 6 > text.length || text[at] != '\\' || text[at + 1] != 'u') return null
@@ -132,6 +143,7 @@ private fun escapedUnit(text: String, at: Int): Char? {
 private const val PAGE = 1024
 private const val STRIDE = 7
 private const val BLOCK = 2048
+private const val PAUSE_CHARS = 16 * 1024
 
 private class JsonRows(private val source: String) : AbstractList<InspectorLine>() {
     private var lineNumber = 0
@@ -216,7 +228,7 @@ private class JsonIndex(private val text: String) {
     private var p = if (text.startsWith('\uFEFF')) 1 else 0
     private val rows = JsonRows(text)
     private val stack = ArrayDeque<Pair<Int, Char>>()
-    private fun peek() = text.getOrNull(p) ?: '\u0000'
+    private fun peek() = if (p < text.length) text[p] else '\u0000'
     private fun fail(): Nothing = throw InvalidJson(p)
     private fun take(c: Char): Boolean {
         if (peek() != c) return false
@@ -268,10 +280,13 @@ private class JsonIndex(private val text: String) {
     }
 
     suspend fun parse(): JsonRows {
-        val context = currentCoroutineContext()
+        var nextPause = 0
         space()
         while (true) {
-            if (rows.size % 256 == 0) context.ensureActive()
+            if (p >= nextPause) {
+                pauseForUi()
+                nextPause = p + PAUSE_CHARS
+            }
             val start = p
             var keyEnd = p
             if (stack.lastOrNull()?.second == '}') {

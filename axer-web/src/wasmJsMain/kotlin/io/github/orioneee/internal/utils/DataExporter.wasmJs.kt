@@ -15,13 +15,17 @@ internal actual object DataExporter {
         downloadTextFile(text, filename)
     }
 
-    actual fun exportHar(har: HarFile) {
-        downloadTextFile(HarJson.encodeToString(HarFile.serializer(), har), "har_${now()}.har")
-    }
-
     actual suspend fun exportHarStreaming(requests: Flow<HarSource>) {
-        val sb = StringBuilder()
-        streamHarJson(requests) { chunk -> sb.append(chunk) }
-        downloadTextFile(sb.toString(), "har_${now()}.har")
+        val parts = newFileParts()
+        val pending = StringBuilder()
+        streamHarJson(requests) { chunk ->
+            pending.append(chunk)
+            if (pending.length >= TEXT_STEP) {
+                addFilePart(parts, pending.toString())
+                pending.clear()
+            }
+        }
+        addFilePart(parts, pending.toString())
+        downloadFile(parts, "har_${now()}.har")
     }
 }

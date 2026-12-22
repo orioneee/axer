@@ -4,7 +4,7 @@ import MapboxCommon
 final class AxerMapboxInterceptor: HttpServiceInterceptorInterface {
     private let recorder: AxerMapboxRecorder
 
-    init(maxBodySize: Int64 = 1_000_000) {
+    init(maxBodySize: Int64 = 5_000_000) {
         recorder = AxerMapboxRecorder(maxBodySize: maxBodySize)
     }
 

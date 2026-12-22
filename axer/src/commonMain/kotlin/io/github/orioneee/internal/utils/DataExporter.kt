@@ -7,6 +7,5 @@ internal expect object DataExporter {
     fun exportLogs(logs: List<LogLine>)
 
     fun exportText(text: String, filename: String)
-    fun exportHar(har: HarFile)
     suspend fun exportHarStreaming(requests: Flow<HarSource>)
 }

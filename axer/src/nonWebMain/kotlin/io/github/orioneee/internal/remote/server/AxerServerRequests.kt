@@ -2,13 +2,21 @@ package io.github.orioneee.internal.remote.server
 
 import io.github.orioneee.internal.remote.BASE64_BODIES
 import io.github.orioneee.internal.remote.BODIES_PARAMETER
+import io.github.orioneee.internal.remote.PARTS_PARAMETER
 import io.github.orioneee.internal.remote.base64Bodies
+import io.github.orioneee.internal.remote.sendBodies
+import io.github.orioneee.internal.remote.withoutBodies
+import io.github.orioneee.internal.remote.writeEnd
+import io.github.orioneee.internal.remote.writeFailure
+import io.github.orioneee.internal.remote.writeRequest
 import io.ktor.http.ContentType
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.utils.io.writeStringUtf8
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
+import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.close
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.serialization.json.Json
@@ -18,8 +26,10 @@ import io.github.orioneee.internal.presentation.screens.requests.list.onClearAll
 import io.github.orioneee.internal.room.dao.RequestDao
 import io.github.orioneee.internal.room.dao.WebSocketDao
 import kotlinx.coroutines.flow.flowOf
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
@@ -97,17 +107,23 @@ internal fun Route.requestsModule(
             return@webSocket
         }
         val json = if (call.hasCompactBodies) compactBodiesJson else plainBodiesJson
+        val isInParts = call.isInParts
         trackClient(onAddClient, onRemoveClient) {
             if (!isEnabledRequests.first()) sendSerialized<TransactionFull?>(null)
             launch {
-                combine(requestsDao.getById(id), isEnabledRequests) { request, isEnabled -> isEnabled to request }
-                    .conflate()
-                    .collect { (isEnabled, request) ->
-                        if (isEnabled) {
-                            send(Frame.Text(json.encodeToString<TransactionFull?>(request)))
-                            delay(300.milliseconds)
+                try {
+                    combine(requestsDao.getChangesById(id), isEnabledRequests) { _, isEnabled -> isEnabled }
+                        .conflate()
+                        .collect { isEnabled ->
+                            if (isEnabled) {
+                                sendRequest(requestsDao.getByIdSync(id), json, isInParts)
+                                delay(300.milliseconds)
+                            }
                         }
-                    }
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    reject(e.toString())
+                }
             }
             for (frame in incoming) {
             }
@@ -118,6 +134,19 @@ internal fun Route.requestsModule(
         if (isEnabledRequests.first()) {
             val json = if (call.hasCompactBodies) compactBodiesJson else plainBodiesJson
             val ids = requestsDao.getAllIds()
+            if (call.isInParts) {
+                call.response.header(HttpHeaders.ContentType, ContentType.Application.OctetStream.toString())
+                call.respondBytesWriter {
+                    try {
+                        for (id in ids) writeRequest(requestsDao.getByIdSync(id) ?: continue, json)
+                        writeEnd()
+                    } catch (e: Throwable) {
+                        if (e is CancellationException) throw e
+                        writeFailure(e.toString())
+                    }
+                }
+                return@get
+            }
             call.respondBytesWriter(ContentType.Application.Json) {
                 writeStringUtf8("{\"status\":\"${HttpStatusCode.OK.description}\",\"data\":[")
                 var isFirst = true
@@ -202,8 +231,17 @@ internal fun Route.requestsModule(
     }
 }
 
+private suspend fun WebSocketSession.sendRequest(request: TransactionFull?, json: Json, isInParts: Boolean) {
+    if (isInParts) request?.sendBodies { send(Frame.Binary(true, it)) }
+    val text = if (isInParts) request?.withoutBodies() else request
+    send(Frame.Text(json.encodeToString<TransactionFull?>(text)))
+}
+
 private val plainBodiesJson = Json
 private val compactBodiesJson = Json { serializersModule = base64Bodies }
 
 private val ApplicationCall.hasCompactBodies: Boolean
     get() = request.queryParameters[BODIES_PARAMETER] == BASE64_BODIES
+
+private val ApplicationCall.isInParts: Boolean
+    get() = request.queryParameters[PARTS_PARAMETER] != null

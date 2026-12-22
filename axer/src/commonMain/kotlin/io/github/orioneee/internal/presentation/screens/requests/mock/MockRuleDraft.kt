@@ -11,7 +11,7 @@ import io.github.orioneee.internal.domain.mock.MockHeader
 import io.github.orioneee.internal.domain.mock.MockRule
 import io.github.orioneee.internal.domain.mock.problem
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
-import io.github.orioneee.internal.domain.requests.formatters.BODY_TOO_LARGE_PREFIX
+import io.github.orioneee.internal.domain.requests.formatters.isBodyPlaceholder
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.presentation.components.json.prettyJson
 import kotlin.random.Random
@@ -138,7 +138,7 @@ internal fun TransactionFull.responseText(): String? {
     } catch (_: Exception) {
         return null
     }
-    return text.takeUnless { it.startsWith(BODY_TOO_LARGE_PREFIX) }
+    return text.takeUnless { it.isBodyPlaceholder }
 }
 
 /** Null when both are blank; a blank [max] means a fixed delay. */

@@ -1,7 +1,7 @@
 package io.github.orioneee.internal.utils
 
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
-import io.github.orioneee.internal.domain.requests.formatters.BODY_TOO_LARGE_PREFIX
+import io.github.orioneee.internal.domain.requests.formatters.isBodyPlaceholder
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -19,7 +19,7 @@ internal const val CURL_BODY_FILE = "request-body"
 internal val TransactionFull.isRequestBodyMissing: Boolean
     get() {
         val body = requestBody?.takeIf { it.size < 200 }?.decodeToString() ?: return false
-        return body.startsWith(BODY_TOO_LARGE_PREFIX) || UNCAPTURED_BODY.matches(body)
+        return body.isBodyPlaceholder || UNCAPTURED_BODY.matches(body)
     }
 
 /** The request as a command for a POSIX shell. */

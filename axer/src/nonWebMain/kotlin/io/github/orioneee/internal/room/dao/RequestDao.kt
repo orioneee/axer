@@ -7,6 +7,7 @@ import androidx.room.Upsert
 import io.github.orioneee.internal.domain.requests.TrimItem
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
+import io.github.orioneee.internal.room.emptyJournal
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -71,16 +72,18 @@ internal interface RequestDao {
         deleteAllTransactions()
         deleteAllWebSocketMessages()
         deleteAllWebSocketConnections()
+        emptyJournal()
     }
 
     @Query("SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE WHERE t.id = :id")
     fun getShortById(id: Long): Flow<TransactionShort?>
 
-    fun getById(id: Long): Flow<TransactionFull?> =
+    fun getChangesById(id: Long): Flow<TransactionShort?> =
         getShortById(id)
             .map { it?.copy(isViewed = true, webSocket = null) }
             .distinctUntilChanged()
-            .map { getByIdSync(id) }
+
+    fun getById(id: Long): Flow<TransactionFull?> = getChangesById(id).map { getByIdSync(id) }
 
     @Query("SELECT id FROM Transactions ORDER BY sendTime DESC")
     suspend fun getAllIds(): List<Long>
@@ -100,7 +103,7 @@ internal interface RequestDao {
                 "SELECT transactionId FROM WebSocketConnections " +
                 "WHERE closedTime IS NULL OR lastActivityTime >= :thresholdTime)"
     )
-    suspend fun deleteOlderThan(thresholdTime: Long, isMap: Boolean)
+    suspend fun deleteOlderThan(thresholdTime: Long, isMap: Boolean): Int
 
 
     @OptIn(ExperimentalTime::class)
@@ -125,11 +128,11 @@ internal interface RequestDao {
         deleteOrphanWebSocketConnections()
     }
 
-    suspend fun deleteAllWhichOlderThan(timestampInSeconds: Long, isMap: Boolean) {
+    suspend fun deleteAllWhichOlderThan(timestampInSeconds: Long, isMap: Boolean): Int {
         val miliseconds = timestampInSeconds * 1000
         val currentTime = Clock.System.now().toEpochMilliseconds()
         val thresholdTime = currentTime - miliseconds
-        deleteOlderThan(thresholdTime, isMap)
+        return deleteOlderThan(thresholdTime, isMap)
     }
 
     // A WebSocket's messages count toward its size.
@@ -144,7 +147,7 @@ internal interface RequestDao {
     suspend fun deleteByIds(ids: List<Long>)
 
 
-    suspend fun trimToMaxSize(maxSizeBytes: Long, isMap: Boolean) {
+    suspend fun trimToMaxSize(maxSizeBytes: Long, isMap: Boolean): Int {
         val rows = getAllForTrim(isMap)
 
         var total = 0L
@@ -157,5 +160,18 @@ internal interface RequestDao {
             }
         }
         toDelete.chunked(500).forEach { deleteByIds(it) }
+        return toDelete.size
     }
+
+    @Query("SELECT COUNT(*) FROM Transactions")
+    suspend fun count(): Int
+
+    @Query(
+        "DELETE FROM Transactions WHERE id IN (" +
+                "SELECT id FROM Transactions ORDER BY source IS NOT NULL, sendTime DESC LIMIT -1 OFFSET :maxRows" +
+                ") AND id NOT IN (SELECT transactionId FROM WebSocketConnections WHERE closedTime IS NULL)"
+    )
+    suspend fun keepLast(maxRows: Int): Int
+
+    suspend fun trimToMaxRows(maxRows: Int): Int = if (count() > maxRows) keepLast(maxRows) else 0
 }

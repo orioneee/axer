@@ -2,6 +2,7 @@ package io.github.orioneee
 
 import io.github.orioneee.internal.domain.mock.MockMark
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.domain.requests.formatters.BODY_SKIPPED
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.extentions.isValidImage
 import io.github.orioneee.internal.extentions.toBodyType
@@ -10,6 +11,7 @@ import io.github.orioneee.internal.mock.MockPlan
 import io.github.orioneee.internal.mock.Mocks
 import io.github.orioneee.internal.mock.answer
 import io.github.orioneee.internal.okhttp.OkHttpWebSocketLink
+import io.github.orioneee.internal.processors.HeldBody
 import io.github.orioneee.internal.processors.RecordHandle
 import io.github.orioneee.internal.processors.RequestProcessor
 import io.github.orioneee.internal.processors.SessionManager
@@ -40,7 +42,7 @@ class AxerOkhttpInterceptor private constructor(
     private val responseReducer: (io.github.orioneee.Response) -> io.github.orioneee.Response,
     private val requestMaxAgeInSeconds: Long,
     private val retentionSizeInBytes: Long,
-    private val maxBodySize: Long = 1_000_000 // ~1 MB
+    private val maxBodySize: Long = 5_000_000 // ~5 MB
 ) : Interceptor {
 
     constructor() : this(
@@ -52,7 +54,7 @@ class AxerOkhttpInterceptor private constructor(
         responseReducer = { it },
         requestMaxAgeInSeconds = 12.hours.inWholeSeconds, // 12 hour
         retentionSizeInBytes = 1024 * 1024 * 100, // 100 MB
-        maxBodySize = 1_000_000 // ~1 MB
+        maxBodySize = 5_000_000 // ~5 MB
     )
 
     class Builder() {
@@ -67,7 +69,7 @@ class AxerOkhttpInterceptor private constructor(
             { it }
         private var requestMaxAgeInSeconds: Long = 60 * 60 * 12 // 12 hour
         private var retentionSizeInBytes: Long = 1024 * 1024 * 100 // 100 MB
-        private var maxBodySize: Long = 1_000_000 // ~1 MB
+        private var maxBodySize: Long = 5_000_000 // ~5 MB
 
         fun setMaxBodySize(sizeInBytes: Long) = apply {
             this.maxBodySize = sizeInBytes
@@ -128,6 +130,7 @@ class AxerOkhttpInterceptor private constructor(
         val handle: RecordHandle,
         /** Header names the app set itself, before reducers: anything else in the sent request was added by OkHttp. */
         val appHeaderNames: Set<String>,
+        val requestHeld: HeldBody,
     )
 
     /**
@@ -153,16 +156,18 @@ class AxerOkhttpInterceptor private constructor(
             } else {
                 plan.answer(chain) { recording?.run { transaction = transaction.withMockProblem(it) } }
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             if (recording != null) try {
                 RequestProcessor.onFailed(
                     recording.handle,
                     recording.transaction.updateToError(
                         e.getSavableError(),
                         System.currentTimeMillis()
-                    )
+                    ),
+                    recording.requestHeld,
                 )
             } catch (_: Throwable) {
+                recording.requestHeld.release()
             }
             throw e
         }
@@ -172,6 +177,7 @@ class AxerOkhttpInterceptor private constructor(
             captureResponse(recording, response, System.currentTimeMillis())
         } catch (e: Throwable) {
             println("Axer: failed to capture response: $e")
+            recording.requestHeld.release()
             response
         }
     }
@@ -186,6 +192,16 @@ class AxerOkhttpInterceptor private constructor(
 
     private fun startRecording(request: okhttp3.Request, mock: MockMark?): Recording? {
         if (!AxerSettings.enableRequestMonitor.get()) return null
+        val held = HeldBody()
+        return try {
+            startRecording(request, mock, held).also { if (it == null) held.release() }
+        } catch (e: Throwable) {
+            held.release()
+            throw e
+        }
+    }
+
+    private fun startRecording(request: okhttp3.Request, mock: MockMark?, held: HeldBody): Recording? {
         val webSocket = request.tag(OkHttpWebSocketLink::class.java)
 
         val url = request.url
@@ -208,7 +224,7 @@ class AxerOkhttpInterceptor private constructor(
                 else -> "ws"
             },
             requestHeaders = headers,
-            requestBody = captureRequestBody(request.body),
+            requestBody = captureRequestBody(request.body, held),
             sessionIdentifier = SessionManager.sessionId,
             mock = mock,
         )
@@ -229,19 +245,24 @@ class AxerOkhttpInterceptor private constructor(
         )
         val handle = RequestProcessor.onSend(transaction, requestMaxAgeInSeconds, retentionSizeInBytes)
         webSocket?.onHandshakeRecorded(handle, maxBodySize)
-        return Recording(transaction, handle, request.headers.names().mapTo(HashSet()) { it.lowercase() })
+        return Recording(transaction, handle, request.headers.names().mapTo(HashSet()) { it.lowercase() }, held)
     }
 
     /** Never consumes one-shot/duplex bodies and never holds more than [maxBodySize] bytes. */
-    private fun captureRequestBody(body: RequestBody?): ByteArray? {
+    private fun captureRequestBody(body: RequestBody?, held: HeldBody): ByteArray? {
         body ?: return null
         if (body.isOneShot()) return "(one-shot request body is not captured)".encodeToByteArray()
         if (body.isDuplex()) return "(duplex request body is not captured)".encodeToByteArray()
         val length = body.contentLength()
         if (length > maxBodySize) return tooLarge(length)
+        if (!held.fits(length)) return BODY_SKIPPED.encodeToByteArray()
 
         val sink = copyOf(body)
-        return if (sink.total > maxBodySize) tooLarge(sink.total) else sink.captured.readByteArray()
+        return when {
+            sink.total > maxBodySize -> tooLarge(sink.total)
+            !held.fits(sink.total) -> BODY_SKIPPED.encodeToByteArray()
+            else -> sink.captured.readByteArray()
+        }
     }
 
     private fun copyOf(body: RequestBody): CappingSink =
@@ -254,16 +275,23 @@ class AxerOkhttpInterceptor private constructor(
         val contentType = body.contentType()
         val contentLength = body.contentLength()
 
-        fun finish(bytes: ByteArray, totalBytes: Long, failure: Throwable? = null) {
+        val held = HeldBody()
+
+        fun finish(bytes: ByteArray?, totalBytes: Long, failure: Throwable? = null) {
             try {
-                val stored = if (totalBytes > maxBodySize) tooLarge(totalBytes) else bytes
+                val stored = when {
+                    totalBytes > maxBodySize -> tooLarge(totalBytes)
+                    else -> bytes ?: BODY_SKIPPED.encodeToByteArray()
+                }
                 val type = when {
-                    totalBytes > maxBodySize -> BodyType.RAW_TEXT
+                    totalBytes > maxBodySize || bytes == null -> BodyType.RAW_TEXT
                     bytes.isValidImage() -> BodyType.IMAGE
                     else -> contentType.toBodyType()
                 }
-                finishRecording(recording, response.code, responseTime, headers, stored, type, addedByOkHttp, failure)
+                finishRecording(recording, response.code, responseTime, headers, stored, type, addedByOkHttp, failure, held)
             } catch (e: Throwable) {
+                recording.requestHeld.release()
+                held.release()
                 println("Axer: failed to record response: $e")
             }
         }
@@ -282,7 +310,7 @@ class AxerOkhttpInterceptor private constructor(
 
         // Tee the body as the app reads it: no extra buffering, streaming
         // (SSE, @Streaming downloads) keeps working, recorded on EOF/close.
-        val tee = TeeSource(body.source(), maxBodySize, contentLength, ::finish)
+        val tee = TeeSource(body.source(), maxBodySize, contentLength, held, ::finish)
         return response.newBuilder()
             .body(TeeResponseBody(contentType, contentLength, tee))
             .build()
@@ -297,6 +325,7 @@ class AxerOkhttpInterceptor private constructor(
         bodyType: BodyType,
         addedRequestHeaders: Map<String, String>,
         failure: Throwable?,
+        held: HeldBody,
     ) {
         val sent = recording.transaction.let { it.copy(requestHeaders = it.requestHeaders + addedRequestHeaders) }
         val finished = sent.updateToFinished(
@@ -308,7 +337,7 @@ class AxerOkhttpInterceptor private constructor(
         )
         val responseModel = finished.asResponse()
         if (!responseFilter(responseModel)) {
-            RequestProcessor.discard(recording.handle)
+            RequestProcessor.discard(recording.handle, recording.requestHeld, held)
             return
         }
         val reducedResponse = responseReducer(responseModel)
@@ -322,7 +351,9 @@ class AxerOkhttpInterceptor private constructor(
                 responseTime = reducedResponse.time,
                 responseDefaultType = reducedResponse.bodyType,
                 error = failure?.getSavableError(),
-            )
+            ),
+            recording.requestHeld,
+            held,
         )
     }
 
@@ -372,11 +403,13 @@ private class TeeSource(
     upstream: Source,
     private val limit: Long,
     private val expectedLength: Long,
-    private val onDone: (captured: ByteArray, totalBytes: Long, failure: Throwable?) -> Unit,
+    private val held: HeldBody,
+    private val onDone: (captured: ByteArray?, totalBytes: Long, failure: Throwable?) -> Unit,
 ) : ForwardingSource(upstream) {
     private val copy = Buffer()
     private var total = 0L
     private var done = false
+    private var isDropped = false
 
     override fun read(sink: Buffer, byteCount: Long): Long {
         val read = try {
@@ -390,9 +423,7 @@ private class TeeSource(
             return -1L
         }
         if (done) return read
-        val room = limit - copy.size
-        if (room > 0) sink.copyTo(copy, sink.size - read, minOf(read, room))
-        total += read
+        keep(sink, read)
         // A caller reading exactly Content-Length may never request EOF.
         if (total == expectedLength) finish()
         return read
@@ -417,8 +448,8 @@ private class TeeSource(
             while (total < expectedLength) {
                 val read = delegate.read(scratch, 8_192)
                 if (read == -1L) break
-                copy.writeAll(scratch)
-                total += read
+                keep(scratch, read)
+                scratch.clear()
             }
         } catch (_: Exception) {
         } finally {
@@ -429,7 +460,34 @@ private class TeeSource(
     private fun finish(failure: Throwable? = null) {
         if (done) return
         done = true
-        onDone(copy.readByteArray(), total, failure)
+        val captured = if (isDropped) null else try {
+            copy.readByteArray()
+        } catch (_: Throwable) {
+            drop()
+            null
+        }
+        onDone(captured, total, failure)
+    }
+
+    private fun keep(source: Buffer, count: Long) {
+        total += count
+        if (isDropped) return
+        try {
+            val expected = expectedLength.takeIf { it <= limit } ?: 0
+            if (total > limit || !held.fits(total, expected)) {
+                drop()
+            } else {
+                source.copyTo(copy, source.size - count, count)
+            }
+        } catch (_: Throwable) {
+            drop()
+        }
+    }
+
+    private fun drop() {
+        isDropped = true
+        copy.clear()
+        held.release()
     }
 
     private companion object {

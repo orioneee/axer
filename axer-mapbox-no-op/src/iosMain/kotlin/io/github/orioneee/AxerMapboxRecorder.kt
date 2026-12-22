@@ -12,6 +12,6 @@ class AxerMapboxRecorder(maxBodySize: Long) {
     fun onError(method: String, url: String, name: String, message: String) = Unit
 
     companion object {
-        const val DEFAULT_MAX_BODY_SIZE: Long = 1_000_000
+        const val DEFAULT_MAX_BODY_SIZE: Long = 5_000_000
     }
 }

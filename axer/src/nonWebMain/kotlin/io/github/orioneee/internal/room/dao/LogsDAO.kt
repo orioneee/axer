@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import io.github.aakira.napier.LogLevel
 import io.github.orioneee.internal.domain.logs.LogLine
+import io.github.orioneee.internal.room.emptyJournal
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -37,19 +38,24 @@ internal interface LogsDAO {
     suspend fun insertAll(lines: List<LogLine>)
 
     @Query("DELETE FROM LogLine WHERE id <= (SELECT id FROM LogLine ORDER BY id DESC LIMIT 1 OFFSET :maxRows)")
-    suspend fun keepLast(maxRows: Int)
+    suspend fun keepLast(maxRows: Int): Int
 
     @Query("DELETE FROM LogLine")
-    suspend fun clear()
+    suspend fun deleteAll()
+
+    suspend fun clear() {
+        deleteAll()
+        emptyJournal()
+    }
 
     @Query("DELETE FROM LogLine WHERE time < :thresholdTime")
-    suspend fun deleteOlderThan(thresholdTime: Long)
+    suspend fun deleteOlderThan(thresholdTime: Long): Int
 
     @OptIn(ExperimentalTime::class)
-    suspend fun deleteAllWhichOlderThan(timestampInSeconds: Long = 60 * 60 * 6) {
+    suspend fun deleteAllWhichOlderThan(timestampInSeconds: Long = 60 * 60 * 6): Int {
         val miliseconds = timestampInSeconds * 1000
         val currentTime = Clock.System.now().toEpochMilliseconds()
         val thresholdTime = currentTime - miliseconds
-        deleteOlderThan(thresholdTime)
+        return deleteOlderThan(thresholdTime)
     }
 }

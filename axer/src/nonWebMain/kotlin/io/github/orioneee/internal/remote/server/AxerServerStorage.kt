@@ -105,6 +105,12 @@ internal suspend inline fun <reified T : Any> RoutingContext.respondResult(block
     }
 }
 
+internal suspend fun DefaultWebSocketServerSession.reject(reason: String) {
+    // Shown by the client. A close reason holds up to 123 bytes.
+    val message = reason.encodeToByteArray()
+    close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, message.decodeToString(0, minOf(message.size, 120))))
+}
+
 /** Sends every value of [source] to the client until it disconnects; a failure closes the socket. */
 internal suspend inline fun <reified T> DefaultWebSocketServerSession.stream(
     onAddClient: (ApplicationCall) -> Unit,
@@ -117,9 +123,7 @@ internal suspend inline fun <reified T> DefaultWebSocketServerSession.stream(
             source().collect { sendSerialized<T>(it) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            // Shown by the client. A close reason holds up to 123 bytes.
-            val message = (e.message ?: e.toString()).encodeToByteArray()
-            close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, message.decodeToString(0, minOf(message.size, 120))))
+            reject(e.message ?: e.toString())
         }
     }
     try {

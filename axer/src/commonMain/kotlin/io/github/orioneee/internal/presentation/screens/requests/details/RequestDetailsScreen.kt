@@ -78,12 +78,15 @@ import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.presentation.components.MultiplatformAlertDialog
 import io.github.orioneee.internal.presentation.components.ScreenLayout
 import io.github.orioneee.internal.presentation.components.canSwipePage
+import io.github.orioneee.internal.snackbarProcessor.SnackBarController
 import io.github.orioneee.internal.utils.DataExporter
+import io.github.orioneee.internal.utils.HarSource
 import io.github.orioneee.internal.utils.readableBody
 import io.github.orioneee.internal.utils.toCurl
-import io.github.orioneee.internal.utils.toHarFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
@@ -337,12 +340,16 @@ internal class RequestDetailsScreen {
                             scope.launch(Dispatchers.IO) {
                                 val snapshot = request ?: return@launch
                                 val messages = if (snapshot.isWebSocket) {
-                                    mapOf(snapshot.id to viewModel.webSocketMessages.value.data().orEmpty())
+                                    viewModel.webSocketMessages.value.data().orEmpty()
                                 } else {
-                                    emptyMap()
+                                    null
                                 }
-                                val har = listOf(snapshot).toHarFile(messages)
-                                DataExporter.exportHar(har)
+                                try {
+                                    DataExporter.exportHarStreaming(flowOf(HarSource(snapshot, messages)))
+                                } catch (e: Throwable) {
+                                    if (e is CancellationException) throw e
+                                    SnackBarController.showSnackBar(text = "Error exporting the request: ${e.message}")
+                                }
                             }
                         },
                     )

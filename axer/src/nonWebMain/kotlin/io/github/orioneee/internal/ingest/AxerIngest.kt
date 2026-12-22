@@ -4,6 +4,7 @@ import io.github.aakira.napier.LogLevel
 import io.github.orioneee.Axer
 import io.github.orioneee.internal.domain.requests.data.SavableErrorFull
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.domain.requests.formatters.BODY_SKIPPED
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.extentions.hostAndPort
 import io.github.orioneee.internal.extentions.isValidImage
@@ -11,6 +12,7 @@ import io.github.orioneee.internal.extentions.toBodyType
 import io.github.orioneee.internal.mock.Mocks
 import io.github.orioneee.internal.processors.AxerLogSaver
 import io.github.orioneee.internal.processors.ExceptionProcessor
+import io.github.orioneee.internal.processors.HeldBody
 import io.github.orioneee.internal.processors.RecordHandle
 import io.github.orioneee.internal.processors.RequestProcessor
 import io.github.orioneee.internal.processors.SessionManager
@@ -40,7 +42,11 @@ private fun now() = Clock.System.now().toEpochMilliseconds()
 
 /** A body as an adapter saw it: [bytes] may be cut, [size] is the real length. */
 class IngestedBody(val bytes: ByteArray?, val size: Long = bytes?.size?.toLong() ?: 0L) {
-    internal fun toStored(maxSize: Long): ByteArray? = if (size > maxSize) tooLarge(maxSize, size) else bytes
+    internal fun toStored(maxSize: Long, held: HeldBody): ByteArray? = when {
+        size > maxSize -> tooLarge(maxSize, size)
+        bytes != null && !held.fits(bytes.size.toLong()) -> BODY_SKIPPED.encodeToByteArray()
+        else -> bytes
+    }
 }
 
 /**
@@ -104,6 +110,7 @@ object AxerIngest {
         retentionSize: Long,
     ): IngestedRequest? {
         if (!isRecordingRequests) return null
+        val requestHeld = HeldBody()
         return try {
             val parsed = Url(url)
             val transaction = TransactionFull(
@@ -113,14 +120,15 @@ object AxerIngest {
                 path = parsed.encodedPathAndQuery,
                 scheme = parsed.protocol.name,
                 requestHeaders = headers,
-                requestBody = body.toStored(maxBodySize),
+                requestBody = body.toStored(maxBodySize, requestHeld),
                 sessionIdentifier = SessionManager.sessionId,
                 mock = mock?.plan?.mark,
                 source = source,
             )
             val handle = RequestProcessor.onSend(transaction, 12.hours.inWholeSeconds, retentionSize)
-            IngestedRequest(transaction, handle, maxBodySize)
+            IngestedRequest(transaction, handle, maxBodySize, requestHeld)
         } catch (e: Throwable) {
+            requestHeld.release()
             println("Axer: failed to capture request: $e")
             null
         }
@@ -170,6 +178,7 @@ class IngestedRequest internal constructor(
     private var transaction: TransactionFull,
     private val handle: RecordHandle,
     private val maxBodySize: Long,
+    private val requestHeld: HeldBody,
 ) {
     /** The planned mock could not be applied. Call before [finish]. */
     fun onMockProblem(problem: String) {
@@ -177,12 +186,20 @@ class IngestedRequest internal constructor(
     }
 
     fun finish(status: Int, headers: Map<String, String>, body: IngestedBody, contentType: String?) {
-        RequestProcessor.onFinished(handle, finished(status, headers, body, contentType))
+        val responseHeld = HeldBody()
+        val finished = finished(status, headers, body, contentType, responseHeld)
+        RequestProcessor.onFinished(handle, finished, requestHeld, responseHeld)
     }
 
-    private fun finished(status: Int, headers: Map<String, String>, body: IngestedBody, contentType: String?): TransactionFull {
-        val isCut = body.size > maxBodySize
-        val bytes = body.toStored(maxBodySize) ?: ByteArray(0)
+    private fun finished(
+        status: Int,
+        headers: Map<String, String>,
+        body: IngestedBody,
+        contentType: String?,
+        held: HeldBody,
+    ): TransactionFull {
+        val bytes = body.toStored(maxBodySize, held) ?: ByteArray(0)
+        val isCut = bytes !== body.bytes
         return transaction.updateToFinished(
             responseBody = bytes,
             responseTime = now(),
@@ -197,7 +214,7 @@ class IngestedRequest internal constructor(
     }
 
     fun fail(name: String, message: String, stackTrace: String) {
-        RequestProcessor.onFailed(handle, transaction.updateToError(SavableErrorFull(name, message, stackTrace), now()))
+        RequestProcessor.onFailed(handle, transaction.updateToError(SavableErrorFull(name, message, stackTrace), now()), requestHeld)
     }
 
     /** The handshake succeeded: records it and returns where the connection's messages go. */

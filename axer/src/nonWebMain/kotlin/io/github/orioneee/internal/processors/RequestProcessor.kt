@@ -10,6 +10,7 @@ import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.extentions.byteSize
 import io.github.orioneee.internal.koin.IsolatedContext
 import io.github.orioneee.internal.room.dao.RequestDao
+import io.github.orioneee.internal.room.emptyJournal
 import io.github.orioneee.internal.storage.AxerSettings
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +40,7 @@ internal typealias RecordHandle = Deferred<Long?>
 internal object RequestProcessor {
     private const val RETENTION_INTERVAL_MS = 30_000L
     private const val NOTIFICATION_INTERVAL_MS = 1_000L
+    private const val MAX_ROWS = 50_000
 
     private val errorHandler = CoroutineExceptionHandler { _, e ->
         println("Axer: failed to record request: $e")
@@ -88,23 +90,30 @@ internal object RequestProcessor {
         }
     }
 
-    fun onFinished(handle: RecordHandle, request: TransactionFull) = update(handle, request)
+    fun onFinished(handle: RecordHandle, request: TransactionFull, vararg bodies: HeldBody) =
+        update(handle, request, bodies)
 
-    fun onFailed(handle: RecordHandle, request: TransactionFull) = update(handle, request)
+    fun onFailed(handle: RecordHandle, request: TransactionFull, vararg bodies: HeldBody) =
+        update(handle, request, bodies)
 
-    fun discard(handle: RecordHandle) {
+    fun discard(handle: RecordHandle, vararg bodies: HeldBody) {
+        bodies.forEach { it.release() }
         scope.launch {
             val id = handle.await() ?: return@launch
             dao.deleteById(id)
         }
     }
 
-    private fun update(handle: RecordHandle, request: TransactionFull) {
+    private fun update(handle: RecordHandle, request: TransactionFull, bodies: Array<out HeldBody>) {
         scope.launch {
-            val id = handle.await() ?: return@launch
-            val withId = request.copy(id = id)
-            dao.upsert(withId.copy(size = withId.byteSize(), isViewed = dao.isViewed(id) == true))
-            if (request.source == null) notificationTrigger.trySend(Unit)
+            try {
+                val id = handle.await() ?: return@launch
+                val withId = request.copy(id = id)
+                dao.upsert(withId.copy(size = withId.byteSize(), isViewed = dao.isViewed(id) == true))
+                if (request.source == null) notificationTrigger.trySend(Unit)
+            } finally {
+                bodies.forEach { it.release() }
+            }
         }
     }
 
@@ -113,8 +122,10 @@ internal object RequestProcessor {
         val now = Clock.System.now().toEpochMilliseconds()
         if (now - (if (isMap) lastMapRetentionRun else lastRetentionRun) < RETENTION_INTERVAL_MS) return
         if (isMap) lastMapRetentionRun = now else lastRetentionRun = now
-        dao.deleteAllWhichOlderThan(maxAgeSeconds, isMap)
-        dao.trimToMaxSize(maxTotalSizeBytes, isMap)
+        val removed = dao.deleteAllWhichOlderThan(maxAgeSeconds, isMap) +
+                dao.trimToMaxSize(maxTotalSizeBytes, isMap) +
+                dao.trimToMaxRows(MAX_ROWS)
+        if (removed > 0) emptyJournal()
         if (isMap) return
         dao.deleteOrphanWebSocketRows()
         dao.closeWebSocketsOfOtherSessions(SessionManager.sessionId)

@@ -5,6 +5,7 @@ import io.github.orioneee.internal.domain.logs.LogLine
 import io.github.orioneee.internal.koin.IsolatedContext
 import io.github.orioneee.internal.logger.getPlatformStackTrace
 import io.github.orioneee.internal.room.dao.LogsDAO
+import io.github.orioneee.internal.room.emptyJournal
 import io.github.orioneee.internal.storage.AxerSettings
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -112,8 +113,8 @@ internal object LogProcessor {
                 val now = Clock.System.now().toEpochMilliseconds()
                 if (now - lastRetention >= RETENTION_INTERVAL_MS) {
                     lastRetention = now
-                    logsDAO.deleteAllWhichOlderThan()
-                    logsDAO.keepLast(MAX_ROWS)
+                    val removed = logsDAO.deleteAllWhichOlderThan() + logsDAO.keepLast(MAX_ROWS)
+                    if (removed > 0) emptyJournal()
                 }
             } catch (e: Exception) {
                 println("Axer: failed to save logs: ${e.getPlatformStackTrace()}")

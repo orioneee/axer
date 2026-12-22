@@ -60,14 +60,14 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 kotlin {
   sourceSets {
     commonMain.dependencies {
-      implementation("io.github.orioneee:axer:2.0.0-rc3") // axer-no-op for release
+      implementation("io.github.orioneee:axer:2.0.0-rc4") // axer-no-op for release
     }
   }
 }
 
 // Android without KMP
-debugImplementation("io.github.orioneee:axer:2.0.0-rc3")
-releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-rc3")
+debugImplementation("io.github.orioneee:axer:2.0.0-rc4")
+releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-rc4")
 ```
 
 ```kotlin
@@ -100,7 +100,7 @@ Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/
 
 iOS 15 or later; simulators need an Apple silicon Mac.
 
-**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-rc3`, product
+**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-rc4`, product
 `Axer`.
 
 ```swift
@@ -159,7 +159,7 @@ Axer.start(.init {
     $0.redactedHeaders = ["Authorization", "Cookie"]         // stored as ••••
     $0.accessToken = "my-secret"                             // asked from the debugger, browsers and AI agents
     $0.shouldRecord = { $0.url?.host != "analytics.example.com" }
-    $0.maxBodySize = 5_000_000                               // larger bodies are not stored, 1 MB by default
+    $0.maxBodySize = 1_000_000                               // larger bodies are not stored, 5 MB by default
     $0.osLogSubsystems = [Bundle.main.bundleIdentifier!]     // copy os.Logger output to the Logs tab
     $0.secureStorage = true                                  // show the Keychain in the Storage tab
     $0.crashes = false                                       // if another crash reporter must be the only one
@@ -186,7 +186,7 @@ Sample: [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/sw
 
 ```yaml
 dependencies:
-  axer_flutter: ^2.0.0-rc3
+  axer_flutter: ^2.0.0-rc4
 ```
 
 ```dart
@@ -258,8 +258,8 @@ AxerOkhttpInterceptor.Builder()
 Requests of the Mapbox Maps SDK v11, on Android and iOS: styles, tiles, fonts. They are hidden by default: turn on `Maps` above the request list. Vector tiles and fonts are shown as JSON.
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-mapbox:2.0.0-rc3")
-releaseImplementation("io.github.orioneee:axer-mapbox-no-op:2.0.0-rc3")
+debugImplementation("io.github.orioneee:axer-mapbox:2.0.0-rc4")
+releaseImplementation("io.github.orioneee:axer-mapbox-no-op:2.0.0-rc4")
 ```
 
 **Android**, before the first map is created:
@@ -267,8 +267,8 @@ releaseImplementation("io.github.orioneee:axer-mapbox-no-op:2.0.0-rc3")
 ```kotlin
 AxerMapbox.install()
 
-// with your own interceptor, or another body limit (1 MB by default)
-AxerMapbox.install(interceptor = myInterceptor, maxBodySize = 5_000_000)
+// with your own interceptor, or another body limit (5 MB by default)
+AxerMapbox.install(interceptor = myInterceptor, maxBodySize = 1_000_000)
 ```
 
 <details>
@@ -279,11 +279,11 @@ Export the module from your framework:
 
 ```kotlin
 iosMain.dependencies {
-  api("io.github.orioneee:axer-mapbox:2.0.0-rc3")
+  api("io.github.orioneee:axer-mapbox:2.0.0-rc4")
 }
 
 binaries.framework {
-  export("io.github.orioneee:axer-mapbox:2.0.0-rc3")
+  export("io.github.orioneee:axer-mapbox:2.0.0-rc4")
 }
 ```
 
@@ -296,7 +296,7 @@ import MapboxCommon
 final class AxerMapboxInterceptor: HttpServiceInterceptorInterface {
     private let recorder: AxerMapboxRecorder
 
-    init(maxBodySize: Int64 = 1_000_000) {
+    init(maxBodySize: Int64 = 5_000_000) {
         recorder = AxerMapboxRecorder(maxBodySize: maxBodySize)
     }
 
@@ -441,8 +441,8 @@ Axer.registerDatabase(path)
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-sqldelight:2.0.0-rc3")
-releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0-rc3")
+debugImplementation("io.github.orioneee:axer-sqldelight:2.0.0-rc4")
+releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0-rc4")
 ```
 
 <table>
@@ -495,8 +495,8 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-datastore:2.0.0-rc3")
-releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-rc3")
+debugImplementation("io.github.orioneee:axer-datastore:2.0.0-rc4")
+releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-rc4")
 ```
 
 </details>

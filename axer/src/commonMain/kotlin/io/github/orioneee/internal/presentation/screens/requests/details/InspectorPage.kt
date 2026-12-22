@@ -44,6 +44,7 @@ import io.github.orioneee.internal.utils.copyImageToClipboard
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.launch
 import io.github.orioneee.internal.utils.copyText
+import io.github.orioneee.internal.utils.isVectorTile
 import io.github.orioneee.internal.utils.jwtTokens
 import kotlin.time.Clock
 
@@ -67,6 +68,7 @@ internal fun InspectorPage(
     val error = request.error.takeIf { response }
     val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value
     val mime = contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    val isTile = remember(bytes, mime) { response && bytes != null && isVectorTile(bytes, mime) } && error == null
     val status = request.responseStatus
     val statusText = when {
         request.error != null -> "Failed"
@@ -76,10 +78,10 @@ internal fun InspectorPage(
     val palette = AxerDesign.colors
     val type = AxerDesign.type
     var section by rememberSaveable { mutableIntStateOf(if (response) 0 else 2) }
-    val tabs = listOf("Body", "Headers", "Details", "Cookies")
+    val tabs = listOf("Body", "Headers", "Details", "Cookies", "Geometry")
     Column(Modifier.fillMaxSize().background(palette.surface)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val inline = maxWidth >= if (cookies.isEmpty()) 540.dp else 640.dp
+            val inline = maxWidth >= 540.dp + (if (cookies.isEmpty()) 0.dp else 100.dp) + (if (isTile) 100.dp else 0.dp)
             val metrics: @Composable () -> Unit = {
                 Row(Modifier.padding(horizontal = AxerSpace.m, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(AxerSpace.m),
@@ -102,8 +104,7 @@ internal fun InspectorPage(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val order = when {
                         !response -> listOf(2, 1, 0)
-                        cookies.isNotEmpty() -> listOf(0, 3, 1, 2)
-                        else -> listOf(0, 1, 2)
+                        else -> listOfNotNull(0, 4.takeIf { isTile }, 3.takeIf { cookies.isNotEmpty() }, 1, 2)
                     }
                     order.forEach { index ->
                         val selected = section == index
@@ -149,6 +150,7 @@ internal fun InspectorPage(
                 2 -> Details(request, response, contentType, statusText) {
                     if (important.isNotEmpty()) importantSection(important)
                 }
+                4 -> if (isTile && bytes != null) TileInspector(bytes) else EmptyPanel("No geometry")
                 else -> when {
                     error != null -> TextInspector(null, error.stackTrace, "Stack trace")
                     response && !request.isFinished() -> EmptyPanel("Waiting for response…")
@@ -226,7 +228,7 @@ private fun Details(
 }
 
 @Composable
-private fun EmptyPanel(text: String) {
+internal fun EmptyPanel(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(text, style = AxerDesign.type.body, color = AxerDesign.colors.inkFaint)
     }

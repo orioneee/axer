@@ -206,7 +206,7 @@ internal class RequestListViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 SnackBarController.showSnackBar(text = "Error exporting requests: ${e.message}")
             } finally {
                 _isShowLoadingDialog.value = false

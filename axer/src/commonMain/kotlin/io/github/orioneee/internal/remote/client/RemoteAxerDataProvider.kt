@@ -33,7 +33,10 @@ import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.data.TransactionShort
 import io.github.orioneee.internal.remote.BASE64_BODIES
 import io.github.orioneee.internal.remote.BODIES_PARAMETER
+import io.github.orioneee.internal.remote.PARTS_PARAMETER
 import io.github.orioneee.internal.remote.base64Bodies
+import io.github.orioneee.internal.remote.readRequest
+import io.github.orioneee.internal.remote.withBodies
 import io.github.orioneee.internal.remote.server.UpdatesData
 import io.github.orioneee.internal.utils.HarSource
 import io.github.orioneee.internal.remote.server.requestReplaceAll
@@ -47,14 +50,17 @@ import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
+import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.json
@@ -98,6 +104,8 @@ import io.ktor.http.Url
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Clock
 
+private const val MAX_SILENT_CLOSES = 3
+
 /** [AxerDataProvider] over a device's Axer server (the desktop debugger and the web UI). */
 class RemoteAxerDataProvider(
     private val serverUrl: String,
@@ -124,7 +132,8 @@ class RemoteAxerDataProvider(
     @OptIn(DelicateCoroutinesApi::class)
     private inline fun <reified T> webSocketFlowWithSendChannel(
         path: String,
-        crossinline dataMapper: (T) -> T = { it },
+        crossinline addParts: (T, List<ByteArray>) -> T = { data, _ -> data },
+        isRetriedOnFailure: Boolean = true,
         noinline request: HttpRequestBuilder.() -> Unit = {},
     ): Pair<Flow<DataState<T>>, SendChannel<String>> {
         val sendChannel = Channel<String>(Channel.UNLIMITED)
@@ -133,7 +142,11 @@ class RemoteAxerDataProvider(
             trySend(DataState.Loading())
 
             val job = launch {
+                var silentCloses = 0
                 while (isActive && !isClosedForSend) {
+                    var isOpened = false
+                    var isAnswered = false
+                    var isRejected = false
                     try {
                         client.webSocket(
                             method = HttpMethod.Get,
@@ -142,6 +155,8 @@ class RemoteAxerDataProvider(
                             path = path,
                             request = request,
                         ) {
+                            isOpened = true
+                            val parts = ArrayList<ByteArray>()
                             val incomingFrames: ReceiveChannel<Frame> = incoming
                             val outgoingJob = launch {
                                 for (msg in sendChannel) {
@@ -152,17 +167,24 @@ class RemoteAxerDataProvider(
 
                             try {
                                 for (frame in incomingFrames) {
-                                    if (frame is Frame.Text) {
+                                    if (frame is Frame.Binary) {
+                                        parts += frame.data
+                                    } else if (frame is Frame.Text) {
                                         val data = frame.readText()
                                         val obj = myJson.decodeFromString<T>(data)
-                                        val mapped = dataMapper(obj)
+                                        val mapped = addParts(obj, parts)
+                                        parts.clear()
+                                        isAnswered = true
                                         trySend(DataState.Success(mapped)).isSuccess
                                     }
                                 }
                                 // The app could not read the data and says why.
                                 withTimeoutOrNull(1_000) { closeReason.await() }
                                     ?.takeIf { it.knownReason == CloseReason.Codes.CANNOT_ACCEPT }
-                                    ?.let { trySend(DataState.Error(it.message)) }
+                                    ?.let {
+                                        isRejected = true
+                                        trySend(DataState.Error(it.message))
+                                    }
                             } catch (e: Exception) {
                                 throw e
                             } finally {
@@ -176,6 +198,14 @@ class RemoteAxerDataProvider(
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
                         println("WebSocket error: ${e.message}")
+                    }
+                    if (!isRetriedOnFailure) {
+                        if (isRejected) break
+                        silentCloses = if (isOpened && !isAnswered) silentCloses + 1 else 0
+                        if (silentCloses == MAX_SILENT_CLOSES) {
+                            trySend(DataState.Error("The app closes the connection without an answer"))
+                            break
+                        }
                     }
 
                     delay(1_000)
@@ -195,11 +225,13 @@ class RemoteAxerDataProvider(
     @OptIn(DelicateCoroutinesApi::class)
     private inline fun <reified T> webSocketFlow(
         path: String,
-        crossinline dataMapper: (T) -> T = { it },
+        crossinline addParts: (T, List<ByteArray>) -> T = { data, _ -> data },
+        isRetriedOnFailure: Boolean = true,
         noinline request: HttpRequestBuilder.() -> Unit = {},
     ): Flow<DataState<T>> = webSocketFlowWithSendChannel(
         path = path,
-        dataMapper = dataMapper,
+        addParts = addParts,
+        isRetriedOnFailure = isRetriedOnFailure,
         request = request,
     ).first.distinctUntilChanged().flowOn(Dispatchers.Default)
 
@@ -264,24 +296,41 @@ class RemoteAxerDataProvider(
     }
 
 
-    override fun getDataForExportAsHar(): Flow<HarSource> = flow {
-        val requests = safeRequest<List<TransactionFull>> {
-            client.get("$serverUrl/requests/full") { parameter(BODIES_PARAMETER, BASE64_BODIES) }
-        }.getOrThrow()
-        for (request in requests) {
-            val messages = if (request.isWebSocket) {
-                withTimeoutOrNull(10_000) {
-                    getWebSocketMessages(request.id).filterIsInstance<DataState.Success<List<WebSocketMessage>>>().first().data
-                }
+    override fun getDataForExportAsHar(): Flow<HarSource> = channelFlow {
+        client.prepareGet("$serverUrl/requests/full") {
+            parameter(BODIES_PARAMETER, BASE64_BODIES)
+            parameter(PARTS_PARAMETER, 1)
+        }.execute { response ->
+            if (response.contentType()?.match(ContentType.Application.OctetStream) == true) {
+                val channel = response.bodyAsChannel()
+                while (true) send(harSource(channel.readRequest(myJson) ?: break))
             } else {
-                null
+                safeRequest<List<TransactionFull>> { response }.getOrThrow().forEach { send(harSource(it)) }
             }
-            emit(HarSource(request, messages))
         }
+    }.buffer(Channel.RENDEZVOUS)
+
+    private suspend fun harSource(request: TransactionFull): HarSource {
+        val messages = if (request.isWebSocket) {
+            withTimeoutOrNull(10_000) {
+                getWebSocketMessages(request.id).filterIsInstance<DataState.Success<List<WebSocketMessage>>>().first().data
+            }
+        } else {
+            null
+        }
+        return HarSource(request, messages)
     }
 
     override fun getRequestById(id: Long): Flow<DataState<TransactionFull?>> {
-        return webSocketFlow("/ws/requests/$id", request = { parameter(BODIES_PARAMETER, BASE64_BODIES) })
+        return webSocketFlow<TransactionFull?>(
+            path = "/ws/requests/$id",
+            addParts = { transaction, parts -> transaction?.withBodies(parts) },
+            isRetriedOnFailure = false,
+            request = {
+                parameter(BODIES_PARAMETER, BASE64_BODIES)
+                parameter(PARTS_PARAMETER, 1)
+            },
+        )
     }
 
     override fun getWebSocketConnection(id: Long): Flow<DataState<WebSocketConnection?>> =

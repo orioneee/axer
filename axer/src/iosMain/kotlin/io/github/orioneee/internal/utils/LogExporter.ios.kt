@@ -8,7 +8,6 @@ import kotlinx.io.writeString
 import io.github.orioneee.internal.domain.logs.LogLine
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
-import kotlinx.serialization.json.Json
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
@@ -33,20 +32,15 @@ internal actual object DataExporter {
 
     actual fun exportText(text: String, filename: String) = share(text, filename)
 
-    actual fun exportHar(har: HarFile) {
-        val text = try {
-            HarJson.encodeToString(HarFile.serializer(), har)
-        } catch (e: Exception) {
-            println("Failed to encode HAR: $e")
-            return
-        }
-        share(text, "har_${NSDate().timeIntervalSince1970.toLong()}.har")
-    }
-
     actual suspend fun exportHarStreaming(requests: Flow<HarSource>) {
         val path = NSTemporaryDirectory() + "har_${NSDate().timeIntervalSince1970.toLong()}.har"
-        SystemFileSystem.sink(Path(path)).buffered().use { sink ->
-            streamHarJson(requests) { sink.writeString(it) }
+        try {
+            SystemFileSystem.sink(Path(path)).buffered().use { sink ->
+                streamHarJson(requests) { sink.writeString(it) }
+            }
+        } catch (e: Throwable) {
+            SystemFileSystem.delete(Path(path), mustExist = false)
+            throw e
         }
         share(path)
     }

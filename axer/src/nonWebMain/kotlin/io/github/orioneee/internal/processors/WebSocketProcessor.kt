@@ -111,7 +111,9 @@ internal sealed interface WebSocketEvent {
         val payload: String,
         val size: Long,
         val isTruncated: Boolean,
-    ) : WebSocketEvent
+    ) : WebSocketEvent {
+        fun withoutPayload() = Message(time, isOutgoing, isBinary, payload = "", size, isTruncated = true)
+    }
 
     class Closed(
         val time: Long,
@@ -134,7 +136,7 @@ internal object WebSocketProcessor {
     private const val MAX_MESSAGES = 2_000
     private const val MAX_BYTES = 10L * 1024 * 1024
 
-    private class Queued(val recorder: WebSocketRecorder, val event: WebSocketEvent)
+    private class Queued(val recorder: WebSocketRecorder, val event: WebSocketEvent, val body: HeldBody?)
 
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO.limitedParallelism(1) +
@@ -159,6 +161,8 @@ internal object WebSocketProcessor {
                     write(batch)
                 } catch (e: Throwable) {
                     println("Axer: failed to record WebSocket activity: $e")
+                } finally {
+                    batch.forEach { it.body?.release() }
                 }
             }
         }
@@ -169,7 +173,13 @@ internal object WebSocketProcessor {
         WebSocketRecorder(handle, maxMessageSize).also { it.onOpened() }
 
     internal fun enqueue(recorder: WebSocketRecorder, event: WebSocketEvent) {
-        queue.trySend(Queued(recorder, event))
+        if (event !is WebSocketEvent.Message) {
+            queue.trySend(Queued(recorder, event, body = null))
+            return
+        }
+        val body = HeldBody()
+        val kept = if (body.fits(event.payload.length.toLong())) event else event.withoutPayload()
+        if (queue.trySend(Queued(recorder, kept, body)).isFailure) body.release()
     }
 
     private suspend fun write(batch: List<Queued>) {

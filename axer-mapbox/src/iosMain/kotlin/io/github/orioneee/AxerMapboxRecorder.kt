@@ -25,7 +25,7 @@ class AxerMapboxRecorder(maxBodySize: Long) {
     }
 
     companion object {
-        const val DEFAULT_MAX_BODY_SIZE: Long = 1_000_000
+        const val DEFAULT_MAX_BODY_SIZE: Long = 5_000_000
     }
 }
 

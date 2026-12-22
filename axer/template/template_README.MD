@@ -159,7 +159,7 @@ Axer.start(.init {
     $0.redactedHeaders = ["Authorization", "Cookie"]         // stored as ••••
     $0.accessToken = "my-secret"                             // asked from the debugger, browsers and AI agents
     $0.shouldRecord = { $0.url?.host != "analytics.example.com" }
-    $0.maxBodySize = 5_000_000                               // larger bodies are not stored, 1 MB by default
+    $0.maxBodySize = 1_000_000                               // larger bodies are not stored, 5 MB by default
     $0.osLogSubsystems = [Bundle.main.bundleIdentifier!]     // copy os.Logger output to the Logs tab
     $0.secureStorage = true                                  // show the Keychain in the Storage tab
     $0.crashes = false                                       // if another crash reporter must be the only one
@@ -267,8 +267,8 @@ releaseImplementation("io.github.orioneee:axer-mapbox-no-op:{{AXER_VERSION}}")
 ```kotlin
 AxerMapbox.install()
 
-// with your own interceptor, or another body limit (1 MB by default)
-AxerMapbox.install(interceptor = myInterceptor, maxBodySize = 5_000_000)
+// with your own interceptor, or another body limit (5 MB by default)
+AxerMapbox.install(interceptor = myInterceptor, maxBodySize = 1_000_000)
 ```
 
 <details>
@@ -296,7 +296,7 @@ import MapboxCommon
 final class AxerMapboxInterceptor: HttpServiceInterceptorInterface {
     private let recorder: AxerMapboxRecorder
 
-    init(maxBodySize: Int64 = 1_000_000) {
+    init(maxBodySize: Int64 = 5_000_000) {
         recorder = AxerMapboxRecorder(maxBodySize: maxBodySize)
     }
 

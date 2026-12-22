@@ -10,7 +10,7 @@ class AxerConfig {
     this.notifications = true,
     this.appName,
     this.accessToken,
-    this.maxBodySize = 1000000,
+    this.maxBodySize = 5000000,
     this.redactedHeaders = const {},
     this.shouldRecord,
     this.debugPrint = true,

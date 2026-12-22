@@ -369,6 +369,11 @@ internal fun App(
                         }
                         FilledTonalButton(
                             modifier = Modifier.padding(horizontal = 2.dp),
+                            onClick = { sendLargeRequest(30, client) }) {
+                            Text("Request 30mb json")
+                        }
+                        FilledTonalButton(
+                            modifier = Modifier.padding(horizontal = 2.dp),
                             onClick = {
                                 sendGetRequest(client)
                                 sendPost(client)

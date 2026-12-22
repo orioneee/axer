@@ -4,7 +4,7 @@ import com.mapbox.common.HttpServiceFactory
 import com.mapbox.common.HttpServiceInterceptorInterface
 
 object AxerMapbox {
-    const val DEFAULT_MAX_BODY_SIZE: Long = 1_000_000
+    const val DEFAULT_MAX_BODY_SIZE: Long = 5_000_000
 
     fun install(
         interceptor: HttpServiceInterceptorInterface? = null,

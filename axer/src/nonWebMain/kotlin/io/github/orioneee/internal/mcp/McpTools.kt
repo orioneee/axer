@@ -781,7 +781,7 @@ internal class McpTools(
             val readable = readableBody(bytes, contentType.orEmpty())
             var text = readable?.text ?: bytes.decodeToString()
             val isJson = type == BodyType.JSON || contentType?.contains("json") == true || readable?.isJson == true
-            if (pretty && isJson) {
+            if (pretty && isJson && readable == null) {
                 text = runCatching { PRETTY.encodeToString(JsonElement.serializer(), PRETTY.parseToJsonElement(text)) }
                     .getOrDefault(text)
             }
@@ -956,10 +956,10 @@ internal class McpTools(
                 }
             }
         }
-        val document = StringBuilder()
+        val document = slice.Window()
         var count = 0
         streamHarJson(sources.onEach { count++ }) { document.append(it) }
-        return done(slice.render("HAR", "$count entries", document.toString()).trimEnd())
+        return done(document.render("HAR", "$count entries").trimEnd())
     }
 
     private suspend fun exportCurl(args: McpArgs): List<JsonObject> {
@@ -1207,15 +1207,30 @@ private class Tool(
 
 /** Cuts long text into slices and tells the agent how to fetch the next one. */
 private class Slice(val offset: Int, val max: Int, val full: Boolean, val nextHint: String) {
-    fun render(title: String, label: String, text: String): String = buildString {
-        val from = offset.coerceAtMost(text.length)
-        val to = if (full) text.length else minOf(text.length, from + max)
-        append("== $title ($label, ${text.length} chars")
-        if (from > 0 || to < text.length) append(", showing $from–$to")
-        appendLine(") ==")
-        appendLine(text.substring(from, to))
-        if (to < text.length) {
-            appendLine("[${text.length - to} more chars. Call ${nextHint.replace("%d", to.toString())}.]")
+    fun render(title: String, label: String, text: String): String =
+        Window().apply { append(text) }.render(title, label)
+
+    inner class Window {
+        private val shown = StringBuilder()
+        private var total = 0L
+
+        fun append(text: String) {
+            val start = (offset - total).coerceIn(0, text.length.toLong()).toInt()
+            val end = if (full) text.length else (offset - total + max).coerceIn(0, text.length.toLong()).toInt()
+            if (end > start) shown.append(text, start, end)
+            total += text.length
+        }
+
+        fun render(title: String, label: String): String = buildString {
+            val from = minOf(offset.toLong(), total)
+            val to = from + shown.length
+            append("== $title ($label, $total chars")
+            if (from > 0 || to < total) append(", showing $from–$to")
+            appendLine(") ==")
+            appendLine(shown)
+            if (to < total) {
+                appendLine("[${total - to} more chars. Call ${nextHint.replace("%d", to.toString())}.]")
+            }
         }
     }
 }

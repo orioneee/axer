@@ -5,10 +5,12 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverters
+import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.orioneee.internal.domain.exceptions.AxerException
 import io.github.orioneee.internal.domain.logs.LogLine
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
+import io.github.orioneee.internal.koin.IsolatedContext
 import io.github.orioneee.internal.room.converters.ListConverter
 import io.github.orioneee.internal.room.converters.LogLevelConverter
 import io.github.orioneee.internal.room.converters.MapConverter
@@ -55,4 +57,10 @@ internal fun getAxerDatabase(builder: RoomDatabase.Builder<AxerDatabase>): AxerD
         .setQueryCoroutineContext(Dispatchers.IO)
         .fallbackToDestructiveMigration(true)
         .build()
+}
+
+internal suspend fun emptyJournal() {
+    IsolatedContext.koin.get<AxerDatabase>().useWriterConnection { connection ->
+        connection.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { it.step() }
+    }
 }

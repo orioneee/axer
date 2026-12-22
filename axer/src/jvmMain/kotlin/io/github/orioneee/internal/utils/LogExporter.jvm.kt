@@ -2,9 +2,7 @@ package io.github.orioneee.internal.utils
 
 import kotlinx.coroutines.flow.Flow
 import io.github.orioneee.internal.domain.logs.LogLine
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.encodeToStream
 
 import java.io.File
 import javax.swing.JFileChooser
@@ -40,26 +38,15 @@ internal actual object DataExporter {
         file.writeText(text)
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
-    actual fun exportHar(har: HarFile) {
-        val file = chooseFile("har_${System.currentTimeMillis()}.har") ?: return
-        try {
-            file.outputStream().use { output ->
-                HarJson.encodeToStream(har, output)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
     actual suspend fun exportHarStreaming(requests: Flow<HarSource>) {
         val file = chooseFile("har_${System.currentTimeMillis()}.har") ?: return
         try {
             file.bufferedWriter().use { writer ->
                 streamHarJson(requests) { writer.write(it) }
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (e: Throwable) {
+            file.delete()
+            throw e
         }
     }
 
