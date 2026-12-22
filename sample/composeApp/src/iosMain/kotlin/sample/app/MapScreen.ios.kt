@@ -26,3 +26,6 @@ actual fun SampleMap(visibleLayers: Set<String>, modifier: Modifier) {
     UIKitView(factory = { map.view }, modifier = modifier)
     LaunchedEffect(visibleLayers) { map.showLayers(visibleLayers) }
 }
+
+@Composable
+actual fun OnSystemBack(action: () -> Unit) = Unit

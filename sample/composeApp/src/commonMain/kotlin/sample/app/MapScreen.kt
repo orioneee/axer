@@ -30,6 +30,9 @@ expect val isMapSupported: Boolean
 @Composable
 expect fun SampleMap(visibleLayers: Set<String>, modifier: Modifier)
 
+@Composable
+expect fun OnSystemBack(action: () -> Unit)
+
 private val rasterLayers = setOf("satellite")
 private val vectorLayers = setOf("water", "roads", "buildings", "labels")
 private val terrainLayers = setOf("hillshade")
@@ -43,6 +46,7 @@ const val MAP_ZOOM = 12.0
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MapScreen(onBack: () -> Unit, onOpenAxerUi: () -> Unit) {
+    OnSystemBack(onBack)
     var raster by rememberSaveable { mutableStateOf(false) }
     var vector by rememberSaveable { mutableStateOf(true) }
     var terrain by rememberSaveable { mutableStateOf(false) }

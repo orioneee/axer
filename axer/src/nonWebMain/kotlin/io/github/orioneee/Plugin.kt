@@ -42,6 +42,7 @@ import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.io.Buffer
+import kotlinx.io.IOException
 import kotlinx.io.readByteArray
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -251,6 +252,7 @@ private suspend fun captureResponse(
             failure = e
         }
         val error = failure?.connectionFailure()
+            ?: response.rawContent.closedCause?.connectionFailure()?.takeIf { it is IOException }
         if (captured.size > max) {
             finish("$BODY_TOO_LARGE_PREFIX$max bytes".encodeToByteArray(), BodyType.RAW_TEXT, error)
         } else {
@@ -290,12 +292,14 @@ private suspend fun captureResponse(
     return call
 }
 
+private const val CHANNEL_CANCELLED = "Channel was cancelled"
+
 private fun Throwable.connectionFailure(): Throwable? {
     var root = this
     while (root is CancellationException || root is ClosedByteChannelException) {
         root = root.cause?.takeIf { it !== root } ?: return this.takeIf { root is ClosedByteChannelException }
     }
-    return root
+    return root.takeIf { it.message != CHANNEL_CANCELLED }
 }
 
 private fun MutableMap<String, String>.putIfMissing(name: String, value: String) {

@@ -1,5 +1,6 @@
 package sample.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,3 +48,6 @@ actual fun SampleMap(visibleLayers: Set<String>, modifier: Modifier) {
         }
     }
 }
+
+@Composable
+actual fun OnSystemBack(action: () -> Unit) = BackHandler(onBack = action)

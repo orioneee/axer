@@ -38,6 +38,10 @@ kotlin {
         }
         minSdk = libs.versions.minSdk.get().toInt()
         androidResources { enable = true }
+        optimization {
+            consumerKeepRules.publish = true
+            consumerKeepRules.file("consumer-rules.pro")
+        }
     }
     jvm()
     listOf(

@@ -13,6 +13,7 @@ internal val PRETTY_JSON = Json { prettyPrint = true }
 private const val MAX_FEATURES_PER_LAYER = 200
 private const val HEX_PREVIEW_BYTES = 1024
 private const val HEX_ROW = 16
+private val GLYPH_RANGE = Regex("\\d+-\\d+")
 
 internal class ReadableBody(val text: String, val isJson: Boolean)
 
@@ -24,7 +25,7 @@ internal fun readableBody(bytes: ByteArray, mime: String): ReadableBody? {
             return ReadableBody(PRETTY_JSON.encodeToString(JsonElement.serializer(), decoded), isJson = true)
         }
     }
-    if (type.startsWith("text/") || "json" in type || "xml" in type || !isBinary(bytes)) return null
+    if (type.startsWith("text") || "json" in type || "xml" in type || !isBinary(bytes)) return null
     return ReadableBody(hexPreview(bytes, type), isJson = false)
 }
 
@@ -132,7 +133,7 @@ private fun decodeVectorTile(bytes: ByteArray): JsonElement? = runCatching {
 
 private fun decodeLayer(layer: ProtoReader): Pair<String, JsonElement> {
     var name: String? = null
-    var version = 1L
+    var version: Long? = null
     var extent = 4096L
     val keys = ArrayList<String>()
     val values = ArrayList<JsonPrimitive>()
@@ -149,7 +150,7 @@ private fun decodeLayer(layer: ProtoReader): Pair<String, JsonElement> {
         }
     }
     return requireNotNull(name) to buildJsonObject {
-        put("version", version)
+        put("version", requireNotNull(version))
         put("extent", extent)
         put("featureCount", features.size)
         if (features.size > MAX_FEATURES_PER_LAYER) put("featuresShown", MAX_FEATURES_PER_LAYER)
@@ -216,7 +217,7 @@ private fun decodeFontStack(stack: ProtoReader): JsonElement {
     while (stack.next()) {
         when (stack.field) {
             1 -> name = stack.string()
-            2 -> range = stack.string()
+            2 -> range = stack.string().also { require(GLYPH_RANGE.matches(it)) }
             3 -> {
                 count++
                 val glyph = stack.message()
