@@ -44,6 +44,8 @@ import io.github.orioneee.internal.utils.copyImageToClipboard
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.launch
 import io.github.orioneee.internal.utils.copyText
+import io.github.orioneee.internal.utils.jwtTokens
+import kotlin.time.Clock
 
 @Composable
 internal fun InspectorPage(
@@ -208,12 +210,17 @@ private fun Details(
             it.substringBefore('=') to it.substringAfter('=', "")
         }
     }
+    val tokens = remember(request, response) { request.jwtTokens(response) }
     val scroll = rememberScrollState()
     SelectionContainer(Modifier.fillMaxSize().scrollOnSelection(scroll).verticalScroll(scroll)) {
         Column {
             DisableSelection { importantSection() }
             KeyValueTable("Property", properties, url = request.fullUrl)
             if (params.isNotEmpty()) KeyValueTable("Query parameters", params, query)
+            tokens.forEach { token ->
+                val claims = remember(token) { token.fields(Clock.System.now().toEpochMilliseconds()) }
+                KeyValueTable(token.title, claims, token.json)
+            }
         }
     }
 }

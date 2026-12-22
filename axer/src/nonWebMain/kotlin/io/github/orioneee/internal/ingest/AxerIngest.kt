@@ -34,6 +34,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 
 private const val RETENTION_SIZE_BYTES = 100L * 1024 * 1024
+private const val MAP_RETENTION_SIZE_BYTES = 50L * 1024 * 1024
 
 private fun now() = Clock.System.now().toEpochMilliseconds()
 
@@ -81,6 +82,26 @@ object AxerIngest {
         body: IngestedBody,
         maxBodySize: Long,
         mock: IngestedMock? = null,
+    ): IngestedRequest? = start(method, url, headers, body, maxBodySize, mock, null, RETENTION_SIZE_BYTES)
+
+    fun startMapRequest(
+        source: String,
+        method: String,
+        url: String,
+        headers: Map<String, String>,
+        body: IngestedBody,
+        maxBodySize: Long,
+    ): IngestedRequest? = start(method, url, headers, body, maxBodySize, null, source, MAP_RETENTION_SIZE_BYTES)
+
+    private fun start(
+        method: String,
+        url: String,
+        headers: Map<String, String>,
+        body: IngestedBody,
+        maxBodySize: Long,
+        mock: IngestedMock?,
+        source: String?,
+        retentionSize: Long,
     ): IngestedRequest? {
         if (!isRecordingRequests) return null
         return try {
@@ -95,8 +116,9 @@ object AxerIngest {
                 requestBody = body.toStored(maxBodySize),
                 sessionIdentifier = SessionManager.sessionId,
                 mock = mock?.plan?.mark,
+                source = source,
             )
-            val handle = RequestProcessor.onSend(transaction, 12.hours.inWholeSeconds, RETENTION_SIZE_BYTES)
+            val handle = RequestProcessor.onSend(transaction, 12.hours.inWholeSeconds, retentionSize)
             IngestedRequest(transaction, handle, maxBodySize)
         } catch (e: Throwable) {
             println("Axer: failed to capture request: $e")

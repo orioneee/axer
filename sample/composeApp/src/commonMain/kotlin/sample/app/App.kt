@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import io.ktor.client.plugins.DefaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
@@ -67,6 +69,7 @@ import org.koin.compose.koinInject
 import sample.app.room.SampleDatabase
 import sample.app.room.entity.Director
 import sample.app.room.entity.Movie
+import kotlin.io.encoding.Base64
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -89,6 +92,28 @@ fun sendPost(client: HttpClient) {
             client.post(url) {
                 contentType(ContentType.Application.Json)
                 setBody(body)
+            }.bodyAsBytes()
+        } catch (e: Exception) {
+        }
+    }
+}
+
+private fun sampleJwt(issuedAt: Long, expiresAt: Long): String {
+    fun encode(json: String) = Base64.UrlSafe.encode(json.encodeToByteArray()).trimEnd('=')
+    val header = """{"alg":"HS256","typ":"JWT"}"""
+    val payload =
+        """{"sub":"42","name":"Sample User","roles":["admin","tester"],"iat":$issuedAt,"exp":$expiresAt}"""
+    return "${encode(header)}.${encode(payload)}.c2FtcGxlLXNpZ25hdHVyZQ"
+}
+
+@OptIn(ExperimentalTime::class)
+fun sendJwtRequest(client: HttpClient) {
+    val now = Clock.System.now().epochSeconds
+    CoroutineScope(Dispatchers.IO).launch {
+        try {
+            client.get("https://postman-echo.com/get") {
+                headers["Authorization"] = "Bearer ${sampleJwt(now, now + 3600)}"
+                parameter("old_token", sampleJwt(now - 7200, now - 3600))
             }.bodyAsBytes()
         } catch (e: Exception) {
         }
@@ -269,6 +294,12 @@ internal fun App(
     val scope = rememberCoroutineScope()
     val liveSocket = remember { LiveWebSocket() }
     var isLiveSocketRunning by remember { mutableStateOf(false) }
+    var isMapOpen by rememberSaveable { mutableStateOf(false) }
+
+    if (isMapOpen) {
+        MapScreen(onBack = { isMapOpen = false }, onOpenAxerUi = onOpenAxerUi)
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -297,6 +328,13 @@ internal fun App(
                         }
                     }
                 }
+                if (isMapSupported) {
+                    item {
+                        ActionCard("Mapbox") {
+                            FilledTonalButton(onClick = { isMapOpen = true }) { Text("Open map") }
+                        }
+                    }
+                }
                 item {
                     ActionCard("Network") {
                         FilledTonalButton(
@@ -313,6 +351,11 @@ internal fun App(
                             modifier = Modifier.padding(horizontal = 2.dp),
                             onClick = { sedRequestForImage(client) }) {
                             Text("Image")
+                        }
+                        FilledTonalButton(
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            onClick = { sendJwtRequest(client) }) {
+                            Text("JWT")
                         }
                         FilledTonalButton(
                             modifier = Modifier.padding(horizontal = 2.dp),

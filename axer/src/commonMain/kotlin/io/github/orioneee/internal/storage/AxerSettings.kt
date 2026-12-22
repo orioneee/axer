@@ -23,6 +23,7 @@ object AxerSettings {
     internal val enableSecureStorageMonitor = BooleanSettingItem(settings, "enableSecureStorageMonitor", false)
     internal val isRecordingLogs = BooleanSettingItem(settings, "isRecordingLogs")
     internal val isSendNotification = BooleanSettingItem(settings, "isSendNotification", true)
+    internal val showMapRequests = BooleanSettingItem(settings, "showMapRequests", false)
 
     /** Empty: the servers let anyone in. */
     internal val accessToken = StringSettingItem(settings, "accessToken")

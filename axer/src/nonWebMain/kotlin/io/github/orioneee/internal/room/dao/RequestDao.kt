@@ -16,7 +16,7 @@ import kotlin.time.ExperimentalTime
 // TransactionShort, with the WebSocket state of WebSocket handshakes (null columns otherwise).
 private const val SHORT_COLUMNS =
     "t.id, t.method, t.sendTime, t.host, t.path, t.responseTime, t.responseStatus, t.error_name, " +
-            "t.error_message, t.responseDefaultType, t.isViewed, t.sessionIdentifier, t.scheme, " +
+            "t.error_message, t.responseDefaultType, t.isViewed, t.sessionIdentifier, t.scheme, t.source, " +
             "t.mock_rule, t.mock_ruleId, t.mock_effect, t.mock_delayMs, t.mock_problem, t.mock_target, " +
             "w.transactionId AS ws_transactionId, w.openedTime AS ws_openedTime, " +
             "w.closedTime AS ws_closedTime, w.closeCode AS ws_closeCode, " +
@@ -53,7 +53,7 @@ internal interface RequestDao {
     suspend fun deleteById(id: Long)
 
     @Query(
-        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE WHERE isViewed = 0 ORDER BY id DESC LIMIT 5"
+        "SELECT $SHORT_COLUMNS FROM $SHORT_SOURCE WHERE isViewed = 0 AND source IS NULL ORDER BY id DESC LIMIT 5"
     )
     suspend fun getFirstFiveNotReadedShort(): List<TransactionShort>
 
@@ -96,11 +96,11 @@ internal interface RequestDao {
 
     // A WebSocket still in use is kept however old its handshake is.
     @Query(
-        "DELETE FROM Transactions WHERE sendTime < :thresholdTime AND id NOT IN (" +
+        "DELETE FROM Transactions WHERE sendTime < :thresholdTime AND (source IS NOT NULL) = :isMap AND id NOT IN (" +
                 "SELECT transactionId FROM WebSocketConnections " +
                 "WHERE closedTime IS NULL OR lastActivityTime >= :thresholdTime)"
     )
-    suspend fun deleteOlderThan(thresholdTime: Long)
+    suspend fun deleteOlderThan(thresholdTime: Long, isMap: Boolean)
 
 
     @OptIn(ExperimentalTime::class)
@@ -125,27 +125,27 @@ internal interface RequestDao {
         deleteOrphanWebSocketConnections()
     }
 
-    suspend fun deleteAllWhichOlderThan(timestampInSeconds: Long) {
+    suspend fun deleteAllWhichOlderThan(timestampInSeconds: Long, isMap: Boolean) {
         val miliseconds = timestampInSeconds * 1000
         val currentTime = Clock.System.now().toEpochMilliseconds()
         val thresholdTime = currentTime - miliseconds
-        deleteOlderThan(thresholdTime)
+        deleteOlderThan(thresholdTime, isMap)
     }
 
     // A WebSocket's messages count toward its size.
     @Query(
         "SELECT t.id AS id, t.size + COALESCE(w.bytes, 0) AS size, t.sendTime AS sendTime " +
                 "FROM Transactions t LEFT JOIN WebSocketConnections w ON w.transactionId = t.id " +
-                "ORDER BY t.sendTime DESC"
+                "WHERE (t.source IS NOT NULL) = :isMap ORDER BY t.sendTime DESC"
     )
-    suspend fun getAllForTrim(): List<TrimItem>
+    suspend fun getAllForTrim(isMap: Boolean): List<TrimItem>
 
     @Query("DELETE FROM Transactions WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
 
-    suspend fun trimToMaxSize(maxSizeBytes: Long) {
-        val rows = getAllForTrim()
+    suspend fun trimToMaxSize(maxSizeBytes: Long, isMap: Boolean) {
+        val rows = getAllForTrim(isMap)
 
         var total = 0L
         val toDelete = mutableListOf<Long>()

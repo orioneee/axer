@@ -51,6 +51,8 @@ data class TransactionFull(
     /** Set when a mock rule or the common delay applied. Absent from older servers. */
     @Embedded("mock_")
     val mock: MockMark? = null,
+
+    val source: String? = null,
 ) : Transaction {
 
     @get:Ignore
@@ -85,7 +87,8 @@ data class TransactionFull(
                 isViewed == other.isViewed &&
                 size == other.size &&
                 sessionIdentifier == other.sessionIdentifier &&
-                mock == other.mock
+                mock == other.mock &&
+                source == other.source
     }
 
     override fun hashCode(): Int {
@@ -109,6 +112,7 @@ data class TransactionFull(
         result = 31 * result + size.hashCode()
         result = 31 * result + sessionIdentifier.hashCode()
         result = 31 * result + (mock?.hashCode() ?: 0)
+        result = 31 * result + (source?.hashCode() ?: 0)
         return result
     }
 

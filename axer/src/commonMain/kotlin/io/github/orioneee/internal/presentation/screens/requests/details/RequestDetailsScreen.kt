@@ -79,6 +79,7 @@ import io.github.orioneee.internal.presentation.components.MultiplatformAlertDia
 import io.github.orioneee.internal.presentation.components.ScreenLayout
 import io.github.orioneee.internal.presentation.components.canSwipePage
 import io.github.orioneee.internal.utils.DataExporter
+import io.github.orioneee.internal.utils.readableBody
 import io.github.orioneee.internal.utils.toCurl
 import io.github.orioneee.internal.utils.toHarFile
 import kotlinx.coroutines.Dispatchers
@@ -166,7 +167,11 @@ internal class RequestDetailsScreen {
         } else if (request.responseBody != null && request.responseBody.isNotEmpty()) {
             sb.appendLine()
             if (request.responseDefaultType != BodyType.IMAGE) {
-                sb.appendLine(request.responseBody.decodeToString())
+                val mime = request.responseHeaders.entries
+                    .firstOrNull { it.key.equals("Content-Type", true) }?.value.orEmpty()
+                sb.appendLine(
+                    readableBody(request.responseBody, mime)?.text ?: request.responseBody.decodeToString()
+                )
             } else {
                 sb.appendLine("[Image: ${getSizeText(request.responseBody.size.toLong())}]")
             }

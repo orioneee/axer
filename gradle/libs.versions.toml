@@ -19,6 +19,8 @@ multiplatformSettingsNoArg = "1.3.0"
 napier = "2.7.1"
 okhttp = "5.5.1"
 datastore = "1.3.0"
+mapboxCommon = "24.18.0"
+mapboxMaps = "11.37.1"
 permissions = "0.20.1"
 permissionsNotifications = "0.20.1"
 permissionsCompose = "0.20.1"
@@ -109,6 +111,10 @@ androidx-core = { group = "androidx.test", name = "core", version.ref = "core" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junit" }
 androidx-adaptive-desktop = { group = "androidx.compose.material3.adaptive", name = "adaptive-desktop", version.ref = "adaptiveDesktop" }
 
+
+brotli-dec = { module = "org.brotli:dec", version = "0.1.2" }
+mapbox-common = { module = "com.mapbox.common:common-ndk27", version.ref = "mapboxCommon" }
+mapbox-maps = { module = "com.mapbox.maps:android-ndk27", version.ref = "mapboxMaps" }
 
 [plugins]
 

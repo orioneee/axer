@@ -33,6 +33,7 @@ data class TransactionShort(
     /** Set when a mock rule or the common delay applied. */
     @Embedded("mock_")
     val mock: MockMark? = null,
+    val source: String? = null,
 ) : Transaction {
     @get:Ignore
     val isWebSocket: Boolean

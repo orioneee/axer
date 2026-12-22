@@ -50,6 +50,7 @@ import io.github.orioneee.axer.generated.resources.requests_empty_body
 import io.github.orioneee.axer.generated.resources.requests_empty_title
 import io.github.orioneee.axer.generated.resources.requests_filter_hint
 import io.github.orioneee.axer.generated.resources.requests_load_error_title
+import io.github.orioneee.axer.generated.resources.requests_maps
 import io.github.orioneee.axer.generated.resources.requests_no_matches_body
 import io.github.orioneee.axer.generated.resources.requests_no_matches_title
 import io.github.orioneee.internal.domain.other.DataState
@@ -99,6 +100,8 @@ internal class RequestListScreen() {
         val selectedBodyTypes by viewModel.selectedBodyType.collectAsStateWithLifecycle()
         val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
         val mocking by viewModel.mocking.collectAsStateWithLifecycle()
+        val showMaps by viewModel.showMaps.collectAsStateWithLifecycle()
+        val mapRequestsCount by viewModel.mapRequestsCount.collectAsStateWithLifecycle(0)
 
         val colors = AxerDesign.colors
         val isFiltered = selectedMethods.isNotEmpty() || selectedBodyTypes.isNotEmpty() ||
@@ -180,20 +183,23 @@ internal class RequestListScreen() {
                         .padding(horizontal = AxerSpace.m)
                         .padding(bottom = AxerSpace.s),
                 )
-                if (methodFilters.isNotEmpty() || typeFilters.isNotEmpty()) {
-                    FilterTokens(
-                        methods = methodFilters,
-                        selectedMethods = selectedMethods,
-                        bodyTypes = typeFilters,
-                        selectedBodyTypes = selectedBodyTypes,
-                        onToggleMethod = viewModel::toggleMethodFilter,
-                        onToggleBodyType = viewModel::toggleTypeFilter,
-                        onClear = {
-                            viewModel.clearMethodFilters()
-                            viewModel.clearTypeFilters()
-                        },
-                    )
-                }
+            }
+            if (methodFilters.isNotEmpty() || typeFilters.isNotEmpty() || mapRequestsCount > 0) {
+                FilterTokens(
+                    mapRequestsCount = mapRequestsCount,
+                    showMaps = showMaps,
+                    onToggleMaps = viewModel::toggleMaps,
+                    methods = methodFilters,
+                    selectedMethods = selectedMethods,
+                    bodyTypes = typeFilters,
+                    selectedBodyTypes = selectedBodyTypes,
+                    onToggleMethod = viewModel::toggleMethodFilter,
+                    onToggleBodyType = viewModel::toggleTypeFilter,
+                    onClear = {
+                        viewModel.clearMethodFilters()
+                        viewModel.clearTypeFilters()
+                    },
+                )
             }
             AxerHairline()
 
@@ -218,7 +224,7 @@ internal class RequestListScreen() {
                     )
 
                     is DataState.Success -> when {
-                        current.data.isEmpty() -> NoRequests()
+                        current.data.none { showMaps || it.source == null } -> NoRequests()
                         requests.isEmpty() -> AxerEmptyState(
                             icon = Icons.Outlined.FilterAltOff,
                             title = stringResource(Res.string.requests_no_matches_title),
@@ -269,6 +275,9 @@ internal class RequestListScreen() {
 
     @Composable
     private fun FilterTokens(
+        mapRequestsCount: Int,
+        showMaps: Boolean,
+        onToggleMaps: () -> Unit,
         methods: List<String>,
         selectedMethods: List<String>,
         bodyTypes: List<BodyType>,
@@ -285,6 +294,20 @@ internal class RequestListScreen() {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (mapRequestsCount > 0) {
+                item(key = "maps") {
+                    AxerFilterToken(
+                        text = stringResource(Res.string.requests_maps, mapRequestsCount),
+                        selected = showMaps,
+                        onToggle = onToggleMaps,
+                    )
+                }
+                if (methods.isNotEmpty() || bodyTypes.isNotEmpty()) {
+                    item(key = "mapsDivider") {
+                        AxerVerticalHairline(Modifier.height(16.dp))
+                    }
+                }
+            }
             items(methods, key = { "method:$it" }) { method ->
                 AxerFilterToken(
                     text = method,

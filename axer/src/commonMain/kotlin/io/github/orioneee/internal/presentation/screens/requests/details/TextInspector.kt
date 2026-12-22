@@ -67,6 +67,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.orioneee.internal.utils.copyText
+import io.github.orioneee.internal.utils.readableBody
 
 @Composable
 internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, jsonHint: Boolean = false) {
@@ -79,8 +80,13 @@ internal fun TextInspector(bytes: ByteArray?, error: String?, mime: String, json
     val document by key(bytes, error, raw, mime, jsonHint) {
         produceState<InspectorDocument?>(null) {
             value = withContext(Dispatchers.Default) {
-                val text = error ?: requireNotNull(bytes).decodeToString()
-                inspectText(text, raw || error != null, jsonHint || mime.contains("json"))
+                val readable = if (raw || error != null || bytes == null) null else readableBody(bytes, mime)
+                val text = error ?: readable?.text ?: requireNotNull(bytes).decodeToString()
+                inspectText(
+                    text,
+                    raw || error != null || readable?.isJson == false,
+                    jsonHint || mime.contains("json") || readable?.isJson == true,
+                )
             }
         }
     }

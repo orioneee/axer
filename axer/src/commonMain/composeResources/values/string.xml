@@ -151,6 +151,7 @@
     <string name="clear_requests">Clear requests</string>
     <string name="requests_empty_title">No requests yet</string>
     <string name="requests_empty_body">Requests show up here as soon as your app sends them. Make sure Axer is added to your HTTP client:</string>
+    <string name="requests_maps">Maps · %1$d</string>
     <string name="requests_no_matches_title">No matching requests</string>
     <string name="requests_no_matches_body">Nothing matches the current filter.</string>
     <string name="clear_filters">Clear filters</string>

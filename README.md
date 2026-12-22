@@ -60,14 +60,14 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 kotlin {
   sourceSets {
     commonMain.dependencies {
-      implementation("io.github.orioneee:axer:2.0.0-rc2") // axer-no-op for release
+      implementation("io.github.orioneee:axer:2.0.0-rc3") // axer-no-op for release
     }
   }
 }
 
 // Android without KMP
-debugImplementation("io.github.orioneee:axer:2.0.0-rc2")
-releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-rc2")
+debugImplementation("io.github.orioneee:axer:2.0.0-rc3")
+releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-rc3")
 ```
 
 ```kotlin
@@ -100,7 +100,7 @@ Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/
 
 iOS 15 or later; simulators need an Apple silicon Mac.
 
-**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-rc2`, product
+**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-rc3`, product
 `Axer`.
 
 ```swift
@@ -186,7 +186,7 @@ Sample: [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/sw
 
 ```yaml
 dependencies:
-  axer_flutter: ^2.0.0-rc2
+  axer_flutter: ^2.0.0-rc3
 ```
 
 ```dart
@@ -208,7 +208,7 @@ Sample: [`sample/flutterApp`](https://github.com/orioneee/Axer/tree/main/sample/
 
 ### HTTP
 
-Headers, formatted JSON, images, timing, search, filters and HAR export.
+Headers, formatted JSON, images, decoded JWTs, timing, search, filters and HAR export.
 
 <details>
 <summary><b>Redact, highlight and limit what is stored</b></summary>
@@ -249,6 +249,103 @@ AxerOkhttpInterceptor.Builder()
   .setRetentionTime(60 * 60)
   .setRetentionSize(10 * 1024 * 1024)
   .build()
+```
+
+</details>
+
+### Mapbox
+
+Requests of the Mapbox Maps SDK v11, on Android and iOS: styles, tiles, fonts. They are hidden by default: turn on `Maps` above the request list. Vector tiles and fonts are shown as JSON.
+
+```kotlin
+debugImplementation("io.github.orioneee:axer-mapbox:2.0.0-rc3")
+releaseImplementation("io.github.orioneee:axer-mapbox-no-op:2.0.0-rc3")
+```
+
+**Android**, before the first map is created:
+
+```kotlin
+AxerMapbox.install()
+
+// with your own interceptor, or another body limit (1 MB by default)
+AxerMapbox.install(interceptor = myInterceptor, maxBodySize = 5_000_000)
+```
+
+<details>
+<summary><b>iOS</b></summary>
+<br>
+
+Export the module from your framework:
+
+```kotlin
+iosMain.dependencies {
+  api("io.github.orioneee:axer-mapbox:2.0.0-rc3")
+}
+
+binaries.framework {
+  export("io.github.orioneee:axer-mapbox:2.0.0-rc3")
+}
+```
+
+Add this file to the app, with the name of your framework instead of `ComposeApp`:
+
+```swift
+import ComposeApp
+import MapboxCommon
+
+final class AxerMapboxInterceptor: HttpServiceInterceptorInterface {
+    private let recorder: AxerMapboxRecorder
+
+    init(maxBodySize: Int64 = 1_000_000) {
+        recorder = AxerMapboxRecorder(maxBodySize: maxBodySize)
+    }
+
+    static func install() {
+        HttpServiceFactory.setHttpServiceInterceptorForInterceptor(AxerMapboxInterceptor())
+    }
+
+    func onRequest(for request: HttpRequest, continuation: @escaping HttpServiceInterceptorRequestContinuation) {
+        recorder.onRequest(method: name(request.method), url: request.url, headers: request.headers, body: request.body)
+        continuation(HttpRequestOrResponse.fromHttpRequest(request))
+    }
+
+    func onResponse(for response: HttpResponse, continuation: @escaping HttpServiceInterceptorResponseContinuation) {
+        let method = name(response.request.method)
+        let url = response.request.url
+        switch response.result {
+        case .success(let data):
+            recorder.onResponse(method: method, url: url, status: data.code, headers: data.headers, body: data.data)
+        case .failure(let error):
+            recorder.onError(method: method, url: url, name: name(error.type), message: error.message)
+        }
+        continuation(response)
+    }
+
+    private func name(_ method: HttpMethod) -> String {
+        switch method {
+        case .head: return "HEAD"
+        case .post: return "POST"
+        default: return "GET"
+        }
+    }
+
+    private func name(_ error: HttpRequestErrorType) -> String {
+        switch error {
+        case .connectionError: return "CONNECTION_ERROR"
+        case .sslError: return "SSL_ERROR"
+        case .requestCancelled: return "REQUEST_CANCELLED"
+        case .requestTimedOut: return "REQUEST_TIMED_OUT"
+        case .rangeError: return "RANGE_ERROR"
+        default: return "OTHER_ERROR"
+        }
+    }
+}
+```
+
+Call it before the first map is created:
+
+```swift
+AxerMapboxInterceptor.install()
 ```
 
 </details>
@@ -344,8 +441,8 @@ Axer.registerDatabase(path)
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-sqldelight:2.0.0-rc2")
-releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0-rc2")
+debugImplementation("io.github.orioneee:axer-sqldelight:2.0.0-rc3")
+releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0-rc3")
 ```
 
 <table>
@@ -398,8 +495,8 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-datastore:2.0.0-rc2")
-releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-rc2")
+debugImplementation("io.github.orioneee:axer-datastore:2.0.0-rc3")
+releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-rc3")
 ```
 
 </details>

@@ -36,6 +36,7 @@ import io.github.orioneee.internal.remote.server.getDeviceData
 import io.github.orioneee.internal.room.AxerDatabase
 import io.github.orioneee.internal.storage.AxerSettings
 import io.github.orioneee.internal.utils.AxerLock
+import io.github.orioneee.internal.utils.readableBody
 import io.github.orioneee.internal.utils.CURL_BODY_FILE
 import io.github.orioneee.internal.utils.HarSource
 import io.github.orioneee.internal.utils.streamHarJson
@@ -45,6 +46,7 @@ import io.github.orioneee.internal.utils.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
@@ -120,6 +122,7 @@ internal class McpTools(
                 Param("method", "string", "Only this HTTP method, e.g. GET."),
                 Param("status", "string", "2xx, 3xx, 4xx, 5xx, error (4xx/5xx or network failure), failed (network failure only), pending, or an exact code."),
                 Param("host", "string", "Only hosts containing this text."),
+                Param("include_maps", "boolean", "Include requests of map SDKs (Mapbox), hidden by default."),
                 Param("limit", "integer", "Max rows, default 50, up to 500."),
                 Param("offset", "integer", "Rows to skip, for paging."),
             )) { listRequests(it) })
@@ -139,6 +142,7 @@ internal class McpTools(
             listOf(
                 Param("url_contains", "string", "Text the URL must contain."),
                 Param("method", "string", "HTTP method to match."),
+                Param("include_maps", "boolean", "Include requests of map SDKs (Mapbox), hidden by default."),
                 Param("timeout_seconds", "integer", "How long to wait, default 30, up to 300."),
             )) { waitForRequest(it) })
         add(Tool("get_websocket_messages", "Get WebSocket messages",
@@ -166,6 +170,7 @@ internal class McpTools(
             "Captured requests as a HAR 1.2 JSON document, sliced like bodies.",
             listOf(
                 Param("ids", "array", "Only these request ids. Default: all.", itemsType = "integer"),
+                Param("include_maps", "boolean", "Include requests of map SDKs (Mapbox), hidden by default."),
                 Param("max_chars", "integer", "Characters per call, default 20000."),
                 Param("offset", "integer", "Start at this character."),
                 Param("full", "boolean", "Return the whole document."),
@@ -652,7 +657,8 @@ internal class McpTools(
         if (status != null && status.lowercase() !in STATUS_GROUPS && status.toIntOrNull() == null) {
             throw ToolFailure("status must be 2xx, 3xx, 4xx, 5xx, error, failed, pending or a status code")
         }
-        val all = requests()
+        val stored = requests()
+        val all = if (args.bool("include_maps", false)) stored else stored.filter { it.source == null }
         val matched = all.filter { t ->
             (kind == "all" || (kind == "websocket") == t.isWebSocket) &&
                 (method == null || t.method.equals(method, ignoreCase = true)) &&
@@ -666,6 +672,7 @@ internal class McpTools(
             if (page.isNotEmpty()) append(", showing ${offset + 1}–${offset + page.size}")
             appendLine(". Columns: id, method, status, duration, time, URL.")
             page.forEach { appendLine(it.line()) }
+            if (all.size < stored.size) appendLine("[${stored.size - all.size} map requests hidden. Pass include_maps=true.]")
         }.trimEnd())
     }
 
@@ -771,8 +778,9 @@ internal class McpTools(
                 }
                 return
             }
-            var text = bytes.decodeToString()
-            val isJson = type == BodyType.JSON || contentType?.contains("json") == true
+            val readable = readableBody(bytes, contentType.orEmpty())
+            var text = readable?.text ?: bytes.decodeToString()
+            val isJson = type == BodyType.JSON || contentType?.contains("json") == true || readable?.isJson == true
             if (pretty && isJson) {
                 text = runCatching { PRETTY.encodeToString(JsonElement.serializer(), PRETTY.parseToJsonElement(text)) }
                     .getOrDefault(text)
@@ -832,7 +840,9 @@ internal class McpTools(
         val urlPart = args.string("url_contains")?.lowercase()
         val method = args.string("method")
         val timeout = args.int("timeout_seconds", 30, 1, 300)
+        val includeMaps = args.bool("include_maps", false)
         fun TransactionShort.matches() =
+            (includeMaps || source == null) &&
             (method == null || this.method.equals(method, ignoreCase = true)) &&
                 (urlPart == null || "$host$path".lowercase().contains(urlPart))
         val doneBefore = requests().filter { !it.isInProgress() }.map { it.id }.toSet()
@@ -936,7 +946,8 @@ internal class McpTools(
             nextHint = "export_har with offset=%d, or full=true for the rest",
         )
         val sources = if (ids == null) {
-            provider.getDataForExportAsHar()
+            val includeMaps = args.bool("include_maps", false)
+            provider.getDataForExportAsHar().filter { includeMaps || it.request.source == null }
         } else {
             flow<HarSource> {
                 for (id in ids.distinct()) {

@@ -1,4 +1,6 @@
+import com.codingfeline.buildkonfig.compiler.FieldSpec
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.multiplatform)
@@ -8,6 +10,8 @@ plugins {
 
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+
+    id("com.codingfeline.buildkonfig") version "0.24.1"
 
     // Only the ShadowJar task type is used; Shadow 9 refuses to be applied next to AGP.
     id("com.gradleup.shadow") version "9.6.1" apply false
@@ -37,6 +41,7 @@ kotlin {
         it.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
+            export(project(":axer-mapbox"))
         }
     }
 
@@ -108,6 +113,8 @@ kotlin {
                 implementation(libs.accompanist.permissions)
                 implementation(libs.koin.android)
                 implementation("com.github.chuckerteam.chucker:library:4.3.1")
+                implementation(project(":axer-mapbox"))
+                implementation(libs.mapbox.maps)
 
             }
         }
@@ -124,6 +131,7 @@ kotlin {
             dependsOn(commonMain.get())
             dependencies {
                 implementation(libs.ktor.client.darwin)
+                api(project(":axer-mapbox"))
                 implementation(libs.permissions)
                 implementation(libs.permissions.notifications)
                 implementation(libs.permissions.compose)
@@ -167,6 +175,19 @@ android {
     }
 }
 
+
+val mapboxToken = rootProject.file("local.properties").let { file ->
+    Properties().apply { if (file.exists()) file.inputStream().use(::load) }.getProperty("AxerToken").orEmpty()
+}
+
+buildkonfig {
+    packageName = "sample.app"
+    objectName = "SampleConfig"
+
+    defaultConfigs {
+        buildConfigField(FieldSpec.Type.STRING, "MAPBOX_TOKEN", mapboxToken)
+    }
+}
 
 compose.desktop {
     application {

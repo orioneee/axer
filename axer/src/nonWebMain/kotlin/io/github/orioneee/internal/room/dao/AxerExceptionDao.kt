@@ -44,7 +44,7 @@ internal interface AxerExceptionDao {
         
         NULL AS log_id, NULL AS log_tag, NULL AS log_message, NULL AS log_level, NULL AS log_time, NULL AS log_sessionIdentifier,
         sendTime AS eventTime
-    FROM Transactions WHERE sessionIdentifier = :sessionIdentifier AND sendTime <= :olderThan
+    FROM Transactions WHERE source IS NULL AND sessionIdentifier = :sessionIdentifier AND sendTime <= :olderThan
     
     UNION ALL
     

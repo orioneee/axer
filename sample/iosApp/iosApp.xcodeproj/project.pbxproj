@@ -8,11 +8,16 @@
 
 /* Begin PBXBuildFile section */
 		A93A953B29CC810C00F8E227 /* iosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A93A953A29CC810C00F8E227 /* iosApp.swift */; };
+		B10000000000000000000006 /* AxerMapboxInterceptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* AxerMapboxInterceptor.swift */; };
+		B10000000000000000000007 /* SampleMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* SampleMap.swift */; };
+		B10000000000000000000004 /* MapboxMaps in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000005 /* MapboxMaps */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A93A953729CC810C00F8E227 /* Multiplatform App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Multiplatform App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A93A953A29CC810C00F8E227 /* iosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iosApp.swift; sourceTree = "<group>"; };
+		B10000000000000000000001 /* AxerMapboxInterceptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AxerMapboxInterceptor.swift; sourceTree = "<group>"; };
+		B10000000000000000000002 /* SampleMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleMap.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -20,6 +25,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B10000000000000000000004 /* MapboxMaps in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -47,6 +53,8 @@
 			isa = PBXGroup;
 			children = (
 				A93A953A29CC810C00F8E227 /* iosApp.swift */,
+				B10000000000000000000001 /* AxerMapboxInterceptor.swift */,
+				B10000000000000000000002 /* SampleMap.swift */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -74,6 +82,9 @@
 			dependencies = (
 			);
 			name = iosApp;
+			packageProductDependencies = (
+				B10000000000000000000005 /* MapboxMaps */,
+			);
 			productName = iosApp;
 			productReference = A93A953729CC810C00F8E227 /* Multiplatform App.app */;
 			productType = "com.apple.product-type.application";
@@ -101,6 +112,9 @@
 				Base,
 			);
 			mainGroup = A93A952E29CC810C00F8E227;
+			packageReferences = (
+				B10000000000000000000003 /* XCRemoteSwiftPackageReference "mapbox-maps-ios" */,
+			);
 			productRefGroup = A93A953829CC810C00F8E227 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -136,6 +150,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				A93A953B29CC810C00F8E227 /* iosApp.swift in Sources */,
+				B10000000000000000000006 /* AxerMapboxInterceptor.swift in Sources */,
+				B10000000000000000000007 /* SampleMap.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -322,6 +338,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		B10000000000000000000003 /* XCRemoteSwiftPackageReference "mapbox-maps-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/mapbox/mapbox-maps-ios.git";
+			requirement = {
+				kind = exactVersion;
+				version = 11.37.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B10000000000000000000005 /* MapboxMaps */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000000000000000000003 /* XCRemoteSwiftPackageReference "mapbox-maps-ios" */;
+			productName = MapboxMaps;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A93A952F29CC810C00F8E227 /* Project object */;
 }

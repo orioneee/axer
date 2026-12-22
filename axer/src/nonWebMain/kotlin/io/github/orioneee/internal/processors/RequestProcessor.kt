@@ -50,6 +50,7 @@ internal object RequestProcessor {
 
     // Only touched on the serial dispatcher.
     private var lastRetentionRun = 0L
+    private var lastMapRetentionRun = 0L
 
     private val dao: RequestDao
         get() = IsolatedContext.koin.get()
@@ -76,11 +77,11 @@ internal object RequestProcessor {
     ): RecordHandle = scope.async {
         try {
             try {
-                applyRetentionIfDue(maxAgeSeconds, maxTotalSizeBytes)
+                applyRetentionIfDue(maxAgeSeconds, maxTotalSizeBytes, request.source != null)
             } catch (e: Exception) {
                 println("Axer: failed to delete old requests: $e")
             }
-            dao.upsert(request).also { notificationTrigger.trySend(Unit) }
+            dao.upsert(request).also { if (request.source == null) notificationTrigger.trySend(Unit) }
         } catch (e: Throwable) {
             println("Axer: failed to record request: $e")
             null
@@ -103,17 +104,18 @@ internal object RequestProcessor {
             val id = handle.await() ?: return@launch
             val withId = request.copy(id = id)
             dao.upsert(withId.copy(size = withId.byteSize(), isViewed = dao.isViewed(id) == true))
-            notificationTrigger.trySend(Unit)
+            if (request.source == null) notificationTrigger.trySend(Unit)
         }
     }
 
     @OptIn(ExperimentalTime::class)
-    private suspend fun applyRetentionIfDue(maxAgeSeconds: Long, maxTotalSizeBytes: Long) {
+    private suspend fun applyRetentionIfDue(maxAgeSeconds: Long, maxTotalSizeBytes: Long, isMap: Boolean) {
         val now = Clock.System.now().toEpochMilliseconds()
-        if (now - lastRetentionRun < RETENTION_INTERVAL_MS) return
-        lastRetentionRun = now
-        dao.deleteAllWhichOlderThan(maxAgeSeconds)
-        dao.trimToMaxSize(maxTotalSizeBytes)
+        if (now - (if (isMap) lastMapRetentionRun else lastRetentionRun) < RETENTION_INTERVAL_MS) return
+        if (isMap) lastMapRetentionRun = now else lastRetentionRun = now
+        dao.deleteAllWhichOlderThan(maxAgeSeconds, isMap)
+        dao.trimToMaxSize(maxTotalSizeBytes, isMap)
+        if (isMap) return
         dao.deleteOrphanWebSocketRows()
         dao.closeWebSocketsOfOtherSessions(SessionManager.sessionId)
     }

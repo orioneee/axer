@@ -9,6 +9,7 @@ import io.github.orioneee.internal.extentions.successData
 import io.github.orioneee.internal.presentation.screens.requests.mock.Mocking
 import io.github.orioneee.internal.presentation.screens.requests.mock.mocking
 import io.github.orioneee.internal.snackbarProcessor.SnackBarController
+import io.github.orioneee.internal.storage.AxerSettings
 import io.github.orioneee.internal.utils.DataExporter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -52,7 +54,18 @@ internal class RequestListViewModel(
     }
     val requestsState = _requestsState
 
-    val requests = requestsState.successData().filterNotNull()
+    private val storedRequests = requestsState.successData().filterNotNull()
+
+    val showMaps = AxerSettings.showMapRequests.asFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3.seconds), AxerSettings.showMapRequests.get())
+
+    val mapRequestsCount = storedRequests.map { all -> all.count { it.source != null } }
+
+    val requests = combine(storedRequests, showMaps) { all, showMaps ->
+        if (showMaps) all else all.filter { it.source == null }
+    }
+
+    fun toggleMaps() = AxerSettings.showMapRequests.set(!AxerSettings.showMapRequests.get())
 
     val mocking: StateFlow<Mocking?> =
         dataProvider.mocking().stateIn(viewModelScope, SharingStarted.WhileSubscribed(3.seconds), null)
@@ -187,7 +200,9 @@ internal class RequestListViewModel(
             try {
                 _isShowLoadingDialog.value = true
                 withContext(Dispatchers.IO) {
-                    DataExporter.exportHarStreaming(dataProvider.getDataForExportAsHar())
+                    DataExporter.exportHarStreaming(
+                        dataProvider.getDataForExportAsHar().filter { showMaps.value || it.request.source == null }
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
