@@ -60,14 +60,14 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 kotlin {
   sourceSets {
     commonMain.dependencies {
-      implementation("io.github.orioneee:axer:2.0.0-rc4") // axer-no-op for release
+      implementation("io.github.orioneee:axer:2.0.0") // axer-no-op for release
     }
   }
 }
 
 // Android without KMP
-debugImplementation("io.github.orioneee:axer:2.0.0-rc4")
-releaseImplementation("io.github.orioneee:axer-no-op:2.0.0-rc4")
+debugImplementation("io.github.orioneee:axer:2.0.0")
+releaseImplementation("io.github.orioneee:axer-no-op:2.0.0")
 ```
 
 ```kotlin
@@ -100,7 +100,7 @@ Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/
 
 iOS 15 or later; simulators need an Apple silicon Mac.
 
-**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0-rc4`, product
+**File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0`, product
 `Axer`.
 
 ```swift
@@ -186,7 +186,7 @@ Sample: [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/sw
 
 ```yaml
 dependencies:
-  axer_flutter: ^2.0.0-rc4
+  axer_flutter: ^2.0.0
 ```
 
 ```dart
@@ -258,8 +258,8 @@ AxerOkhttpInterceptor.Builder()
 Requests of the Mapbox Maps SDK v11, on Android and iOS: styles, tiles, fonts. They are hidden by default: turn on `Maps` above the request list. Vector tiles and fonts are shown as JSON.
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-mapbox:2.0.0-rc4")
-releaseImplementation("io.github.orioneee:axer-mapbox-no-op:2.0.0-rc4")
+debugImplementation("io.github.orioneee:axer-mapbox:2.0.0")
+releaseImplementation("io.github.orioneee:axer-mapbox-no-op:2.0.0")
 ```
 
 **Android**, before the first map is created:
@@ -279,11 +279,11 @@ Export the module from your framework:
 
 ```kotlin
 iosMain.dependencies {
-  api("io.github.orioneee:axer-mapbox:2.0.0-rc4")
+  api("io.github.orioneee:axer-mapbox:2.0.0")
 }
 
 binaries.framework {
-  export("io.github.orioneee:axer-mapbox:2.0.0-rc4")
+  export("io.github.orioneee:axer-mapbox:2.0.0")
 }
 ```
 
@@ -441,8 +441,8 @@ Axer.registerDatabase(path)
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-sqldelight:2.0.0-rc4")
-releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0-rc4")
+debugImplementation("io.github.orioneee:axer-sqldelight:2.0.0")
+releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0")
 ```
 
 <table>
@@ -495,8 +495,8 @@ Axer.registerKeyValueStore(object : AxerKeyValueStore {
 ```
 
 ```kotlin
-debugImplementation("io.github.orioneee:axer-datastore:2.0.0-rc4")
-releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0-rc4")
+debugImplementation("io.github.orioneee:axer-datastore:2.0.0")
+releaseImplementation("io.github.orioneee:axer-datastore-no-op:2.0.0")
 ```
 
 </details>

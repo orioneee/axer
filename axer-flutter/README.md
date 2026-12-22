@@ -11,7 +11,7 @@ Axer works in debug builds. In profile and release builds every call does nothin
 
 ```yaml
 dependencies:
-  axer_flutter: ^2.0.0-beta11
+  axer_flutter: ^2.0.0
 ```
 
 | | Needs |

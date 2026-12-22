@@ -10,7 +10,7 @@ let repository = sequence(first: URL(fileURLWithPath: Context.packageDirectory).
 let axerPackage = repository?.lastPathComponent ?? "Axer"
 let axer: Package.Dependency = repository.map { .package(path: $0.path) }
     // The version in pubspec.yaml.
-    ?? .package(url: "https://github.com/orioneee/Axer", exact: "2.0.0-beta11")
+    ?? .package(url: "https://github.com/orioneee/Axer", exact: "2.0.0")
 
 // AXER_NO_OP=1 flutter build ipa
 // Leaves Axer out of the app. A manifest can't tell a release build by itself.
