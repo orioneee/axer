@@ -112,7 +112,7 @@ kotlin {
 
                 implementation(libs.accompanist.permissions)
                 implementation(libs.koin.android)
-                implementation("com.github.chuckerteam.chucker:library:4.3.1")
+                implementation("com.github.chuckerteam.chucker:library:4.4.0")
                 implementation(project(":axer-mapbox"))
                 implementation(libs.mapbox.maps)
 
