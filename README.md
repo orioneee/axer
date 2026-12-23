@@ -33,7 +33,7 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
     <td align="center"><b>Databases</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_mobile.jpg" alt="Database table"></td>
     <td align="center"><b>Storage</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/storage_mobile.jpg" alt="Key-value stores"></td>
     <td align="center"><b>Mocks</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mocks_mobile.jpg" alt="Mocked and delayed requests"></td>
-    <td align="center"><b>Server &amp; MCP</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/server_info_mobile.jpg" alt="Server dialog"></td>
+    <td align="center"><b>Server &amp; MCP</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/server_info_mobile.jpg" alt="Remote debugging screen"></td>
   </tr>
 </table>
 
@@ -212,6 +212,8 @@ Sample: [`sample/flutterApp`](https://github.com/orioneee/Axer/tree/main/sample/
 
 Headers, formatted JSON, images, decoded JWTs, timing, search, filters and HAR export.
 
+<div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/jwt_mobile.jpg" width="25%" alt="Decoded JWT"></div>
+
 <details>
 <summary><b>Redact, highlight and limit what is stored</b></summary>
 <br>
@@ -258,6 +260,8 @@ AxerOkhttpInterceptor.Builder()
 ### Mapbox
 
 Requests of the Mapbox Maps SDK v11, on Android and iOS: styles, tiles, fonts. They are hidden by default: turn on `Maps` above the request list. Vector tiles and fonts are shown as JSON. View only: mock rules don't apply to these requests.
+
+<div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mapbox.png" width="85%" alt="Mapbox requests and a vector tile"></div>
 
 ```kotlin
 debugImplementation("io.github.orioneee:axer-mapbox:2.0.0")
@@ -382,9 +386,10 @@ From the UI, the remote debugger or MCP. Matched by method, URL (`api.example.co
 
 <table>
   <tr>
-    <td align="center" width="33%"><b>Fixed response</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_fixed_mobile.jpg" alt="Rule with a fixed response"></td>
-    <td align="center" width="33%"><b>Edit response</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_edit_mobile.jpg" alt="Rule that edits a response, with a preview"></td>
-    <td align="center" width="33%"><b>Edited request</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_details_mobile.jpg" alt="Details of a request changed by a rule"></td>
+    <td align="center" width="25%"><b>Fixed response</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_fixed_mobile.jpg" alt="Rule with a fixed response"></td>
+    <td align="center" width="25%"><b>Edit response</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_edit_mobile.jpg" alt="Rule that edits a response, with a preview"></td>
+    <td align="center" width="25%"><b>Redirect</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_redirect_mobile.jpg" alt="Rule that redirects to another host"></td>
+    <td align="center" width="25%"><b>Edited request</b><br><br><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/mock_details_mobile.jpg" alt="Details of a request changed by a rule"></td>
   </tr>
 </table>
 
@@ -453,6 +458,8 @@ releaseImplementation("io.github.orioneee:axer-sqldelight-no-op:2.0.0")
     <td width="50%"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_query.png" alt="SQL query"></td>
   </tr>
 </table>
+
+<div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/db_log.png" width="85%" alt="Query log grouped by transaction"></div>
 
 ### Key-value storage
 
