@@ -257,7 +257,7 @@ AxerOkhttpInterceptor.Builder()
 
 ### Mapbox
 
-Requests of the Mapbox Maps SDK v11, on Android and iOS: styles, tiles, fonts. They are hidden by default: turn on `Maps` above the request list. Vector tiles and fonts are shown as JSON.
+Requests of the Mapbox Maps SDK v11, on Android and iOS: styles, tiles, fonts. They are hidden by default: turn on `Maps` above the request list. Vector tiles and fonts are shown as JSON. View only: mock rules don't apply to these requests.
 
 ```kotlin
 debugImplementation("io.github.orioneee:axer-mapbox:{{AXER_VERSION}}")
