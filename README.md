@@ -635,4 +635,8 @@ Inspired by [Chucker](https://github.com/ChuckerTeam/chucker),
 [KtorMonitor](https://github.com/CosminMihuMDC/KtorMonitor/) and
 [LensLogger](https://github.com/farhazulMullick/Lens-Logger)
 
+Successor of [Jimmer](https://github.com/orioneee/Jimmer)
+
 </div>
+
+
