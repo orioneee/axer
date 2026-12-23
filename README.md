@@ -39,7 +39,7 @@ HTTP & WebSockets · Mocks · Crashes · Logs · Databases · Key-value storage
 
 ## 🧩 Platforms
 
-| | Kotlin Multiplatform<br><sub>Android · iOS · JVM</sub> | Swift<br><sub>iOS</sub> | Flutter<br><sub>Android · iOS</sub> |
+| | Kotlin Multiplatform<br><sub>Android · iOS · JVM</sub> | Swift (beta)<br><sub>iOS</sub> | Flutter (beta)<br><sub>Android · iOS</sub> |
 |---|---|---|---|
 | **HTTP** | Ktor; OkHttp on Android and JVM | `URLSession`, Alamofire | `http`, `dio`, anything on `dart:io` |
 | **WebSockets** | Ktor; OkHttp on Android and JVM | `URLSessionWebSocketTask` | `WebSocket` |
@@ -98,7 +98,7 @@ Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/
 
 ### 🍏 Native iOS (Swift)
 
-iOS 15 or later; simulators need an Apple silicon Mac.
+**Beta.** iOS 15 or later; simulators need an Apple silicon Mac.
 
 **File → Add Package Dependencies** → `https://github.com/orioneee/Axer`, **Exact Version** `2.0.0`, product
 `Axer`.
@@ -183,6 +183,8 @@ If the app already has a Kotlin Multiplatform framework, add Axer to it [with Gr
 Sample: [`sample/swiftApp`](https://github.com/orioneee/Axer/tree/main/sample/swiftApp)
 
 ### <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" alt="" height="20"> Flutter
+
+**Beta.**
 
 ```yaml
 dependencies:

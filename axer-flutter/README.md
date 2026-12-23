@@ -1,5 +1,7 @@
 # Axer for Flutter
 
+**Beta.**
+
 An on-device inspector for Flutter apps on Android and iOS: HTTP requests, WebSockets, errors, logs, databases and
 key-value storage. The same data is available from your computer, in the
 [remote debugger or a browser](https://github.com/orioneee/Axer#-remote-debugger-support), and to AI agents over

@@ -1,6 +1,6 @@
 ## 2.0.0
 
-First stable release.
+Flutter support is in beta.
 
 ### Before you update
 
