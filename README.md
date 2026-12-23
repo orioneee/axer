@@ -615,7 +615,7 @@ Requested when Axer opens; with `AxerUIEntryPoint().Screen()` by your app.
 | Napier                | 2.7.1                  |
 | kotlinx-coroutines    | 1.11.0      |
 | kotlinx-serialization | 1.13.0   |
-| kotlinx-datetime      | 0.8.0        |
+| kotlinx-datetime      | 0.9.0        |
 | Accompanist           | 0.37.3 |
 | Coil Compose          | 3.7.0            |
 | Navigation Compose    | 2.10.0      |
