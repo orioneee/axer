@@ -11,7 +11,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
 
-    id("com.codingfeline.buildkonfig") version "0.24.1"
+    id("com.codingfeline.buildkonfig") version "0.25.0"
 
     // Only the ShadowJar task type is used; Shadow 9 refuses to be applied next to AGP.
     id("com.gradleup.shadow") version "9.6.1" apply false
