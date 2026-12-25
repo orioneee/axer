@@ -96,7 +96,7 @@ Axer is a Kotlin Multiplatform debugging library that provides HTTP request moni
 
 ```bash
 # Android sample
-./gradlew :sample:composeApp:assembleDebug
+./gradlew :sample:sample-lib:assembleDebug
 
 # Desktop remote debugger
 ./gradlew :axer-remote-debugger:createDistributable
@@ -110,7 +110,7 @@ Axer provides convenient Gradle tasks for common development workflows. These ta
 
 - **Run the sample Compose app**:
   ```bash
-  ./gradlew :sample:composeApp:run
+  ./gradlew :sample:sample-lib:run
   ```
 
 - **Run the Axer Remote Debugger**:

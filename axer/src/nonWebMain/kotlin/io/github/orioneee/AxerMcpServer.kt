@@ -54,6 +54,7 @@ private val _mcpStatus = MutableStateFlow<AxerServerStatus>(AxerServerStatus.Sto
 internal val axerMcpStatus = _mcpStatus.asStateFlow()
 
 private var mcpJob: Job? = null
+private var isMcpAuto = false
 private val mcpLock = AxerLock()
 private var lastMcpJob: Job? = null
 
@@ -74,9 +75,15 @@ fun Axer.runMcpServerIfNotRunning(
     port: Int = AXER_MCP_PORT,
     readOnly: Boolean = false,
     sendInfoMessages: Boolean = true,
+) = startMcpServer(scope, port, readOnly, sendInfoMessages, isAuto = false)
+
+internal fun startMcpServer(
+    scope: CoroutineScope, port: Int, readOnly: Boolean, sendInfoMessages: Boolean, isAuto: Boolean,
 ) {
-    mcpLock.withLock {
-        if (mcpJob?.isActive == true) return
+    val replaced = mcpLock.withLock {
+        val running = mcpJob?.takeIf { it.isActive }
+        if (running != null && (isAuto || !isMcpAuto)) return
+        isMcpAuto = isAuto
         val previous = lastMcpJob
         val job = scope.launch(Dispatchers.IO) {
             previous?.join()
@@ -119,7 +126,8 @@ fun Axer.runMcpServerIfNotRunning(
                     }
                 }
             } catch (e: CancellationException) {
-                if (sendInfoMessages) {
+                val isReplaced = mcpLock.withLock { mcpJob != null && mcpJob !== owner }
+                if (sendInfoMessages && !isReplaced) {
                     withContext(NonCancellable) { runCatching { serverNotify(getString(Res.string.mcp_server_stopped)) } }
                 }
                 throw e
@@ -141,7 +149,9 @@ fun Axer.runMcpServerIfNotRunning(
                 }
             }
         }
+        running
     }
+    replaced?.cancel()
 }
 
 /** Stops the server started by [runMcpServerIfNotRunning]. */

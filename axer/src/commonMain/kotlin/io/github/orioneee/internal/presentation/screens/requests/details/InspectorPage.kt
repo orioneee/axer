@@ -197,6 +197,7 @@ private fun Details(
                 add("Host" to request.host)
                 add("Path" to request.path.substringBefore('?'))
                 add("Sent" to request.sendTime.formateAsDate())
+                request.origin?.let { add("Client" to it.toString()) }
             }
             if (!contentType.isNullOrBlank()) add("Content-Type" to contentType)
             if (!response) {

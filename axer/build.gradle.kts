@@ -153,6 +153,7 @@ kotlin {
                 implementation(libs.koin.android)
                 implementation(libs.androidx.startup.runtime)
                 implementation(libs.sqlite.framework)
+                compileOnly(libs.cronet.api)
 
 
             }

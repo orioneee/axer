@@ -94,6 +94,8 @@ internal object StorageMonitor {
         start()
     }
 
+    fun unregister(id: String) = registered.update { it - id }
+
     fun stores(): Flow<List<KeyValueStoreInfo>> = flow {
         start()
         // Also counts again: stores that are not watched don't report their changes.

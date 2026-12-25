@@ -30,6 +30,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,6 +43,8 @@ import io.github.orioneee.axer.generated.resources.body_type_image
 import io.github.orioneee.axer.generated.resources.body_type_json
 import io.github.orioneee.axer.generated.resources.body_type_text
 import io.github.orioneee.axer.generated.resources.mocks
+import io.github.orioneee.axer.generated.resources.modules
+import io.github.orioneee.axer.generated.resources.requests_modules
 import io.github.orioneee.axer.generated.resources.clear
 import io.github.orioneee.axer.generated.resources.clear_filters
 import io.github.orioneee.axer.generated.resources.clear_requests
@@ -103,6 +108,9 @@ internal class RequestListScreen() {
         val showMaps by viewModel.showMaps.collectAsStateWithLifecycle()
         val mapRequestsCount by viewModel.mapRequestsCount.collectAsStateWithLifecycle(0)
 
+        val modules by viewModel.modules.collectAsStateWithLifecycle(emptyList())
+        var isChoosingModules by remember { mutableStateOf(false) }
+
         val colors = AxerDesign.colors
         val isFiltered = selectedMethods.isNotEmpty() || selectedBodyTypes.isNotEmpty() ||
                 searchQuery.isNotBlank()
@@ -111,6 +119,16 @@ internal class RequestListScreen() {
             isShow = isShowLoadingDialog,
             onCancel = viewModel::cancelCurrentJob
         )
+
+        if (isChoosingModules) {
+            ModulesSheet(
+                modules = modules,
+                onToggle = viewModel::toggleModule,
+                onShowAll = { viewModel.showAllModules(modules) },
+                onShowApp = { viewModel.showAppModule(modules) },
+                onDismiss = { isChoosingModules = false },
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -184,8 +202,10 @@ internal class RequestListScreen() {
                         .padding(bottom = AxerSpace.s),
                 )
             }
-            if (methodFilters.isNotEmpty() || typeFilters.isNotEmpty() || mapRequestsCount > 0) {
+            if (methodFilters.isNotEmpty() || typeFilters.isNotEmpty() || mapRequestsCount > 0 || modules.isNotEmpty()) {
                 FilterTokens(
+                    modules = modules,
+                    onChooseModules = { isChoosingModules = true },
                     mapRequestsCount = mapRequestsCount,
                     showMaps = showMaps,
                     onToggleMaps = viewModel::toggleMaps,
@@ -231,10 +251,17 @@ internal class RequestListScreen() {
                             message = stringResource(Res.string.requests_no_matches_body),
                         ) {
                             Spacer(Modifier.height(AxerSpace.m))
-                            AxerTextButton(
-                                text = stringResource(Res.string.clear_filters),
-                                onClick = viewModel::clearFilters,
-                            )
+                            if (allRequests.isEmpty()) {
+                                AxerTextButton(
+                                    text = stringResource(Res.string.modules),
+                                    onClick = { isChoosingModules = true },
+                                )
+                            } else {
+                                AxerTextButton(
+                                    text = stringResource(Res.string.clear_filters),
+                                    onClick = viewModel::clearFilters,
+                                )
+                            }
                         }
 
                         else -> RequestList(
@@ -275,6 +302,8 @@ internal class RequestListScreen() {
 
     @Composable
     private fun FilterTokens(
+        modules: List<RequestModule>,
+        onChooseModules: () -> Unit,
         mapRequestsCount: Int,
         showMaps: Boolean,
         onToggleMaps: () -> Unit,
@@ -294,6 +323,20 @@ internal class RequestListScreen() {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (modules.isNotEmpty()) {
+                item(key = "modules") {
+                    AxerFilterToken(
+                        text = stringResource(Res.string.requests_modules, modules.count { it.isShown }, modules.size),
+                        selected = modules.any { it.isShown != it.isApp },
+                        onToggle = onChooseModules,
+                    )
+                }
+                if (mapRequestsCount > 0 || methods.isNotEmpty() || bodyTypes.isNotEmpty()) {
+                    item(key = "modulesDivider") {
+                        AxerVerticalHairline(Modifier.height(16.dp))
+                    }
+                }
+            }
             if (mapRequestsCount > 0) {
                 item(key = "maps") {
                     AxerFilterToken(

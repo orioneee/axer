@@ -1,6 +1,7 @@
 rootProject.name = "Axer"
 
 pluginManagement {
+    includeBuild("axer-gradle-plugin")
     repositories {
         google {
             content { 
@@ -43,6 +44,8 @@ include(":axer-sqldelight-no-op")
 include(":axer-mapbox")
 include(":axer-mapbox-no-op")
 include(":axer-ios")
-include(":sample:composeApp")
+include(":sample:sample-core")
+include(":sample:sample-lib")
+include(":sample:sample-plugin")
 include(":axer-remote-debugger")
 include(":axer-web")

@@ -1,6 +1,9 @@
 package io.github.orioneee
 
+import io.github.orioneee.internal.capture.ClientOriginKey
+import io.github.orioneee.internal.capture.networkConfig
 import io.github.orioneee.internal.domain.mock.MockMark
+import io.github.orioneee.internal.domain.requests.data.RequestOrigin
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BODY_SKIPPED
 import io.github.orioneee.internal.domain.requests.formatters.BODY_TOO_LARGE_PREFIX
@@ -20,6 +23,7 @@ import io.github.orioneee.internal.storage.AxerSettings
 import io.ktor.client.call.HttpClientCall
 import io.ktor.client.call.replaceResponse
 import io.ktor.client.plugins.api.ClientPlugin
+import io.ktor.client.plugins.api.ClientPluginBuilder
 import io.ktor.client.plugins.api.Send
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.isSaved
@@ -67,73 +71,77 @@ private val RecordingKey = AttributeKey<KtorRecording>("AxerRecording")
  * - every capture step is guarded, only exceptions from `proceed` reach the caller.
  */
 internal val AxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
-    createClientPlugin("Axer", ::AxerKtorPluginConfig) {
-        on(Send) { request ->
-            // Rules see the request itself: recording may be filtered out, or reduced to hide secrets.
-            val plan = planMock(request)
-            val recording = try {
-                startRecording(request, pluginConfig, plan?.mark)
-            } catch (e: Throwable) {
-                println("Axer: failed to capture request: $e")
-                null
-            }
-            if (recording == null && plan == null) return@on proceed(request)
-            if (recording != null) request.attributes.put(RecordingKey, recording)
+    createClientPlugin("Axer", ::AxerKtorPluginConfig) { recordCalls() }
 
-            val call = try {
-                if (plan == null) {
-                    proceed(request)
-                } else {
-                    plan.answer(
-                        client = this@createClientPlugin.client,
-                        request = request,
-                        onProblem = { recording?.run { transaction = transaction.withMockProblem(it) } },
-                        proceed = { proceed(request) },
-                    )
-                }
-            } catch (e: Throwable) {
-                if (recording != null) try {
-                    RequestProcessor.onFailed(
-                        handle = recording.handle,
-                        request = recording.transaction.updateToError(
-                            error = e.getSavableError(),
-                            time = Clock.System.now().toEpochMilliseconds()
-                        ),
-                        recording.requestHeld,
-                    )
-                } catch (_: Throwable) {
-                    recording.release()
-                }
-                throw e
-            }
+internal val AutoAxerPlugin: ClientPlugin<AxerKtorPluginConfig> =
+    createClientPlugin("Axer", { networkConfig }) { recordCalls() }
 
-            if (recording == null) return@on call
-            try {
-                captureResponse(recording, call, pluginConfig)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                println("Axer: failed to capture response: $e")
+private fun ClientPluginBuilder<AxerKtorPluginConfig>.recordCalls() {
+    on(Send) { request ->
+        // Rules see the request itself: recording may be filtered out, or reduced to hide secrets.
+        val plan = planMock(request)
+        val recording = try {
+            startRecording(request, pluginConfig, plan?.mark, client.attributes.getOrNull(ClientOriginKey)?.value)
+        } catch (e: Throwable) {
+            println("Axer: failed to capture request: $e")
+            null
+        }
+        if (recording == null && plan == null) return@on proceed(request)
+        if (recording != null) request.attributes.put(RecordingKey, recording)
+
+        val call = try {
+            if (plan == null) {
+                proceed(request)
+            } else {
+                plan.answer(
+                    client = this@recordCalls.client,
+                    request = request,
+                    onProblem = { recording?.run { transaction = transaction.withMockProblem(it) } },
+                    proceed = { proceed(request) },
+                )
+            }
+        } catch (e: Throwable) {
+            if (recording != null) try {
+                RequestProcessor.onFailed(
+                    handle = recording.handle,
+                    request = recording.transaction.updateToError(
+                        error = e.getSavableError(),
+                        time = Clock.System.now().toEpochMilliseconds()
+                    ),
+                    recording.requestHeld,
+                )
+            } catch (_: Throwable) {
                 recording.release()
-                call
             }
+            throw e
         }
 
-        // The WebSockets plugin turns a handshake into a session in Transform; wrap that
-        // session so its frames get recorded against the handshake's request.
-        val maxMessageSize = pluginConfig.maxBodySize
-        client.responsePipeline.intercept(HttpResponsePipeline.After) { container ->
-            val session = container.response as? DefaultClientWebSocketSession ?: return@intercept
-            val recording = context.request.attributes.getOrNull(RecordingKey) ?: return@intercept
-            val recorded = try {
-                session.recordedBy(WebSocketProcessor.start(recording.handle, maxMessageSize))
-            } catch (e: Throwable) {
-                println("Axer: failed to capture WebSocket: $e")
-                return@intercept
-            }
-            proceedWith(HttpResponseContainer(container.expectedType, recorded))
+        if (recording == null) return@on call
+        try {
+            captureResponse(recording, call, pluginConfig)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            println("Axer: failed to capture response: $e")
+            recording.release()
+            call
         }
     }
+
+    // The WebSockets plugin turns a handshake into a session in Transform; wrap that
+    // session so its frames get recorded against the handshake's request.
+    client.responsePipeline.intercept(HttpResponsePipeline.After) { container ->
+        val session = container.response as? DefaultClientWebSocketSession ?: return@intercept
+        val recording = context.request.attributes.getOrNull(RecordingKey) ?: return@intercept
+        val recorded = try {
+            session.recordedBy(WebSocketProcessor.start(recording.handle, this@recordCalls.pluginConfig.maxBodySize))
+        } catch (e: Throwable) {
+            println("Axer: failed to capture WebSocket: $e")
+            return@intercept
+        }
+        proceedWith(HttpResponseContainer(container.expectedType, recorded))
+    }
+}
 
 private fun planMock(builder: HttpRequestBuilder): MockPlan? {
     // An address that can't be built is for the client to report.
@@ -149,11 +157,12 @@ private fun startRecording(
     builder: HttpRequestBuilder,
     config: AxerKtorPluginConfig,
     mock: MockMark?,
+    origin: RequestOrigin?,
 ): KtorRecording? {
     if (!AxerSettings.enableRequestMonitor.get()) return null
     val held = HeldBody()
     return try {
-        startRecording(builder, config, mock, held).also { if (it == null) held.release() }
+        startRecording(builder, config, mock, origin, held).also { if (it == null) held.release() }
     } catch (e: Throwable) {
         held.release()
         throw e
@@ -165,6 +174,7 @@ private fun startRecording(
     builder: HttpRequestBuilder,
     config: AxerKtorPluginConfig,
     mock: MockMark?,
+    origin: RequestOrigin?,
     held: HeldBody,
 ): KtorRecording? {
     val url = builder.url.build()
@@ -188,6 +198,7 @@ private fun startRecording(
         requestBody = captureRequestBody(content, config.maxBodySize, held),
         sessionIdentifier = SessionManager.sessionId,
         mock = mock,
+        origin = origin,
     )
     val request = state.asRequest()
     if (!config.requestFilter.invoke(request)) return null

@@ -12,4 +12,6 @@ class AxerConfig {
     var isSendNotification: Boolean = true
     var appName: String? = null
     var accessToken: String? = null
+
+    fun network(block: AxerKtorPluginConfig.() -> Unit) = Unit
 }

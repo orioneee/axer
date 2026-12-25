@@ -97,6 +97,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 internal var serverJob: Job? = null
+private var isServerAuto = false
 
 internal expect fun serverNotify(
     message: String,
@@ -173,9 +174,15 @@ fun Axer.runServerIfNotRunning(
     port: Int = AXER_SERVER_PORT,
     readOnly: Boolean = false,
     sendInfoMessages: Boolean = true
+) = startServer(scope, port, readOnly, sendInfoMessages, isAuto = false)
+
+internal fun startServer(
+    scope: CoroutineScope, port: Int, readOnly: Boolean, sendInfoMessages: Boolean, isAuto: Boolean,
 ) {
-    serverLock.withLock {
-        if (serverJob?.isActive == true) return
+    val replaced = serverLock.withLock {
+        val running = serverJob?.takeIf { it.isActive }
+        if (running != null && (isAuto || !isServerAuto)) return
+        isServerAuto = isAuto
         val previous = lastServerJob
         val job = scope.launch(Dispatchers.IO) {
             previous?.join()
@@ -231,7 +238,9 @@ fun Axer.runServerIfNotRunning(
                 }
             }
         }
+        running
     }
+    replaced?.cancel()
 }
 
 fun Axer.stopServerIfRunning(

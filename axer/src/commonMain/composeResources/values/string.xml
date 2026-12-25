@@ -152,6 +152,10 @@
     <string name="requests_empty_title">No requests yet</string>
     <string name="requests_empty_body">Requests show up here as soon as your app sends them. Make sure Axer is added to your HTTP client:</string>
     <string name="requests_maps">Maps · %1$d</string>
+    <string name="requests_modules">Modules · %1$d/%2$d</string>
+    <string name="modules">Modules</string>
+    <string name="modules_all">All</string>
+    <string name="modules_app_only">App only</string>
     <string name="requests_no_matches_title">No matching requests</string>
     <string name="requests_no_matches_body">Nothing matches the current filter.</string>
     <string name="clear_filters">Clear filters</string>

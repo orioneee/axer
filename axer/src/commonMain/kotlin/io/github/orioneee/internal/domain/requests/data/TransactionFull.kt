@@ -53,6 +53,9 @@ data class TransactionFull(
     val mock: MockMark? = null,
 
     val source: String? = null,
+
+    @Embedded("origin_")
+    val origin: RequestOrigin? = null,
 ) : Transaction {
 
     @get:Ignore
@@ -88,7 +91,8 @@ data class TransactionFull(
                 size == other.size &&
                 sessionIdentifier == other.sessionIdentifier &&
                 mock == other.mock &&
-                source == other.source
+                source == other.source &&
+                origin == other.origin
     }
 
     override fun hashCode(): Int {
@@ -113,6 +117,7 @@ data class TransactionFull(
         result = 31 * result + sessionIdentifier.hashCode()
         result = 31 * result + (mock?.hashCode() ?: 0)
         result = 31 * result + (source?.hashCode() ?: 0)
+        result = 31 * result + (origin?.hashCode() ?: 0)
         return result
     }
 

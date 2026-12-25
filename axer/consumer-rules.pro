@@ -1,1 +1,2 @@
 -dontwarn java.lang.management.**
+-dontwarn org.chromium.net.**

@@ -94,7 +94,7 @@ val client = OkHttpClient.Builder()
 
 <div align="center"><img src="https://github.com/orioneee/Axer/raw/main/sample/screenshots/fab_mobile.jpg" width="25%" alt="Floating button in the sample app"></div>
 
-Sample: [`sample/composeApp`](https://github.com/orioneee/Axer/tree/main/sample/composeApp)
+Sample: [`sample/sample-lib`](https://github.com/orioneee/Axer/tree/main/sample/sample-lib)
 
 ### 🍏 Native iOS (Swift)
 

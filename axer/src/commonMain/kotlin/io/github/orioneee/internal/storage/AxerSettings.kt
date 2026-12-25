@@ -24,9 +24,11 @@ object AxerSettings {
     internal val isRecordingLogs = BooleanSettingItem(settings, "isRecordingLogs")
     internal val isSendNotification = BooleanSettingItem(settings, "isSendNotification", true)
     internal val showMapRequests = BooleanSettingItem(settings, "showMapRequests", false)
+    internal val toggledModules = StringSettingItem(settings, "toggledModules")
 
     /** Empty: the servers let anyone in. */
     internal val accessToken = StringSettingItem(settings, "accessToken")
+    internal val pluginAccessToken = StringSettingItem(settings, "pluginAccessToken")
 
     val theme: SettingItem<Theme> = EnumSettingsItem(
         settings,

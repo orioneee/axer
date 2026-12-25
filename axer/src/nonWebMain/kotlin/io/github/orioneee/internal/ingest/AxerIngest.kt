@@ -2,6 +2,9 @@ package io.github.orioneee.internal.ingest
 
 import io.github.aakira.napier.LogLevel
 import io.github.orioneee.Axer
+import io.github.orioneee.AxerKtorPluginConfig
+import io.github.orioneee.AxerKeyValueStore
+import io.github.orioneee.internal.domain.requests.data.RequestOrigin
 import io.github.orioneee.internal.domain.requests.data.SavableErrorFull
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BODY_SKIPPED
@@ -19,6 +22,8 @@ import io.github.orioneee.internal.processors.SessionManager
 import io.github.orioneee.internal.processors.WebSocketProcessor
 import io.github.orioneee.internal.room.HostDatabases
 import io.github.orioneee.internal.storage.AxerSettings
+import io.github.orioneee.internal.storage.kv.CustomKeyValueSource
+import io.github.orioneee.internal.storage.kv.StorageMonitor
 import io.github.orioneee.registerKeyValueStore
 import io.github.orioneee.runMcpServerIfNotRunning
 import io.github.orioneee.runServerIfNotRunning
@@ -88,7 +93,11 @@ object AxerIngest {
         body: IngestedBody,
         maxBodySize: Long,
         mock: IngestedMock? = null,
-    ): IngestedRequest? = start(method, url, headers, body, maxBodySize, mock, null, RETENTION_SIZE_BYTES)
+        origin: RequestOrigin? = null,
+        config: AxerKtorPluginConfig? = null,
+    ): IngestedRequest? = start(
+        method, url, headers, body, maxBodySize, mock, null, config?.retentionSizeInBytes ?: RETENTION_SIZE_BYTES, origin, config,
+    )
 
     fun startMapRequest(
         source: String,
@@ -108,12 +117,14 @@ object AxerIngest {
         mock: IngestedMock?,
         source: String?,
         retentionSize: Long,
+        origin: RequestOrigin? = null,
+        config: AxerKtorPluginConfig? = null,
     ): IngestedRequest? {
         if (!isRecordingRequests) return null
         val requestHeld = HeldBody()
         return try {
             val parsed = Url(url)
-            val transaction = TransactionFull(
+            var transaction = TransactionFull(
                 sendTime = now(),
                 method = method,
                 host = parsed.hostAndPort(),
@@ -124,9 +135,28 @@ object AxerIngest {
                 sessionIdentifier = SessionManager.sessionId,
                 mock = mock?.plan?.mark,
                 source = source,
+                origin = origin,
             )
-            val handle = RequestProcessor.onSend(transaction, 12.hours.inWholeSeconds, retentionSize)
-            IngestedRequest(transaction, handle, maxBodySize, requestHeld)
+            if (config != null) {
+                val request = transaction.asRequest()
+                if (!config.requestFilter(request)) {
+                    requestHeld.release()
+                    return null
+                }
+                val reduced = config.requestReducer(request)
+                transaction = transaction.copy(
+                    importantInRequest = config.requestImportantSelector(reduced),
+                    requestHeaders = reduced.headers,
+                    requestBody = reduced.body,
+                    method = reduced.method,
+                    host = reduced.host,
+                    path = reduced.path,
+                    sendTime = reduced.sendTime,
+                )
+            }
+            val retentionPeriod = config?.retentionPeriodInSeconds ?: 12.hours.inWholeSeconds
+            val handle = RequestProcessor.onSend(transaction, retentionPeriod, retentionSize)
+            IngestedRequest(transaction, handle, maxBodySize, requestHeld, config)
         } catch (e: Throwable) {
             requestHeld.release()
             println("Axer: failed to capture request: $e")
@@ -168,6 +198,8 @@ object AxerIngest {
     fun registerStore(name: String, group: String, isEditable: Boolean, writer: IngestedStoreWriter): IngestedStore =
         IngestedStore(name, group, isEditable, writer).also { Axer.registerKeyValueStore(it) }
 
+    fun removeStore(store: AxerKeyValueStore) = StorageMonitor.unregister(CustomKeyValueSource(store).id)
+
     fun startServer(port: Int, readOnly: Boolean) = Axer.runServerIfNotRunning(scope, port, readOnly)
     fun stopServer() = Axer.stopServerIfRunning()
     fun startMcpServer(port: Int, readOnly: Boolean) = Axer.runMcpServerIfNotRunning(scope, port, readOnly)
@@ -179,6 +211,7 @@ class IngestedRequest internal constructor(
     private val handle: RecordHandle,
     private val maxBodySize: Long,
     private val requestHeld: HeldBody,
+    private val config: AxerKtorPluginConfig? = null,
 ) {
     /** The planned mock could not be applied. Call before [finish]. */
     fun onMockProblem(problem: String) {
@@ -187,7 +220,23 @@ class IngestedRequest internal constructor(
 
     fun finish(status: Int, headers: Map<String, String>, body: IngestedBody, contentType: String?) {
         val responseHeld = HeldBody()
-        val finished = finished(status, headers, body, contentType, responseHeld)
+        var finished = finished(status, headers, body, contentType, responseHeld)
+        if (config != null) {
+            val response = finished.asResponse()
+            if (!config.responseFilter(response)) {
+                RequestProcessor.discard(handle, requestHeld, responseHeld)
+                return
+            }
+            val reduced = config.responseReducer(response)
+            finished = finished.copy(
+                importantInResponse = config.responseImportantSelector(reduced),
+                responseHeaders = reduced.headers,
+                responseBody = reduced.body,
+                responseStatus = reduced.status,
+                responseTime = reduced.time,
+                responseDefaultType = reduced.bodyType,
+            )
+        }
         RequestProcessor.onFinished(handle, finished, requestHeld, responseHeld)
     }
 

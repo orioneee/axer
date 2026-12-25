@@ -1,5 +1,7 @@
 package io.github.orioneee
 
+import io.github.orioneee.internal.capture.networkConfig
+
 class AxerConfig {
     var enableRequestMonitor: Boolean = false
     var enableExceptionMonitor: Boolean = false
@@ -29,4 +31,6 @@ class AxerConfig {
      * dialog of Axer's UI. Use letters, digits and `-._~+/=`.
      */
     var accessToken: String? = null
+
+    fun network(block: AxerKtorPluginConfig.() -> Unit) = networkConfig.block()
 }

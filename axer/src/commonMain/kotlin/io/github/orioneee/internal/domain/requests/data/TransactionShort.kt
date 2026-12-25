@@ -34,6 +34,8 @@ data class TransactionShort(
     @Embedded("mock_")
     val mock: MockMark? = null,
     val source: String? = null,
+    @Embedded("origin_")
+    val origin: RequestOrigin? = null,
 ) : Transaction {
     @get:Ignore
     val isWebSocket: Boolean

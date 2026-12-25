@@ -169,7 +169,7 @@ internal fun RequestRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(MethodColumn))
                 Text(
-                    text = request.host,
+                    text = listOfNotNull(request.host, (request as? TransactionShort)?.libraryName()).joinToString(" · "),
                     style = type.meta,
                     color = colors.inkMuted,
                     maxLines = 1,
@@ -194,6 +194,9 @@ internal fun RequestRow(
         }
     }
 }
+
+private fun TransactionShort.libraryName(): String? =
+    origin?.takeIf { !it.isApp }?.module?.let { if (it.startsWith(':')) it else it.substringAfterLast(':') }
 
 @Composable
 private fun StatusCode(request: Transaction) {

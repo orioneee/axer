@@ -1,5 +1,6 @@
 package io.github.orioneee
 
+import io.github.orioneee.internal.capture.ClientOrigin
 import io.github.orioneee.internal.domain.mock.MockMark
 import io.github.orioneee.internal.domain.requests.data.TransactionFull
 import io.github.orioneee.internal.domain.requests.formatters.BODY_SKIPPED
@@ -30,32 +31,11 @@ import okio.Sink
 import okio.Source
 import okio.Timeout
 import okio.buffer
-import kotlin.time.Duration.Companion.hours
 import java.util.concurrent.TimeUnit
 
-class AxerOkhttpInterceptor private constructor(
-    private val requestImportantSelector: (Request) -> List<String>,
-    private val responseImportantSelector: (io.github.orioneee.Response) -> List<String>,
-    private val requestFilter: (Request) -> Boolean,
-    private val responseFilter: (io.github.orioneee.Response) -> Boolean,
-    private val requestReducer: (Request) -> Request = { request -> request },
-    private val responseReducer: (io.github.orioneee.Response) -> io.github.orioneee.Response,
-    private val requestMaxAgeInSeconds: Long,
-    private val retentionSizeInBytes: Long,
-    private val maxBodySize: Long = 5_000_000 // ~5 MB
-) : Interceptor {
+class AxerOkhttpInterceptor internal constructor(private val config: AxerKtorPluginConfig) : Interceptor {
 
-    constructor() : this(
-        requestImportantSelector = { emptyList() },
-        responseImportantSelector = { emptyList() },
-        requestFilter = { true },
-        responseFilter = { true },
-        requestReducer = { it },
-        responseReducer = { it },
-        requestMaxAgeInSeconds = 12.hours.inWholeSeconds, // 12 hour
-        retentionSizeInBytes = 1024 * 1024 * 100, // 100 MB
-        maxBodySize = 5_000_000 // ~5 MB
-    )
+    constructor() : this(AxerKtorPluginConfig())
 
     class Builder() {
         private var requestImportantSelector: (Request) -> List<String> = { emptyList() }
@@ -112,17 +92,17 @@ class AxerOkhttpInterceptor private constructor(
             this.retentionSizeInBytes = sizeInBytes
         }
 
-        fun build() = AxerOkhttpInterceptor(
-            requestImportantSelector = requestImportantSelector,
-            responseImportantSelector = responseImportantSelector,
-            requestFilter = requestFilter,
-            responseFilter = responseFilter,
-            requestReducer = requestReducer,
-            responseReducer = responseReducer,
-            requestMaxAgeInSeconds = requestMaxAgeInSeconds,
-            retentionSizeInBytes = retentionSizeInBytes,
-            maxBodySize = maxBodySize,
-        )
+        fun build() = AxerOkhttpInterceptor(AxerKtorPluginConfig().also {
+            it.requestImportantSelector = requestImportantSelector
+            it.responseImportantSelector = responseImportantSelector
+            it.requestFilter = requestFilter
+            it.responseFilter = responseFilter
+            it.requestReducer = requestReducer
+            it.responseReducer = responseReducer
+            it.retentionPeriodInSeconds = requestMaxAgeInSeconds
+            it.retentionSizeInBytes = retentionSizeInBytes
+            it.maxBodySize = maxBodySize
+        })
     }
 
     private class Recording(
@@ -185,8 +165,8 @@ class AxerOkhttpInterceptor private constructor(
     private fun planMock(request: okhttp3.Request): MockPlan? {
         if (request.header("Upgrade").equals("websocket", ignoreCase = true)) return null
         return Mocks.plan(request.method, request.url.scheme, request.url.hostAndPort(), request.url.pathAndQuery()) {
-            request.body?.takeIf { !it.isOneShot() && !it.isDuplex() && it.contentLength() <= maxBodySize }
-                ?.let(::copyOf)?.takeIf { it.total <= maxBodySize }?.captured?.readByteArray()
+            request.body?.takeIf { !it.isOneShot() && !it.isDuplex() && it.contentLength() <= config.maxBodySize }
+                ?.let(::copyOf)?.takeIf { it.total <= config.maxBodySize }?.captured?.readByteArray()
         }
     }
 
@@ -227,15 +207,16 @@ class AxerOkhttpInterceptor private constructor(
             requestBody = captureRequestBody(request.body, held),
             sessionIdentifier = SessionManager.sessionId,
             mock = mock,
+            origin = request.tag(ClientOrigin::class.java)?.value,
         )
 
         val requestModel = transaction.asRequest()
-        if (!requestFilter(requestModel)) return null
+        if (!config.requestFilter(requestModel)) return null
         // Selectors see the reduced request, so a reducer that masks a token
         // also keeps it out of "important" values.
-        val reducedRequest = requestReducer(requestModel)
+        val reducedRequest = config.requestReducer(requestModel)
         transaction = transaction.copy(
-            importantInRequest = requestImportantSelector(reducedRequest),
+            importantInRequest = config.requestImportantSelector(reducedRequest),
             requestHeaders = reducedRequest.headers,
             requestBody = reducedRequest.body,
             method = reducedRequest.method,
@@ -243,8 +224,8 @@ class AxerOkhttpInterceptor private constructor(
             path = reducedRequest.path,
             sendTime = reducedRequest.sendTime
         )
-        val handle = RequestProcessor.onSend(transaction, requestMaxAgeInSeconds, retentionSizeInBytes)
-        webSocket?.onHandshakeRecorded(handle, maxBodySize)
+        val handle = RequestProcessor.onSend(transaction, config.retentionPeriodInSeconds, config.retentionSizeInBytes)
+        webSocket?.onHandshakeRecorded(handle, config.maxBodySize)
         return Recording(transaction, handle, request.headers.names().mapTo(HashSet()) { it.lowercase() }, held)
     }
 
@@ -254,19 +235,19 @@ class AxerOkhttpInterceptor private constructor(
         if (body.isOneShot()) return "(one-shot request body is not captured)".encodeToByteArray()
         if (body.isDuplex()) return "(duplex request body is not captured)".encodeToByteArray()
         val length = body.contentLength()
-        if (length > maxBodySize) return tooLarge(length)
+        if (length > config.maxBodySize) return tooLarge(length)
         if (!held.fits(length)) return BODY_SKIPPED.encodeToByteArray()
 
         val sink = copyOf(body)
         return when {
-            sink.total > maxBodySize -> tooLarge(sink.total)
+            sink.total > config.maxBodySize -> tooLarge(sink.total)
             !held.fits(sink.total) -> BODY_SKIPPED.encodeToByteArray()
             else -> sink.captured.readByteArray()
         }
     }
 
     private fun copyOf(body: RequestBody): CappingSink =
-        CappingSink(maxBodySize).also { sink -> sink.buffer().use { body.writeTo(it) } }
+        CappingSink(config.maxBodySize).also { sink -> sink.buffer().use { body.writeTo(it) } }
 
     private fun captureResponse(recording: Recording, response: Response, responseTime: Long): Response {
         val headers = response.headers.toCaptured()
@@ -280,11 +261,11 @@ class AxerOkhttpInterceptor private constructor(
         fun finish(bytes: ByteArray?, totalBytes: Long, failure: Throwable? = null) {
             try {
                 val stored = when {
-                    totalBytes > maxBodySize -> tooLarge(totalBytes)
+                    totalBytes > config.maxBodySize -> tooLarge(totalBytes)
                     else -> bytes ?: BODY_SKIPPED.encodeToByteArray()
                 }
                 val type = when {
-                    totalBytes > maxBodySize || bytes == null -> BodyType.RAW_TEXT
+                    totalBytes > config.maxBodySize || bytes == null -> BodyType.RAW_TEXT
                     bytes.isValidImage() -> BodyType.IMAGE
                     else -> contentType.toBodyType()
                 }
@@ -303,14 +284,14 @@ class AxerOkhttpInterceptor private constructor(
             finish(ByteArray(0), 0)
             return response
         }
-        if (contentLength > maxBodySize) {
+        if (contentLength > config.maxBodySize) {
             finish(ByteArray(0), contentLength)
             return response
         }
 
         // Tee the body as the app reads it: no extra buffering, streaming
         // (SSE, @Streaming downloads) keeps working, recorded on EOF/close.
-        val tee = TeeSource(body.source(), maxBodySize, contentLength, held, ::finish)
+        val tee = TeeSource(body.source(), config.maxBodySize, contentLength, held, ::finish)
         return response.newBuilder()
             .body(TeeResponseBody(contentType, contentLength, tee))
             .build()
@@ -336,15 +317,15 @@ class AxerOkhttpInterceptor private constructor(
             bodyType = bodyType,
         )
         val responseModel = finished.asResponse()
-        if (!responseFilter(responseModel)) {
+        if (!config.responseFilter(responseModel)) {
             RequestProcessor.discard(recording.handle, recording.requestHeld, held)
             return
         }
-        val reducedResponse = responseReducer(responseModel)
+        val reducedResponse = config.responseReducer(responseModel)
         RequestProcessor.onFinished(
             recording.handle,
             finished.copy(
-                importantInResponse = responseImportantSelector(reducedResponse),
+                importantInResponse = config.responseImportantSelector(reducedResponse),
                 responseHeaders = reducedResponse.headers,
                 responseBody = reducedResponse.body,
                 responseStatus = reducedResponse.status,
@@ -365,11 +346,11 @@ class AxerOkhttpInterceptor private constructor(
         val sent = response.networkResponse?.request?.headers?.toCaptured() ?: return emptyMap()
         val added = sent.filterKeys { it.lowercase() !in recording.appHeaderNames }
         if (added.isEmpty()) return emptyMap()
-        return runCatching { requestReducer(recording.transaction.asRequest().copy(headers = added)).headers }
+        return runCatching { config.requestReducer(recording.transaction.asRequest().copy(headers = added)).headers }
             .getOrDefault(emptyMap())
     }
 
-    private fun tooLarge(size: Long): ByteArray = tooLarge(maxBodySize, size)
+    private fun tooLarge(size: Long): ByteArray = tooLarge(config.maxBodySize, size)
 }
 
 private fun HttpUrl.hostAndPort() = if (port != HttpUrl.defaultPort(scheme)) "$host:$port" else host

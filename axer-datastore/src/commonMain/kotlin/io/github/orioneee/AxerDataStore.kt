@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import io.github.orioneee.internal.capture.AxerDataStoreCapture
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -22,8 +23,12 @@ import kotlinx.coroutines.flow.map
  * Pass the same instance the app uses: DataStore allows one instance per file.
  */
 fun Axer.registerDataStore(name: String, dataStore: DataStore<Preferences>) {
-    registerKeyValueStore(PreferencesDataStoreStore(name, dataStore))
+    AxerDataStoreCapture.onManual(dataStore)
+    registerKeyValueStore(preferencesStore(name, dataStore))
 }
+
+internal fun preferencesStore(name: String, dataStore: DataStore<Preferences>): AxerKeyValueStore =
+    PreferencesDataStoreStore(name, dataStore)
 
 private class PreferencesDataStoreStore(
     override val name: String,

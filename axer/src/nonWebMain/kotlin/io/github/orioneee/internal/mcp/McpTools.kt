@@ -797,6 +797,7 @@ internal class McpTools(
             append("   Sent: ${t.sendTime.formateAsDate()}")
             if (t.size > 0) append("   Size: ${t.size} bytes")
             appendLine()
+            t.origin?.let { appendLine("Client: $it") }
             t.mock?.let { appendLine("Mock: ${it.describe()}") }
             if (e != null) {
                 appendLine("Error: ${e.name}: ${e.message}")

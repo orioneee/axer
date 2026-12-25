@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.orioneee.internal.AxerDataProvider
 import io.github.orioneee.internal.domain.other.DataState
+import io.github.orioneee.internal.domain.requests.data.RequestOrigin
 import io.github.orioneee.internal.domain.requests.formatters.BodyType
 import io.github.orioneee.internal.extentions.successData
 import io.github.orioneee.internal.presentation.screens.requests.mock.Mocking
@@ -61,9 +62,43 @@ internal class RequestListViewModel(
 
     val mapRequestsCount = storedRequests.map { all -> all.count { it.source != null } }
 
-    val requests = combine(storedRequests, showMaps) { all, showMaps ->
-        if (showMaps) all else all.filter { it.source == null }
+    private val toggledModules = AxerSettings.toggledModules.asFlow().map(::parseModules)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3.seconds), parseModules(AxerSettings.toggledModules.get()))
+
+    val modules = combine(storedRequests, toggledModules) { all, toggled ->
+        all.mapNotNull { it.origin }
+            .filter { it.module != null }
+            .groupBy { it.module.orEmpty() }
+            .map { (name, origins) ->
+                val isApp = origins.first().isApp
+                RequestModule(name, isApp, origins.size, isShown = origins.first().isShown(toggled))
+            }
+            .sortedWith(compareBy({ !it.isApp }, { !it.name.startsWith(':') }, { it.name }))
     }
+
+    val requests = combine(storedRequests, showMaps, toggledModules) { all, showMaps, toggled ->
+        all.filter { (showMaps || it.source == null) && it.origin.isShown(toggled) }
+    }
+
+    fun toggleModule(module: RequestModule) {
+        val toggled = parseModules(AxerSettings.toggledModules.get())
+        saveModules(if (module.name in toggled) toggled - module.name else toggled + module.name)
+    }
+
+    fun showAllModules(modules: List<RequestModule>) = saveModules(
+        parseModules(AxerSettings.toggledModules.get()) - modules.filter { it.isApp }.map { it.name }.toSet() +
+                modules.filter { !it.isApp }.map { it.name }
+    )
+
+    fun showAppModule(modules: List<RequestModule>) =
+        saveModules(parseModules(AxerSettings.toggledModules.get()) - modules.map { it.name }.toSet())
+
+    private fun saveModules(modules: Set<String>) = AxerSettings.toggledModules.set(modules.joinToString("\n"))
+
+    private fun parseModules(saved: String): Set<String> = saved.lineSequence().filter { it.isNotEmpty() }.toSet()
+
+    private fun RequestOrigin?.isShown(toggled: Set<String>): Boolean =
+        this?.module == null || isApp != (module in toggled)
 
     fun toggleMaps() = AxerSettings.showMapRequests.set(!AxerSettings.showMapRequests.get())
 
@@ -201,7 +236,9 @@ internal class RequestListViewModel(
                 _isShowLoadingDialog.value = true
                 withContext(Dispatchers.IO) {
                     DataExporter.exportHarStreaming(
-                        dataProvider.getDataForExportAsHar().filter { showMaps.value || it.request.source == null }
+                        dataProvider.getDataForExportAsHar().filter {
+                            (showMaps.value || it.request.source == null) && it.request.origin.isShown(toggledModules.value)
+                        }
                     )
                 }
             } catch (e: CancellationException) {
