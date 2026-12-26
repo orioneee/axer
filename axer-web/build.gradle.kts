@@ -15,7 +15,7 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
     alias(libs.plugins.compose)
     alias(libs.plugins.compose.compiler)
-    id("com.codingfeline.buildkonfig") version "0.24.1"
+    id("com.codingfeline.buildkonfig") version "0.25.0"
 }
 
 val axerVersion: String by project

@@ -13,7 +13,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
 
-    id("com.codingfeline.buildkonfig") version "0.24.1"
+    id("com.codingfeline.buildkonfig") version "0.25.0"
     alias(libs.plugins.dokka)
 }
 
