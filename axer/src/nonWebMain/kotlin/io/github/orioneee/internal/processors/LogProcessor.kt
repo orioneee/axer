@@ -64,7 +64,7 @@ internal object LogProcessor {
         time: Long
     ) {
         try {
-            if (!AxerSettings.isRecordingLogs.get()) return
+            if (!AxerSettings.enableLogMonitor.get() || !AxerSettings.isRecordingLogs.get()) return
             val text = message.orEmpty() + (throwable?.let { "\n${it.getPlatformStackTrace()}" } ?: "")
             val line = LogLine(
                 tag = tag,

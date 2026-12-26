@@ -1,5 +1,6 @@
 package io.github.orioneee.internal.room.dao
 
+import io.github.orioneee.internal.processors.SessionManager
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Query
@@ -113,14 +114,25 @@ internal interface RequestDao {
     @Query("DELETE FROM WebSocketConnections WHERE transactionId NOT IN (SELECT id FROM Transactions)")
     suspend fun deleteOrphanWebSocketConnections()
 
-    /** Connections left open by an earlier run of the app can no longer be open. */
     @Query(
         "UPDATE WebSocketConnections SET closedTime = lastActivityTime, " +
                 "failure = 'Connection lost: the app was restarted' " +
-                "WHERE closedTime IS NULL AND transactionId IN " +
-                "(SELECT id FROM Transactions WHERE sessionIdentifier != :sessionId)"
+                "WHERE closedTime IS NULL AND transactionId IN (:ids)"
     )
-    suspend fun closeWebSocketsOfOtherSessions(sessionId: String)
+    suspend fun closeLostWebSockets(ids: List<Long>)
+
+    @Query(
+        "SELECT t.id AS id, t.sessionIdentifier AS sessionIdentifier, t.sendTime AS sendTime " +
+                "FROM Transactions t JOIN WebSocketConnections w ON w.transactionId = t.id " +
+                "WHERE w.closedTime IS NULL AND t.sessionIdentifier != :sessionId"
+    )
+    suspend fun getOpenWebSocketsOfOtherSessions(sessionId: String): List<OpenWebSocket>
+
+    suspend fun closeWebSocketsOfEndedSessions() {
+        val lost = getOpenWebSocketsOfOtherSessions(SessionManager.sessionId)
+            .filterNot { SessionManager.isAlive(it.sessionIdentifier, it.sendTime) }
+        lost.map { it.id }.chunked(500).forEach { closeLostWebSockets(it) }
+    }
 
     /** Removes the WebSocket activity of requests that were deleted. */
     suspend fun deleteOrphanWebSocketRows() {
@@ -175,3 +187,5 @@ internal interface RequestDao {
 
     suspend fun trimToMaxRows(maxRows: Int): Int = if (count() > maxRows) keepLast(maxRows) else 0
 }
+
+internal data class OpenWebSocket(val id: Long, val sessionIdentifier: String, val sendTime: Long)

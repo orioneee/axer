@@ -22,8 +22,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -46,7 +44,6 @@ import io.github.orioneee.axer.generated.resources.requests_no_matches_body
 import io.github.orioneee.axer.generated.resources.storage_add_key
 import io.github.orioneee.axer.generated.resources.storage_all_changes
 import io.github.orioneee.axer.generated.resources.storage_clear_history
-import io.github.orioneee.axer.generated.resources.storage_hide
 import io.github.orioneee.axer.generated.resources.storage_history
 import io.github.orioneee.axer.generated.resources.storage_keys
 import io.github.orioneee.axer.generated.resources.storage_locked
@@ -55,7 +52,6 @@ import io.github.orioneee.axer.generated.resources.storage_no_history_hint
 import io.github.orioneee.axer.generated.resources.storage_no_keys
 import io.github.orioneee.axer.generated.resources.storage_no_keys_hint
 import io.github.orioneee.axer.generated.resources.storage_search_keys
-import io.github.orioneee.axer.generated.resources.storage_show
 import io.github.orioneee.axer.generated.resources.tables_no_matches_title
 import io.github.orioneee.internal.domain.other.DataState
 import io.github.orioneee.internal.domain.storage.KeyValueStoreInfo
@@ -93,7 +89,6 @@ internal fun StoreDetailScreen(storeId: String, onBack: (() -> Unit)?) {
 
     var tab by rememberSaveable(storeId) { mutableStateOf(0) }
     var query by rememberSaveable(storeId) { mutableStateOf("") }
-    var showSecrets by rememberSaveable(storeId) { mutableStateOf(false) }
     var opened by remember(storeId) { mutableStateOf<StorageEntry?>(null) }
     var editing by remember(storeId) { mutableStateOf<EditTarget?>(null) }
     // Values read with "Reveal": locked entries stay locked in the list.
@@ -101,7 +96,6 @@ internal fun StoreDetailScreen(storeId: String, onBack: (() -> Unit)?) {
 
     val hasHistory = store?.hasHistory != false
     val isHistory = hasHistory && tab == 1
-    val isSecure = store?.isSecure == true
     val entries = (entriesState as? DataState.Success<List<StorageEntry>>)?.data
     val canAdd = store != null && store.isEditable && store.kind.editableTypes().size > 1
 
@@ -123,13 +117,6 @@ internal fun StoreDetailScreen(storeId: String, onBack: (() -> Unit)?) {
             store?.let { AxerBadge(it.group, AxerDesign.colors.inkMuted) }
         },
         actions = {
-            if (isSecure && !isHistory) {
-                AxerIconButton(
-                    icon = if (showSecrets) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    label = stringResource(if (showSecrets) Res.string.storage_hide else Res.string.storage_show),
-                    onClick = { showSecrets = !showSecrets },
-                )
-            }
             if (canAdd && !isHistory) {
                 AxerIconButton(
                     icon = Icons.Outlined.Add,
@@ -141,7 +128,7 @@ internal fun StoreDetailScreen(storeId: String, onBack: (() -> Unit)?) {
                 AxerIconButton(
                     icon = Icons.Outlined.DeleteSweep,
                     label = stringResource(Res.string.storage_clear_history),
-                    onClick = { scope.launch { provider.clearStorageHistory() } },
+                    onClick = { scope.launch { provider.clearStorageHistory(storeId) } },
                 )
             }
         },
@@ -192,7 +179,7 @@ internal fun StoreDetailScreen(storeId: String, onBack: (() -> Unit)?) {
         if (isHistory) {
             HistoryList(changes.filter { it.matches(query) }, showStore = false)
         } else {
-            val visible = entries.orEmpty().filter { it.matches(query, searchValues = !isSecure || showSecrets) }
+            val visible = entries.orEmpty().filter { it.matches(query) }
             if (visible.isEmpty()) {
                 NoMatches()
                 return@ScreenLayout
@@ -203,7 +190,6 @@ internal fun StoreDetailScreen(storeId: String, onBack: (() -> Unit)?) {
                     items(visible, key = { it.key }) { entry ->
                         EntryRow(
                             entry = revealed[entry.key] ?: entry,
-                            masked = isSecure && !showSecrets,
                             canToggle = store?.isEditable == true,
                             onToggle = { value -> save(StorageEdit(storeId, entry.key, StorageValueType.BOOLEAN, value.toString())) },
                             onClick = { opened = entry },
@@ -276,7 +262,7 @@ internal fun AllChangesScreen(onBack: (() -> Unit)?) {
                 AxerIconButton(
                     icon = Icons.Outlined.DeleteSweep,
                     label = stringResource(Res.string.storage_clear_history),
-                    onClick = { scope.launch { provider.clearStorageHistory() } },
+                    onClick = { scope.launch { provider.clearStorageHistory(null) } },
                 )
             }
         },
@@ -354,7 +340,6 @@ private fun NoteBanner(text: String) {
 @Composable
 private fun EntryRow(
     entry: StorageEntry,
-    masked: Boolean,
     canToggle: Boolean,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
@@ -389,11 +374,7 @@ private fun EntryRow(
                 }
                 entry.type == StorageValueType.BOOLEAN && canToggle -> Unit
                 else -> Text(
-                    text = when {
-                        entry.value == null -> "null"
-                        masked && entry.type != StorageValueType.KEY -> MASK
-                        else -> entry.value
-                    },
+                    text = entry.value ?: "null",
                     style = type.code,
                     color = if (entry.value == null) colors.inkFaint else colors.inkMuted,
                     maxLines = 2,
@@ -418,9 +399,9 @@ private fun EntryRow(
     AxerHairline(Modifier.padding(start = AxerSpace.l))
 }
 
-private fun StorageEntry.matches(query: String, searchValues: Boolean = true): Boolean =
+private fun StorageEntry.matches(query: String): Boolean =
     query.isBlank() || (title ?: key).contains(query, ignoreCase = true) ||
-            (searchValues && value?.contains(query, ignoreCase = true) == true)
+            value?.contains(query, ignoreCase = true) == true
 
 private fun StorageChange.matches(query: String): Boolean =
     query.isBlank() || key.contains(query, ignoreCase = true) ||

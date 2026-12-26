@@ -45,6 +45,7 @@ internal class ExceptionProcessor() {
         onRecorded: () -> Unit = {}
     ) {
         try {
+            if (!AxerSettings.enableExceptionMonitor.get()) return
             // The process is about to die: write the queued log lines first.
             if (isFatal) LogProcessor.flushBlocking()
             runBlocking {

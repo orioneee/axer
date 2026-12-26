@@ -16,14 +16,19 @@ private fun BodyEdit.applyTo(body: String): String = when (this) {
     is BodyEdit.JsonRemove -> editJson(body, path) { JsonPath(path).remove(it) }
     is BodyEdit.Regex -> {
         val regex = compile()
-        if (!regex.containsMatchIn(body)) throw MockException("Regex \"$pattern\": no match")
         try {
-            regex.replace(body, replacement)
+            regex.replaceIn(body, replacement) ?: throw MockException("Regex \"$pattern\": no match")
+        } catch (e: MockException) {
+            throw e
         } catch (e: Exception) {
             throw MockException("Replacement \"$replacement\": ${e.message ?: "invalid"}")
+        } catch (_: Throwable) {
+            throw MockException("Regex \"$pattern\": too complex for this body")
         }
     }
 }
+
+internal expect fun Regex.replaceIn(body: String, replacement: String): String?
 
 private fun BodyEdit.Regex.compile(): Regex = try {
     Regex(pattern)

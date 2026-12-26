@@ -21,6 +21,8 @@ import io.github.orioneee.internal.presentation.components.SplitScreen
 import io.github.orioneee.internal.presentation.design.AxerPanePlaceholder
 import io.github.orioneee.internal.presentation.navigation.Animations
 import io.github.orioneee.internal.presentation.navigation.Routes
+import io.github.orioneee.internal.presentation.navigation.decodeRouteArgument
+import io.github.orioneee.internal.presentation.navigation.encodeRouteArgument
 import org.jetbrains.compose.resources.stringResource
 
 /** Shown in place of a store: the change history of every store. */
@@ -33,7 +35,7 @@ internal object StorageEntryPoint {
         Surface {
             val navController = rememberNavController()
             val entry by navController.currentBackStackEntryAsState()
-            val selected = entry?.arguments?.read { getStringOrNull("store") }?.let(::decodeStoreId)
+            val selected = entry?.arguments?.read { getStringOrNull("store") }?.let(::decodeRouteArgument)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (maxWidth > 800.dp) {
                     SplitScreen(
@@ -73,7 +75,7 @@ internal object StorageEntryPoint {
                 }
             }
             composable(Routes.STORAGE_DETAIL.route + "/{store}") {
-                val id = it.arguments?.read { getStringOrNull("store") }?.let(::decodeStoreId) ?: return@composable
+                val id = it.arguments?.read { getStringOrNull("store") }?.let(::decodeRouteArgument) ?: return@composable
                 val onBack: (() -> Unit)? = if (isWide) null else ({ navController.popBackStack() })
                 if (id == ALL_CHANGES_ID) {
                     AllChangesScreen(onBack = onBack)
@@ -85,17 +87,9 @@ internal object StorageEntryPoint {
     }
 
     private fun NavHostController.openStore(id: String, replace: Boolean) {
-        navigate(Routes.STORAGE_DETAIL.route + "/" + encodeStoreId(id)) {
+        navigate(Routes.STORAGE_DETAIL.route + "/" + encodeRouteArgument(id)) {
             launchSingleTop = true
             if (replace) popUpTo(Routes.STORAGE_LIST.route)
         }
     }
 }
-
-// Store ids hold ':' and '/', which a route argument can't carry as they are.
-private fun encodeStoreId(id: String): String =
-    id.encodeToByteArray().joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
-
-private fun decodeStoreId(encoded: String): String? = runCatching {
-    ByteArray(encoded.length / 2) { encoded.substring(it * 2, it * 2 + 2).toInt(16).toByte() }.decodeToString()
-}.getOrNull()

@@ -53,7 +53,7 @@ interface AxerDataProvider {
     suspend fun deleteStorageKey(storeId: String, key: String): Result<Unit>
     /** Reads a locked value (a Keychain item behind Face ID), asking the user if needed. */
     suspend fun revealStorageValue(storeId: String, key: String): Result<StorageEntry>
-    suspend fun clearStorageHistory(): Result<Unit>
+    suspend fun clearStorageHistory(storeId: String?): Result<Unit>
 
     /** The rules that change the app's traffic. Only when [EnabledFeathers.isMockingSupported]. */
     fun getMocks(): Flow<DataState<MockConfig>>

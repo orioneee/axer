@@ -1,6 +1,7 @@
 package io.github.orioneee.internal.domain.mock
 
 import io.ktor.http.Url
+import io.ktor.http.decodeURLQueryComponent
 
 /**
  * `host/path?query`, where `*` stands for any text.
@@ -11,7 +12,7 @@ import io.ktor.http.Url
  *   in any order and among others.
  */
 class UrlPattern(pattern: String) {
-    private val text = pattern.trim().substringAfter("://")
+    private val text = pattern.trim().withoutScheme()
     private val address = text.substringBefore('?')
     private val query = text.substringAfter('?', "").split('&').filter { it.isNotEmpty() }
 
@@ -23,7 +24,7 @@ class UrlPattern(pattern: String) {
         if (captures(host, path) == null) return false
         if (query.isEmpty()) return true
         val parameters = path.substringAfter('?', "").split('&')
-        return query.all { expected -> parameters.any { glob(expected, it) != null } }
+        return query.all { expected -> parameters.any { glob(expected, it) != null || glob(expected, it.decoded()) != null } }
     }
 
     /** What each `*` of the address stands for, or null when it doesn't match. A host alone ends with `/` and one more `*`. */
@@ -47,12 +48,12 @@ class UrlPattern(pattern: String) {
      */
     fun redirect(target: String, scheme: String, host: String, path: String): String {
         val to = target.trim()
-        val newAddress = to.substringAfter("://").substringBefore('?')
+        val newAddress = to.withoutScheme().substringBefore('?')
         val newHost = newAddress.substringBefore('/').ifEmpty { host }
         val newPath = newAddress.substringAfter('/', "")
         val query = (if ('?' in to) to else path).substringAfter('?', "")
         return buildString {
-            append(if ("://" in to) to.substringBefore("://").lowercase() else scheme).append("://").append(newHost)
+            append(to.scheme()?.lowercase() ?: scheme).append("://").append(newHost)
             if (newPath.isEmpty()) {
                 append(path.substringBefore('?').ifEmpty { "/" })
             } else {
@@ -68,10 +69,10 @@ class UrlPattern(pattern: String) {
     /** Why requests can't be sent to [target], or null. */
     fun redirectProblem(target: String): String? {
         val to = target.trim()
-        val newAddress = to.substringAfter("://").substringBefore('?')
+        val newAddress = to.withoutScheme().substringBefore('?')
+        val scheme = to.scheme()
         val isValid = to.isNotEmpty() && newAddress.isNotEmpty() && to.all { it in '!'..'~' } &&
-            ("://" !in to || to.substringBefore("://").lowercase() in listOf("http", "https")) &&
-            !("://" in to && newAddress.startsWith("/")) &&
+            (scheme == null || scheme.lowercase() in listOf("http", "https") && !newAddress.startsWith("/")) &&
             '*' !in newAddress.substringBefore('/') &&
             runCatching { Url(redirect(to, "https", "localhost", "/")) }.isSuccess
         return when {
@@ -82,6 +83,13 @@ class UrlPattern(pattern: String) {
     }
 
     private companion object {
+        fun String.scheme(): String? =
+            if ("://" in this) substringBefore("://").takeIf { '/' !in it && '?' !in it } else null
+
+        fun String.withoutScheme(): String = scheme()?.let { substring(it.length + 3) } ?: this
+
+        fun String.decoded(): String = runCatching { decodeURLQueryComponent() }.getOrDefault(this)
+
         /** The text of each `*`, or null. Linear in practice and safe for any pattern, unlike a regex built from user input. */
         fun glob(pattern: String, text: String, ignoreCase: Boolean = false): List<String>? {
             val found = mutableListOf<String>()

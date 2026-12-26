@@ -128,7 +128,7 @@ internal object RequestProcessor {
         if (removed > 0) emptyJournal()
         if (isMap) return
         dao.deleteOrphanWebSocketRows()
-        dao.closeWebSocketsOfOtherSessions(SessionManager.sessionId)
+        dao.closeWebSocketsOfEndedSessions()
     }
 }
 

@@ -48,6 +48,7 @@ import io.github.orioneee.internal.presentation.design.AxerIconButton
 import io.github.orioneee.internal.presentation.design.AxerLoading
 import io.github.orioneee.internal.presentation.design.AxerToolbar
 import io.github.orioneee.internal.presentation.navigation.Routes
+import io.github.orioneee.internal.presentation.navigation.encodeRouteArgument
 import io.github.orioneee.internal.snackbarProcessor.SnackBarController
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -109,7 +110,7 @@ internal class TableDetails {
                     AxerIconButton(
                         icon = Icons.Outlined.Terminal,
                         label = stringResource(Res.string.run_sql),
-                        onClick = { navController.navigate(Routes.RAW_QUERY.route + "/$name") },
+                        onClick = { navController.navigate(Routes.RAW_QUERY.route + "/" + encodeRouteArgument(name)) },
                     )
                     AxerIconButton(
                         icon = Icons.Outlined.FileDownload,

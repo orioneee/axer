@@ -1,6 +1,7 @@
 package io.github.orioneee.internal.presentation.screens.requests.details
 
 import io.github.orioneee.axer.generated.resources.messages_tab
+import io.github.orioneee.internal.logger.formatLocal
 import io.github.orioneee.internal.domain.requests.data.WebSocketConnection
 import io.github.orioneee.internal.domain.requests.data.WebSocketMessage
 import io.github.orioneee.internal.domain.requests.data.closeDescription
@@ -88,9 +89,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlin.time.Instant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -130,12 +128,9 @@ internal class RequestDetailsScreen {
         if (ssl) sb.appendLine("SSL: Yes")
         sb.appendLine()
 
-        val tz = TimeZone.currentSystemDefault()
-        val requestTime = Instant.fromEpochMilliseconds(request.sendTime).toLocalDateTime(tz)
-        sb.appendLine("Request time: $requestTime")
+        sb.appendLine("Request time: ${request.sendTime.formatLocal("yyyy-MM-dd'T'HH:mm:ss.SSS")}")
         if (request.responseTime != null) {
-            val responseTime = Instant.fromEpochMilliseconds(request.responseTime).toLocalDateTime(tz)
-            sb.appendLine("Response time: $responseTime")
+            sb.appendLine("Response time: ${request.responseTime.formatLocal("yyyy-MM-dd'T'HH:mm:ss.SSS")}")
             sb.appendLine("Duration: ${request.totalTime} ms")
         }
         sb.appendLine()

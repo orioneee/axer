@@ -49,6 +49,7 @@ import io.github.orioneee.axer.generated.resources.cancel
 import io.github.orioneee.axer.generated.resources.query_failed
 import io.github.orioneee.axer.generated.resources.query_results_body
 import io.github.orioneee.axer.generated.resources.query_results_title
+import io.github.orioneee.axer.generated.resources.query_truncated
 import io.github.orioneee.axer.generated.resources.recent_queries
 import io.github.orioneee.axer.generated.resources.run_query
 import io.github.orioneee.axer.generated.resources.sql_hint
@@ -56,6 +57,7 @@ import io.github.orioneee.axer.generated.resources.sql_placeholder
 import io.github.orioneee.axer.generated.resources.try_again
 import io.github.orioneee.internal.domain.database.EditableRowItem
 import io.github.orioneee.internal.domain.database.QueryResponse
+import io.github.orioneee.internal.extentions.formate
 import io.github.orioneee.internal.extentions.sortBySortingItemAndChunck
 import io.github.orioneee.internal.presentation.components.CellInspector
 import io.github.orioneee.internal.presentation.components.PaginationUI
@@ -250,6 +252,14 @@ internal class RawQueryScreen {
                 )
             }
             AxerHairline()
+            if (queryResponse.isTruncated) {
+                Text(
+                    text = stringResource(Res.string.query_truncated, queryResponse.rows.size.formate()),
+                    style = AxerDesign.type.meta,
+                    color = AxerDesign.colors.warning,
+                    modifier = Modifier.padding(start = AxerSpace.l, end = AxerSpace.l, top = AxerSpace.s),
+                )
+            }
             PaginationUI(
                 totalItems = queryResponse.rows.size,
                 page = currentPage,

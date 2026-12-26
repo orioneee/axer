@@ -19,12 +19,10 @@ internal actual suspend fun discoverPlatformSources(
     val found = LinkedHashMap<String, KeyValueSource>()
     for (name in names.sorted()) {
         val id = "sp:$name"
-        found[id] = known[id] ?: SharedPreferencesSource(
-            id = id,
-            name = name,
-            preferences = context.getSharedPreferences(name, Context.MODE_PRIVATE),
-            isRegistered = false,
-        )
+        found[id] = (known[id] as? SharedPreferencesSource)?.takeIf { it.isCurrent }
+            ?: SharedPreferencesSource(id = id, name = name, isRegistered = false) {
+                context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            }
     }
     found["android-keystore"] = known["android-keystore"] ?: AndroidKeystoreSource()
     return found

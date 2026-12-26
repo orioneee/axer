@@ -27,3 +27,10 @@ internal enum class Routes(val route: String) {
 
     REMOTE("remote"),
 }
+
+internal fun encodeRouteArgument(value: String): String =
+    value.encodeToByteArray().joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+internal fun decodeRouteArgument(encoded: String): String? = runCatching {
+    ByteArray(encoded.length / 2) { encoded.substring(it * 2, it * 2 + 2).toInt(16).toByte() }.decodeToString()
+}.getOrNull()

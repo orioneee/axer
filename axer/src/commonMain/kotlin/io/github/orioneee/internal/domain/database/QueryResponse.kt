@@ -6,4 +6,5 @@ import kotlinx.serialization.Serializable
 data class QueryResponse(
     val schema: List<SchemaItem>,
     val rows: List<RowItem>,
+    val isTruncated: Boolean = false,
 )

@@ -102,7 +102,10 @@ internal class TableDetailsViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             dataProvider.executeRawQueryAndGetUpdates(file, "SELECT * FROM \"${tableName.replace("\"", "\"\"")}\"")
                 .first()
-                .onSuccess { DataExporter.exportText(it.toCsv(), "$tableName.csv") }
+                .onSuccess {
+                    DataExporter.exportText(it.toCsv(), "$tableName.csv")
+                    if (it.isTruncated) _message.value = "Exported the first ${it.rows.size} rows"
+                }
                 .onFailure { _message.value = it.message }
         }
     }

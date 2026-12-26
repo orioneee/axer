@@ -137,8 +137,8 @@ internal object StorageMonitor {
     suspend fun reveal(storeId: String, key: String): StorageEntry =
         find(storeId).reveal(key) ?: throw StorageException("No value for $key")
 
-    fun clearHistory() {
-        _history.value = emptyList()
+    fun clearHistory(storeId: String?) {
+        _history.update { all -> if (storeId == null) emptyList() else all.filter { it.storeId != storeId } }
     }
 
     private suspend fun find(storeId: String): KeyValueSource {
@@ -157,7 +157,7 @@ internal object StorageMonitor {
             println("Axer: failed to look for key-value stores: $e")
             return@withLock
         }
-        if (found.keys != known.keys) {
+        if (found != known) {
             discovered.value = found
             retrack()
         }
@@ -181,6 +181,7 @@ internal object StorageMonitor {
             // A store registered again under the same id is a new instance: watch that one.
             if (running[id]?.isActive == true && tracked[id] === source) continue
             running[id]?.cancel()
+            snapshots.update { it - id }
             tracked[id] = source
             running[id] = scope.launch { track(source) }
         }

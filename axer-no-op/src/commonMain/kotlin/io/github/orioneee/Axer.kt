@@ -15,12 +15,14 @@ object Axer {
         throwable: Throwable,
         onRecorded: () -> Unit = {}
     ) {
+        onRecorded()
     }
 
     fun recordAsFatal(
         throwable: Throwable,
         onRecorded: () -> Unit = {}
     ) {
+        onRecorded()
     }
 
     fun openAxerUI() {

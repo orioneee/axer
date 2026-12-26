@@ -61,8 +61,6 @@ internal fun StorageKind.editableTypes(): List<StorageValueType> = when (this) {
     else -> StorageValueType.entries.filter { it.isEditable }
 }
 
-internal const val MASK = "••••••••"
-
 /** One change, as a small diff: key and what happened, then − old and + new. */
 @Composable
 internal fun ChangeRow(change: StorageChange, showStore: Boolean) {

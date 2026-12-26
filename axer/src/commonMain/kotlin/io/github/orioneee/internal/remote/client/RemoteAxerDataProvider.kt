@@ -106,6 +106,8 @@ import kotlin.time.Clock
 
 private const val MAX_SILENT_CLOSES = 3
 
+private val HANDSHAKE_404 = Regex("but was '?404\\b")
+
 /** [AxerDataProvider] over a device's Axer server (the desktop debugger and the web UI). */
 class RemoteAxerDataProvider(
     private val serverUrl: String,
@@ -412,8 +414,10 @@ class RemoteAxerDataProvider(
             }
         }
 
-    override suspend fun clearStorageHistory(): Result<Unit> =
-        safeRequest<String> { client.delete("$serverUrl/storage/history") }.map { }
+    override suspend fun clearStorageHistory(storeId: String?): Result<Unit> =
+        safeRequest<String> {
+            client.delete("$serverUrl/storage/history" + (storeId?.let { "?id=${it.encodeURLParameter()}" } ?: ""))
+        }.map { }
 
     override fun getMocks(): Flow<DataState<MockConfig>> = webSocketFlow("/ws/mocks")
 
@@ -612,7 +616,7 @@ class RemoteAxerDataProvider(
                     delay(1_000)
 
                 } catch (e: Exception) {
-                    if (e.message?.contains("404") == true) {
+                    if (e.message?.contains(HANDSHAKE_404) == true) {
                         println("connectionFlow: server returned 404, stopping reconnects")
                         break
                     } else {

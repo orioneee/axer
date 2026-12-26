@@ -9,6 +9,7 @@ import androidx.navigation.compose.composable
 import androidx.savedstate.read
 import io.github.orioneee.internal.presentation.navigation.Animations
 import io.github.orioneee.internal.presentation.navigation.Routes
+import io.github.orioneee.internal.presentation.navigation.decodeRouteArgument
 import io.github.orioneee.internal.presentation.screens.database.TableDetails
 import io.github.orioneee.internal.presentation.screens.database.allQueries.AllQueriesScreen
 import io.github.orioneee.internal.presentation.screens.database.rawQuery.RawQueryScreen
@@ -42,10 +43,10 @@ internal class DatabaseMobileNavigation {
             ) {
                 val tableName = it.arguments?.read {
                     getString("tableName")
-                }
+                }?.let(::decodeRouteArgument)
                 val file = it.arguments?.read {
                     getString("name")
-                }
+                }?.let(::decodeRouteArgument)
                 TableDetails().Screen(
                     name = file ?: "",
                     navController = navController,
@@ -57,7 +58,7 @@ internal class DatabaseMobileNavigation {
             ) {
                 val name = it.arguments?.read {
                     getString("name")
-                } ?: return@composable
+                }?.let(::decodeRouteArgument) ?: return@composable
                 RawQueryScreen().Screen(
                     name = name,
                     onBack = {

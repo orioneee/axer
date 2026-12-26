@@ -67,7 +67,6 @@ void main() {
     await Samples.inIsolate();
     await expectSoon('get_request', allOf(contains('200'), contains('••••'), isNot(contains('Bearer secret'))), {
       'id': await requestId('/http?page=1'),
-      'show_secrets': true,
     });
     await expectSoon('get_request', contains(r'\"tags\":[1,2]'), {'id': await requestId('/dio')});
     await expectSoon('list_requests', contains('/unreachable'), {'status': 'failed'});

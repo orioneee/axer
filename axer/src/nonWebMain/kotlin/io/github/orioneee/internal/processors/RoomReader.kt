@@ -92,8 +92,10 @@ internal class RoomReader {
         refreshConnections()
         connections[file]?.let { return file to it }
         // Older clients address a database by its display name.
-        connections.entries.firstOrNull { displayName(it.key) == file }
-            ?.let { return it.key to it.value }
+        displayNames(connections.keys).entries.firstOrNull { it.value == file }
+            ?.let { return it.key to connections.getValue(it.key) }
+        val sameName = connections.keys.filter { displayName(it) == file }
+        require(sameName.isEmpty()) { "Several databases are called '$file': ${sameName.joinToString()}" }
         throw NoSuchElementException("Database '$file' is not open")
     }
 
@@ -107,10 +109,11 @@ internal class RoomReader {
 
     suspend fun getTablesFromAllDatabase(): List<DatabaseWrapped> = withDb {
         refreshConnections()
+        val names = displayNames(connections.keys)
         connections.map { (file, connection) ->
             DatabaseWrapped(
                 tables = runCatching { tables(connection) }.getOrDefault(emptyList()),
-                name = displayName(file),
+                name = names.getValue(file),
             )
         }
     }
@@ -303,19 +306,20 @@ internal class RoomReader {
     /** WHERE clause that targets exactly the given row. */
     private fun rowMatcher(tableName: String, schema: List<SchemaItem>, cells: List<RoomCell?>): RowMatcher {
         val keys = schema.withIndex().filter { it.value.isPrimary }
-        val matchColumns = if (keys.isNotEmpty()) {
+        val isKeyUnique = keys.isNotEmpty() && keys.none { cells.getOrNull(it.index) == null }
+        val matchColumns = if (isKeyUnique) {
             require(keys.none { it.value.type == SQLiteColumnType.BLOB }) {
                 "Rows with a BLOB primary key cannot be edited"
             }
             keys
         } else {
-            // No primary key: match the whole row (BLOBs are not comparable here)
+            // No usable primary key: match the whole row (BLOBs are not comparable here)
             // and target a single rowid of it.
             schema.withIndex().filter { it.value.type != SQLiteColumnType.BLOB }
                 .also { require(it.isNotEmpty()) { "This row cannot be identified" } }
         }
         val condition = matchColumns.joinToString(" AND ") { "${quote(it.value.name)} IS ?" }
-        val where = if (keys.isNotEmpty()) condition
+        val where = if (isKeyUnique) condition
         else "rowid = (SELECT rowid FROM ${quote(tableName)} WHERE $condition LIMIT 1)"
         return RowMatcher(where) { statement, start ->
             matchColumns.forEachIndexed { n, (index, item) ->
@@ -346,7 +350,12 @@ internal class RoomReader {
                 }
                 val types = arrayOfNulls<SQLiteColumnType>(columnCount)
                 val rows = mutableListOf<List<RoomCell?>>()
-                while (rows.size < MAX_RAW_QUERY_ROWS && statement.step()) {
+                var isTruncated = false
+                while (statement.step()) {
+                    if (rows.size == MAX_RAW_QUERY_ROWS) {
+                        isTruncated = true
+                        break
+                    }
                     rows += (0 until columnCount).map { i ->
                         if (types[i] == null || types[i] == SQLiteColumnType.NULL) {
                             types[i] = SQLiteColumnType.fromCode(statement.getColumnType(i))
@@ -362,7 +371,7 @@ internal class RoomReader {
                         type = types[i] ?: SQLiteColumnType.NULL
                     )
                 }
-                response = QueryResponse(schema = schema, rows = rows.map { RowItem(schema, it) })
+                response = QueryResponse(schema = schema, rows = rows.map { RowItem(schema, it) }, isTruncated = isTruncated)
             }
         }
         val changed = totalChanges(connection) - before
@@ -383,7 +392,21 @@ internal class RoomReader {
             RegexOption.IGNORE_CASE,
         )
 
+        private val CREATE_TRIGGER = Regex("^\\s*CREATE\\s+(TEMP\\s+|TEMPORARY\\s+)?TRIGGER\\b", RegexOption.IGNORE_CASE)
+        private val TRIGGER_END = Regex(";\\s*END\\s*$", RegexOption.IGNORE_CASE)
+
         fun displayName(file: String): String = file.substringAfterLast('/').removeSuffix(".db")
+
+        fun displayNames(files: Collection<String>): Map<String, String> =
+            files.groupBy(::displayName).flatMap { (name, group) ->
+                if (group.size == 1) return@flatMap listOf(group.single() to name)
+                val folders = group.map { it.split('/').dropLast(1) }
+                val depth = (1..folders.maxOf { it.size })
+                    .firstOrNull { depth -> folders.distinctBy { it.takeLast(depth) }.size == group.size }
+                group.mapIndexed { i, file ->
+                    file to if (depth == null) file else "$name (${folders[i].takeLast(depth).joinToString("/")})"
+                }
+            }.toMap()
 
         private fun isAvailable(file: String) = file in HostDatabases || isInspectable(file) && fileExists(file)
 
@@ -408,10 +431,6 @@ internal class RoomReader {
 
         /** Splits a script into statements (`;` outside quotes/comments). Triggers are kept whole. */
         fun splitStatements(query: String): List<String> {
-            val trimmed = query.trim()
-            if (Regex("^CREATE\\s+(TEMP\\s+|TEMPORARY\\s+)?TRIGGER", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)) {
-                return listOf(trimmed)
-            }
             val result = mutableListOf<String>()
             val current = StringBuilder()
             var quoteEnd: Char? = null
@@ -440,6 +459,9 @@ internal class RoomReader {
                         continue
                     }
 
+                    c == ';' && CREATE_TRIGGER.containsMatchIn(current) && !TRIGGER_END.containsMatchIn(current) ->
+                        current.append(c)
+
                     c == ';' -> {
                         current.toString().trim().takeIf { it.isNotEmpty() }?.let(result::add)
                         current.clear()
@@ -455,20 +477,21 @@ internal class RoomReader {
     }
 }
 
-private fun SQLiteStatement.cell(index: Int): RoomCell = when (getColumnType(index)) {
+private fun SQLiteStatement.cell(index: Int): RoomCell? = when (getColumnType(index)) {
     SQLiteColumnType.INTEGER.code -> RoomCell(getLong(index).toString())
     SQLiteColumnType.FLOAT.code -> RoomCell(getDouble(index).toString())
     SQLiteColumnType.TEXT.code -> RoomCell(getText(index))
     SQLiteColumnType.BLOB.code -> RoomCell("ByteArray(${getBlob(index).size})")
-    else -> RoomCell("NULL")
+    else -> null
 }
 
-/** Binds a displayed cell value; "NULL" means SQL NULL, numbers fall back to text if unparsable. */
+/** Binds a displayed cell value; numbers fall back to text if unparsable. */
 private fun SQLiteStatement.bindCell(index: Int, cell: RoomCell?, type: SQLiteColumnType) {
     val value = cell?.value
     when {
-        value == null || value == "NULL" -> bindNull(index)
+        value == null -> bindNull(index)
         type == SQLiteColumnType.INTEGER -> value.toLongOrNull()?.let { bindLong(index, it) } ?: bindText(index, value)
+        type == SQLiteColumnType.FLOAT && value.toLongOrNull() != null -> bindLong(index, value.toLong())
         type == SQLiteColumnType.FLOAT -> value.toDoubleOrNull()?.let { bindDouble(index, it) } ?: bindText(index, value)
         type == SQLiteColumnType.BLOB -> throw IllegalArgumentException("BLOB values cannot be edited")
         else -> bindText(index, value)

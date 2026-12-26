@@ -161,7 +161,7 @@ kotlin {
         jvmMain {
             dependsOn(jvmAndAndroid)
             dependencies {
-                implementation(compose.desktop.currentOs)
+                implementation(compose.desktop.common)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.ktor.client.okhttp)
             }

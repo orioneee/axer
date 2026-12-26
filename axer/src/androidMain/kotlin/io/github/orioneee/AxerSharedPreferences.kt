@@ -11,6 +11,6 @@ import io.github.orioneee.internal.storage.kv.StorageMonitor
  */
 fun Axer.registerSharedPreferences(name: String, preferences: SharedPreferences) {
     StorageMonitor.register(
-        SharedPreferencesSource(id = "sp:$name", name = name, preferences = preferences, isRegistered = true)
+        SharedPreferencesSource(id = "sp:$name", name = name, isRegistered = true) { preferences }
     )
 }

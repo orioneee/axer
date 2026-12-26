@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.safeGesturesPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import io.github.orioneee.internal.presentation.AxerFab
 
 internal expect val isAvailableFab: Boolean
@@ -19,17 +20,30 @@ fun ContentWithAxerFab(
     showFAB: Boolean = isAvailableFab,
     content: @Composable () -> Unit = {},
 ) {
-    Box(
-        modifier = Modifier
-            .zIndex(Float.MAX_VALUE)
-            .fillMaxSize()
-            .safeGesturesPadding()
-            .safeContentPadding()
-            .then(modifier)
-    ) {
-        if (showFAB) {
-            AxerFab(onClick = Axer::openAxerUI)
+    Layout(
+        contents = listOf(content, {
+            if (showFAB) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .safeGesturesPadding()
+                        .safeContentPadding()
+                        .then(modifier)
+                ) {
+                    AxerFab(onClick = Axer::openAxerUI)
+                }
+            }
+        })
+    ) { (contentMeasurables, fabMeasurables), constraints ->
+        val placeables = contentMeasurables.map { it.measure(constraints) }
+        val width = placeables.maxOfOrNull { it.width }
+            ?: if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+        val height = placeables.maxOfOrNull { it.height }
+            ?: if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+        val fab = fabMeasurables.map { it.measure(Constraints.fixed(width, height)) }
+        layout(width, height) {
+            placeables.forEach { it.place(0, 0) }
+            fab.forEach { it.place(0, 0) }
         }
     }
-    content()
 }

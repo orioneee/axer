@@ -32,12 +32,12 @@ internal object NotificationInfo {
         return manager
     }
 
-    const val REQUEST_NOTIFICATION_ID = 1
-    const val EXCEPTION_NOTIFICATION_ID = 2
+    const val REQUEST_NOTIFICATION_ID = 0x41584501
+    const val EXCEPTION_NOTIFICATION_ID = 0x41584502
     const val CHANNEL_ID = "axer_notification_channel"
     const val CHANNEL_NAME = "Axer Notification Channel"
     const val SHORTCUT_ID = "axer_shortcut"
-    const val SERVER_SERVICE_NOTIFICATION_ID = 50
+    const val SERVER_SERVICE_NOTIFICATION_ID = 0x41584503
 
     fun getLaunchIntent(context: Context): Intent {
         return Intent(context, AxerActivity::class.java).apply {

@@ -194,6 +194,7 @@
     <string name="previous_page">Previous page</string>
     <string name="nullable">Nullable</string>
     <string name="page_range">%1$s–%2$s of %3$s</string>
+    <string name="query_truncated">Only the first %1$s rows</string>
     <string name="primary_key">Primary key</string>
     <string name="save">Save</string>
     <string name="set_null">Set NULL</string>
@@ -271,8 +272,6 @@
     <string name="storage_secure">Secure</string>
     <string name="storage_locked">Locked: needs Face ID or the passcode</string>
     <string name="storage_reveal">Reveal</string>
-    <string name="storage_show">Show</string>
-    <string name="storage_hide">Hide</string>
     <string name="storage_clear_history">Clear history</string>
     <string name="storage_added">added</string>
     <string name="storage_removed">removed</string>

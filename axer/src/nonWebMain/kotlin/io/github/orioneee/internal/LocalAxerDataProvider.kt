@@ -162,7 +162,8 @@ internal class LocalAxerDataProvider(
         StorageMonitor.reveal(storeId, key)
     }
 
-    override suspend fun clearStorageHistory(): Result<Unit> = runCatching { StorageMonitor.clearHistory() }
+    override suspend fun clearStorageHistory(storeId: String?): Result<Unit> =
+        runCatching { StorageMonitor.clearHistory(storeId) }
 
     override fun getMocks(): Flow<DataState<MockConfig>> = MockStore.config.asDataState()
 

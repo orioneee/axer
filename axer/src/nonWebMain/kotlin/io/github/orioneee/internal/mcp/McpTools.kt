@@ -127,7 +127,7 @@ internal class McpTools(
                 Param("offset", "integer", "Rows to skip, for paging."),
             )) { listRequests(it) })
         add(Tool("get_request", "Get a request",
-            "One request with headers and bodies. Bodies are cut at max_body_chars (default 4000); continue with body_offset or pass full_body=true for everything. Image bodies are attached as images when full_body=true. Auth and cookie headers are hidden unless show_secrets=true.",
+            "One request with headers and bodies. Bodies are cut at max_body_chars (default 4000); continue with body_offset or pass full_body=true for everything. Image bodies are attached as images when full_body=true.",
             listOf(
                 Param("id", "integer", "Request id from list_requests.", required = true),
                 Param("part", "string", "Which side to return.", enum = listOf("all", "request", "response")),
@@ -135,7 +135,6 @@ internal class McpTools(
                 Param("body_offset", "integer", "Start the bodies at this character, to read the next slice."),
                 Param("full_body", "boolean", "Return the whole body, however large."),
                 Param("pretty_json", "boolean", "Re-indent JSON bodies before slicing."),
-                Param("show_secrets", "boolean", "Show Authorization, Cookie and API key headers."),
             )) { getRequest(it) })
         add(Tool("wait_for_request", "Wait for a request",
             "Blocks until a new request matching the filters finishes (or fails), then returns it. Use after triggering an action in the app.",
@@ -176,10 +175,9 @@ internal class McpTools(
                 Param("full", "boolean", "Return the whole document."),
             )) { exportHar(it) })
         add(Tool("export_curl", "Export cURL",
-            "One HTTP request as a curl command for a POSIX shell, sliced like bodies. Auth and cookie headers are hidden unless show_secrets=true.",
+            "One HTTP request as a curl command for a POSIX shell, sliced like bodies.",
             listOf(
                 Param("id", "integer", "Request id from list_requests.", required = true),
-                Param("show_secrets", "boolean", "Put the real Authorization, Cookie and API key headers in the command."),
                 Param("max_chars", "integer", "Characters per call, default 20000."),
                 Param("offset", "integer", "Start at this character."),
                 Param("full", "boolean", "Return the whole command."),
@@ -253,14 +251,13 @@ internal class McpTools(
             "The app's key-value stores: SharedPreferences files, UserDefaults suites, DataStore and other registered stores, and, when the secure storage monitor is on, Keychain items and Android Keystore keys. Gives each store's id for get_storage.",
             emptyList()) { listStorages() })
         add(Tool("get_storage", "Read a key-value store",
-            "Keys of a store with their type and value. Values of secure stores (Keychain) are masked unless reveal_secrets is true.",
+            "Keys of a store with their type and value.",
             listOf(
                 Param("store", "string", "Store id or name from list_storages.", required = true),
                 Param("query", "string", "Case-insensitive text the key or value must contain."),
                 Param("limit", "integer", "Max keys, default 200, up to 1000."),
                 Param("offset", "integer", "Skip this many keys."),
                 Param("max_chars", "integer", "Value characters per key, default 500."),
-                Param("reveal_secrets", "boolean", "Show the values of secure stores in clear."),
             )) { getStorage(it) })
         add(Tool("get_storage_history", "Key-value changes",
             "Changes to key-value stores since the app started, oldest first: time, store, key, and old → new value. Covers stores that report changes (SharedPreferences, UserDefaults, DataStore, registered stores); the last 2000 changes are kept.",
@@ -546,7 +543,6 @@ internal class McpTools(
         val limit = args.int("limit", 200, 1, 1000)
         val offset = args.int("offset", 0, 0)
         val maxChars = args.int("max_chars", 500, 1)
-        val reveal = args.bool("reveal_secrets", false)
         val matching = storeEntries(store).filter { e ->
             query == null || (e.title ?: e.key).lowercase().contains(query) || e.value?.lowercase()?.contains(query) == true
         }
@@ -561,7 +557,6 @@ internal class McpTools(
                     when {
                         e.isLocked -> "🔒 locked (needs Face ID / passcode on the device)"
                         e.value == null -> "null"
-                        store.isSecure && !reveal && e.type != StorageValueType.KEY -> "•••• (${e.value.length} chars, pass reveal_secrets=true)"
                         else -> e.value.cut(maxChars)
                     }
                 )
@@ -579,11 +574,10 @@ internal class McpTools(
         val changes = provider.getStorageHistory(store?.id).awaitData()
             .filter { key == null || it.key.lowercase().contains(key) }
         if (changes.isEmpty()) return done("No changes recorded" + (store?.let { " for ${it.name}" } ?: "") + ".")
-        val secure = storages().filter { it.isSecure }.map { it.id }.toSet()
         val shown = changes.takeLast(limit)
         return done(buildString {
             if (shown.size < changes.size) appendLine("[${changes.size - shown.size} older changes not shown.]")
-            shown.forEach { appendLine(it.describe(maxChars, masked = it.storeId in secure)) }
+            shown.forEach { appendLine(it.describe(maxChars)) }
         }.trimEnd())
     }
 
@@ -598,7 +592,7 @@ internal class McpTools(
                 .mapNotNull { list -> list.firstOrNull { it.id > seen && (key == null || it.key.lowercase().contains(key)) } }
                 .first()
         } ?: throw ToolFailure("No matching change within $timeout s.")
-        return done(found.describe(2000, masked = store?.isSecure == true))
+        return done(found.describe(2000))
     }
 
     private suspend fun setStorageValue(args: McpArgs): List<JsonObject> {
@@ -620,10 +614,9 @@ internal class McpTools(
         return done("${store.name}: $key deleted.")
     }
 
-    private fun StorageChange.describe(maxChars: Int, masked: Boolean): String {
+    private fun StorageChange.describe(maxChars: Int): String {
         fun side(type: StorageValueType?, value: String?) = when {
             type == null -> "∅"
-            masked && value != null -> "••••"
             else -> "${value?.cut(maxChars) ?: "null"} [${type.label}]"
         }
         val action = when {
@@ -744,17 +737,13 @@ internal class McpTools(
             nextHint = "get_request with body_offset=%d, or full_body=true for the rest",
         )
         val pretty = args.bool("pretty_json", false)
-        val showSecrets = args.bool("show_secrets", false)
         val t = provider.getRequestById(id).awaitData() ?: throw ToolFailure("No request with id $id")
         val images = mutableListOf<JsonObject>()
 
         fun StringBuilder.headers(title: String, headers: Map<String, String>) {
             appendLine()
             appendLine("== $title (${headers.size}) ==")
-            headers.forEach { (key, value) ->
-                val shown = if (!showSecrets && key.lowercase() in SECRET_HEADERS) "<hidden, ${value.length} chars; pass show_secrets=true>" else value
-                appendLine("$key: $shown")
-            }
+            headers.forEach { (key, value) -> appendLine("$key: $value") }
         }
 
         fun StringBuilder.body(title: String, bytes: ByteArray?, headers: Map<String, String>, type: BodyType?) {
@@ -972,12 +961,8 @@ internal class McpTools(
         )
         val t = provider.getRequestById(id).awaitData() ?: throw ToolFailure("No request with id $id")
         if (t.isWebSocket) throw ToolFailure("#$id is a WebSocket, curl is only for HTTP requests")
-        val hidden = if (args.bool("show_secrets", false)) emptySet()
-        else t.requestHeaders.keys.filter { it.lowercase() in SECRET_HEADERS }.toSet()
-        val command = t.copy(requestHeaders = t.requestHeaders.mapValues { (key, value) -> if (key in hidden) "<hidden>" else value }).toCurl()
         return done(buildString {
-            append(slice.render("cURL", "#$id", command))
-            if (hidden.isNotEmpty()) appendLine("[Hidden: ${hidden.joinToString()}. Pass show_secrets=true for a command that works.]")
+            append(slice.render("cURL", "#$id", t.toCurl()))
             if (t.isRequestBodyMissing) appendLine("[The request body was not captured: put it in a file named $CURL_BODY_FILE.]")
         }.trimEnd())
     }
@@ -1149,7 +1134,8 @@ internal class McpTools(
             return done(if (result.isReadOnly) "Done. No rows returned." else "Done. The database was changed.")
         }
         val rows = response.rows.size
-        val header = if (rows > maxRows) "$rows rows, showing the first $maxRows." else "$rows rows."
+        val total = if (response.isTruncated) "More than $rows rows" else "$rows rows"
+        val header = if (rows > maxRows || response.isTruncated) "$total, showing the first ${minOf(rows, maxRows)}." else "$total."
         return done(header + "\n" + render(response, maxCell, maxRows))
     }
 
@@ -1179,10 +1165,6 @@ internal class McpTools(
         private const val MAX_JOURNAL = 1000
         private val STATUS_GROUPS = setOf("2xx", "3xx", "4xx", "5xx", "error", "failed", "pending")
         private val PRETTY = Json { prettyPrint = true }
-        private val SECRET_HEADERS = setOf(
-            "authorization", "proxy-authorization", "cookie", "set-cookie",
-            "x-api-key", "api-key", "x-auth-token", "x-access-token",
-        )
     }
 }
 

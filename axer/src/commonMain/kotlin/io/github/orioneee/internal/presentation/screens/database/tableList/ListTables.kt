@@ -62,6 +62,7 @@ import io.github.orioneee.internal.presentation.design.AxerSearchField
 import io.github.orioneee.internal.presentation.design.AxerSpace
 import io.github.orioneee.internal.presentation.design.AxerTextButton
 import io.github.orioneee.internal.presentation.navigation.Routes
+import io.github.orioneee.internal.presentation.navigation.encodeRouteArgument
 import io.github.orioneee.internal.presentation.screens.requests.EmptyScreen
 import io.github.orioneee.axer.generated.resources.columns_count
 import io.github.orioneee.axer.generated.resources.rows_count
@@ -136,9 +137,11 @@ internal class ListTables {
             DatabaseList(
                 databases = visible,
                 onOpenTable = { table, file ->
-                    navController.navigate(Routes.TABLE_DETAILS.route + "/$file/${table.name}")
+                    navController.navigate(
+                        Routes.TABLE_DETAILS.route + "/${encodeRouteArgument(file)}/${encodeRouteArgument(table.name)}"
+                    )
                 },
-                onRunSql = { file -> navController.navigate(Routes.RAW_QUERY.route + "/$file") },
+                onRunSql = { file -> navController.navigate(Routes.RAW_QUERY.route + "/" + encodeRouteArgument(file)) },
             )
         }
     }

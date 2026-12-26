@@ -88,7 +88,7 @@ internal fun Route.storageModule(
     }
 
     delete("/storage/history") {
-        write { StorageMonitor.clearHistory() }
+        write { StorageMonitor.clearHistory(call.request.queryParameters["id"]) }
     }
 }
 

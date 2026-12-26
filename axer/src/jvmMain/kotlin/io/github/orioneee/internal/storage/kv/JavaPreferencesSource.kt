@@ -47,7 +47,14 @@ internal class JavaPreferencesSource(
 
     override suspend fun set(key: String, type: StorageValueType, value: String) = withContext(Dispatchers.IO) {
         val parsed = parseStorageValue(type, value)
-        node.put(key, if (parsed is Set<*>) value.trim() else parsed.toString())
+        node.put(
+            key,
+            when (parsed) {
+                is String -> value
+                is Boolean -> parsed.toString()
+                else -> value.trim()
+            }
+        )
         node.flush()
     }
 
@@ -59,9 +66,9 @@ internal class JavaPreferencesSource(
     private fun guessType(value: String?): StorageValueType = when {
         value == null -> StorageValueType.NULL
         value == "true" || value == "false" -> StorageValueType.BOOLEAN
-        value.toIntOrNull() != null -> StorageValueType.INT
-        value.toLongOrNull() != null -> StorageValueType.LONG
-        value.toDoubleOrNull() != null && value.any { it == '.' } -> StorageValueType.DOUBLE
+        value.toIntOrNull()?.toString() == value -> StorageValueType.INT
+        value.toLongOrNull()?.toString() == value -> StorageValueType.LONG
+        '.' in value && value.toDoubleOrNull()?.toString() == value -> StorageValueType.DOUBLE
         else -> StorageValueType.STRING
     }
 }

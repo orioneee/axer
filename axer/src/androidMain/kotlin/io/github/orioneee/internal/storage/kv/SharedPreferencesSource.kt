@@ -25,10 +25,14 @@ private const val ENCRYPTED_KEYSET = "__androidx_security_crypto_encrypted_prefs
 internal class SharedPreferencesSource(
     override val id: String,
     override val name: String,
-    private val preferences: SharedPreferences,
     private val isRegistered: Boolean,
+    private val currentPreferences: () -> SharedPreferences,
 ) : KeyValueSource {
     override val kind = StorageKind.SharedPreferences
+    private val preferences = currentPreferences()
+
+    val isCurrent: Boolean get() = preferences === currentPreferences()
+
     override val isObservable = true
 
     private val isEncrypted: Boolean
@@ -78,7 +82,7 @@ internal class SharedPreferencesSource(
     override suspend fun remove(key: String) = commit { remove(key) }
 
     private suspend fun commit(block: SharedPreferences.Editor.() -> Unit) = withContext(Dispatchers.IO) {
-        val editor = preferences.edit()
+        val editor = currentPreferences().edit()
         editor.block()
         if (!editor.commit()) throw StorageException("$name could not be written")
     }

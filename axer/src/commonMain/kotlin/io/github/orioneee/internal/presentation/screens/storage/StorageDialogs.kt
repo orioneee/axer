@@ -199,7 +199,7 @@ internal fun EditDialog(
     val error = remember(type, value) {
         runCatching { parseStorageValue(type, value) }.exceptionOrNull()?.message
     }
-    val canSave = key.isNotBlank() && error == null
+    val canSave = (existing != null || key.isNotBlank()) && error == null
 
     MultiplatformAlertDialog(
         isShowDialog = true,
@@ -258,7 +258,7 @@ internal fun EditDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel), color = colors.inkMuted) }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(key.trim(), type, value) }, enabled = canSave) {
+            TextButton(onClick = { onSave(existing?.key ?: key.trim(), type, value) }, enabled = canSave) {
                 Text(stringResource(Res.string.save), color = if (canSave) colors.accent else colors.inkFaint)
             }
         },
@@ -270,7 +270,8 @@ private fun Label(text: String) {
     Text(text, style = AxerDesign.type.label, color = AxerDesign.colors.inkMuted)
 }
 
-/** A set shown as a JSON array, edited one item per line. */
+/** A set shown as a JSON array, edited one item per line when that keeps the items as they are. */
 private fun setAsLines(json: String): String = runCatching {
-    kotlinx.serialization.json.Json.decodeFromString<List<String>>(json).joinToString("\n")
+    val items = kotlinx.serialization.json.Json.decodeFromString<List<String>>(json)
+    items.joinToString("\n").takeIf { parseStorageValue(StorageValueType.STRING_SET, it) == items.toSet() } ?: json
 }.getOrDefault(json)
