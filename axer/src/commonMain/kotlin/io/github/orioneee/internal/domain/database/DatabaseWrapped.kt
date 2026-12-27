@@ -6,4 +6,5 @@ import kotlinx.serialization.Serializable
 data class DatabaseWrapped(
     val tables: List<Table>,
     val name: String,
+    val error: String? = null,
 )

@@ -3,6 +3,7 @@ package io.github.orioneee
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.orioneee.internal.room.ManualSqlLog
+import io.github.orioneee.internal.room.RegisteredDatabases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
@@ -27,7 +28,12 @@ fun <T : RoomDatabase> RoomDatabase.Builder<T>.withAxer(): RoomDatabase.Builder<
     ).addCallback(object : RoomDatabase.Callback() {
         override fun onOpen(db: SupportSQLiteDatabase) {
             val path = db.path
-            if (path != null && !path.contains(":memory:") && !db.isSqlCipher()) Axer.registerDatabase(path)
+            if (path == null || path.contains(":memory:")) return
+            if (db.isSqlCipher()) {
+                RegisteredDatabases.register(path) { _, _ -> error("Encrypted with SQLCipher, Axer can't read it") }
+            } else {
+                Axer.registerDatabase(path)
+            }
         }
     })
 }

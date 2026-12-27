@@ -1063,7 +1063,7 @@ internal class McpTools(
         if (databases.isEmpty()) return done("No databases. Room databases appear once the app opens them with Axer's SQLite driver.")
         return done(buildString {
             databases.forEach { db ->
-                appendLine("${db.name}: ${db.tables.size} tables")
+                appendLine("${db.name}: ${db.error ?: "${db.tables.size} tables"}")
                 db.tables.forEach { appendLine("  ${it.name}  ${it.rowCount} rows, ${it.columnCount} columns") }
             }
         }.trimEnd())

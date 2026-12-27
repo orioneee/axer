@@ -208,15 +208,27 @@ internal class ListTables {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Text(
-                    text = database.tables.size.toString(),
-                    style = AxerDesign.type.numeric,
-                    color = colors.inkFaint,
-                )
+                if (database.error == null) {
+                    Text(
+                        text = database.tables.size.toString(),
+                        style = AxerDesign.type.numeric,
+                        color = colors.inkFaint,
+                    )
+                }
             }
-            AxerTextButton(text = stringResource(Res.string.run_sql), onClick = onRunSql)
+            if (database.error == null) {
+                AxerTextButton(text = stringResource(Res.string.run_sql), onClick = onRunSql)
+            }
         }
         AxerHairline()
+        if (database.error != null) {
+            Text(
+                text = database.error,
+                style = AxerDesign.type.body,
+                color = colors.inkMuted,
+                modifier = Modifier.padding(horizontal = AxerSpace.l, vertical = AxerSpace.m),
+            )
+        }
     }
 
     /** Table name, then size in two aligned numeric columns. */

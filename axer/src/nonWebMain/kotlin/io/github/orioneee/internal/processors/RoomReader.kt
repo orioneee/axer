@@ -47,6 +47,7 @@ internal class RawQueryResult(
 internal class RoomReader {
     val axerDriver = AxerBundledSQLiteDriver.instance
     private val connections = LinkedHashMap<String, SQLiteConnection>()
+    private val openErrors = LinkedHashMap<String, String>()
     private val mutex = Mutex()
 
     private suspend fun <T> withDb(block: () -> T): T =
@@ -73,11 +74,13 @@ internal class RoomReader {
                 iterator.remove()
             }
         }
+        openErrors.clear()
         for (file in axerDriver.dbFiles) {
             if (file in connections || !isAvailable(file)) continue
             val connection = try {
                 axerDriver.openForInspection(file, SQLITE_OPEN_READWRITE or SQLITE_OPEN_FULLMUTEX)
             } catch (e: Exception) {
+                openErrors[file] = e.message ?: e.toString()
                 continue
             }
             if (connection !is HostConnection) runCatching {
@@ -92,8 +95,9 @@ internal class RoomReader {
         refreshConnections()
         connections[file]?.let { return file to it }
         // Older clients address a database by its display name.
-        displayNames(connections.keys).entries.firstOrNull { it.value == file }
-            ?.let { return it.key to connections.getValue(it.key) }
+        displayNames(connections.keys + openErrors.keys).entries.firstOrNull { it.value == file }?.let { (path, _) ->
+            return path to (connections[path] ?: error(openErrors.getValue(path)))
+        }
         val sameName = connections.keys.filter { displayName(it) == file }
         require(sameName.isEmpty()) { "Several databases are called '$file': ${sameName.joinToString()}" }
         throw NoSuchElementException("Database '$file' is not open")
@@ -109,12 +113,16 @@ internal class RoomReader {
 
     suspend fun getTablesFromAllDatabase(): List<DatabaseWrapped> = withDb {
         refreshConnections()
-        val names = displayNames(connections.keys)
+        val names = displayNames(connections.keys + openErrors.keys)
         connections.map { (file, connection) ->
+            val tables = runCatching { tables(connection) }
             DatabaseWrapped(
-                tables = runCatching { tables(connection) }.getOrDefault(emptyList()),
+                tables = tables.getOrDefault(emptyList()),
                 name = names.getValue(file),
+                error = tables.exceptionOrNull()?.let { it.message ?: it.toString() },
             )
+        } + openErrors.map { (file, error) ->
+            DatabaseWrapped(tables = emptyList(), name = names.getValue(file), error = error)
         }
     }
 

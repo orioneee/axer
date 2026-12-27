@@ -206,9 +206,20 @@ internal fun populateDatabase(database: SampleDatabase) {
                 isAwardWinner = listOf(true, false).random(),
                 awardsCount = (0..10).random(),
                 nominationsCount = (0..15).random(),
-                filmingLocations = listOf("New York", "London", "Tokyo", "Paris").shuffled().take(2).joinToString(", "),
-                soundtrackComposer = listOf("Hans Zimmer", "John Williams", "Ennio Morricone", "Ramin Djawadi").random(),
-                productionCompany = listOf("Warner Bros", "Universal Pictures", "Paramount", "20th Century Studios").random()
+                filmingLocations = listOf("New York", "London", "Tokyo", "Paris").shuffled().take(2)
+                    .joinToString(", "),
+                soundtrackComposer = listOf(
+                    "Hans Zimmer",
+                    "John Williams",
+                    "Ennio Morricone",
+                    "Ramin Djawadi"
+                ).random(),
+                productionCompany = listOf(
+                    "Warner Bros",
+                    "Universal Pictures",
+                    "Paramount",
+                    "20th Century Studios"
+                ).random()
             )
         }
 
@@ -300,20 +311,20 @@ internal fun App(
         MapScreen(onBack = { isMapOpen = false }, onOpenAxerUi = onOpenAxerUi)
         return
     }
+    ContentWithAxerFab {
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Axer Sample") },
-                actions = {
-                    IconButton(onClick = onOpenAxerUi) {
-                        Icon(Icons.Default.BugReport, contentDescription = "Open Axer UI")
+        Scaffold(
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = { Text("Axer Sample") },
+                    actions = {
+                        IconButton(onClick = onOpenAxerUi) {
+                            Icon(Icons.Default.BugReport, contentDescription = "Open Axer UI")
+                        }
                     }
-                }
-            )
-        }
-    ) { innerPadding ->
-        ContentWithAxerFab {
+                )
+            }
+        ) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -425,7 +436,9 @@ internal fun App(
                                 @OptIn(ExperimentalTime::class)
                                 FilledTonalButton(onClick = {
                                     imageUrl =
-                                        "https://picsum.photos/400/300?random=${Clock.System.now().toEpochMilliseconds()}"
+                                        "https://picsum.photos/400/300?random=${
+                                            Clock.System.now().toEpochMilliseconds()
+                                        }"
                                 }) { Text("Reload") }
                                 FilledTonalButton(onClick = {
                                     imageUrl = "https://invalid.url/broken-image.jpg"
